@@ -108,19 +108,15 @@ const QT_WRITE_TRANSLATIONS: Record<string, Partial<Record<QTWriteTranslationLan
   "붙잡은 말씀": { de: "Schlüsselvers", en: "Key Verse", fr: "Verset clé", es: "Versículo clave" },
   // 주일예배
   "설교 정보": { de: "Predigt-Info", en: "Sermon Info", fr: "Infos du sermon", es: "Información del sermón" },
-  "예배 전 마음을 준비해요": { de: "Herz vor dem Gottesdienst vorbereiten", en: "Prepare your heart for worship", fr: "Préparez votre cœur avant le culte", es: "Prepara tu corazón antes del culto" },
   "주님, 오늘 예배에 나아갑니다...\n제 눈과 귀와 마음을 열어주세요.": { de: "Herr, ich komme heute zum Gottesdienst...\nÖffne meine Augen, Ohren und mein Herz.", en: "Lord, I come before your word today...\nOpen my eyes, ears, and heart.", fr: "Seigneur, je viens au culte aujourd’hui...\nOuvre mes yeux, mes oreilles et mon cœur.", es: "Señor, hoy me acerco a ti en este culto...\nAbre mis ojos, mis oídos y mi corazón." },
   "예배 전 마음을 열고 주님께 나아가는 기도예요.": { de: "Gebet mit offenem Herzen vor dem Gottesdienst.", en: "A prayer with an open heart before worship.", fr: "Une prière pour ouvrir votre cœur devant Dieu avant le culte.", es: "Es una oración para acercarte al Señor con el corazón abierto antes del culto." },
   "말씀 요약": { de: "Zusammenfassung", en: "Summary", fr: "Résumé de la Parole", es: "Resumen del mensaje" },
-  "설교 말씀을 요약해요": { de: "Predigt zusammenfassen", en: "Summarize the sermon", fr: "Résumez la prédication", es: "Resume el mensaje del sermón" },
   "오늘 설교 핵심 내용을 요약해보세요": { de: "Fassen Sie die Kernaussagen der heutigen Predigt zusammen.", en: "Summarize the key points of today's sermon.", fr: "Résumez les points essentiels de la prédication d’aujourd’hui.", es: "Resume los puntos centrales del sermón de hoy" },
   "목사님이 전한 핵심 메시지를 정리해요": { de: "Die Kernbotschaft des Pastors festhalten.", en: "Capture the key message shared by the pastor.", fr: "Relevez le message central transmis par le pasteur.", es: "Identifica el mensaje principal que compartió el pastor" },
   "깨달음과 결단": { de: "Erkenntnis & Entschluss", en: "Insight & Resolution", fr: "Compréhension et décision", es: "Aprendizajes y compromiso" },
-  "말씀이 내게 주는 깨달음과 결단": { de: "Erkenntnis und Entschluss aus dem Wort", en: "Insight and resolution from the Word", fr: "Ce que la Parole m’enseigne et ma décision", es: "Lo que la Palabra me enseña y mi compromiso" },
   "말씀을 통해 깨달은 것, 그리고 삶으로 살아낼 결단을 적어요.": { de: "Was Sie erkannt haben und wie Sie es leben wollen.", en: "What you realized and how you'll live it out.", fr: "Écrivez ce que vous avez compris par la Parole et la décision que vous voulez vivre.", es: "Escribe lo que aprendiste por medio de la Palabra y el compromiso que llevarás a la práctica." },
   "예배의 마무리 기도": { de: "Abschlussgebet des Gottesdienstes", en: "Closing prayer of worship", fr: "Prière finale du culte", es: "Oración final del culto" },
   "오늘 받은 은혜와 결단을 하나님께 올려드려요...": { de: "Die empfangene Gnade und den Entschluss vor Gott bringen...", en: "Bring today's grace and resolution before God...", fr: "Présentez à Dieu la grâce reçue aujourd’hui et votre décision...", es: "Presenta ante Dios la gracia recibida hoy y tu compromiso..." },
-  "받은 말씀과 결단을 하나님께 올려드려요.": { de: "Das Wort und den Entschluss Gott darbringen.", en: "Offer the Word and resolution to God.", fr: "Offrez à Dieu la Parole reçue et votre décision.", es: "Presenta a Dios la Palabra que recibiste y tu compromiso." },
   // 에러 메시지 / alert
   "끝 절이 시작 절보다 작아요": { de: "Endvers ist kleiner als Startvers", en: "End verse is smaller than start verse", fr: "Le verset final est avant le verset initial", es: "El versículo final no puede ser anterior al inicial" },
   "본문을 불러오지 못했어요.": { de: "Abschnitt konnte nicht geladen werden.", en: "Could not load the passage.", fr: "Impossible de charger le passage.", es: "No pudimos cargar el pasaje." },
@@ -183,8 +179,7 @@ const QT_WRITE_TRANSLATIONS: Record<string, Partial<Record<QTWriteTranslationLan
   "큐티할 말씀을 먼저 선택해요": { ko: "묵상할 말씀을 먼저 선택해요", de: "Bitte zuerst einen Abschnitt wählen", en: "Please select a passage first", fr: "Veuillez d’abord choisir un passage", es: "Primero selecciona el pasaje para tu meditación bíblica" },
   "다시 선택": { de: "Neu wählen", en: "Reselect", fr: "Choisir à nouveau", es: "Seleccionar de nuevo" },
   "본문 다시 선택": { ko: "본문 다시 선택", de: "Bibeltext erneut wählen", en: "Reselect passage", fr: "Rechoisir le passage", es: "Volver a seleccionar el pasaje" },
-  "설교 제목과 본문 말씀을 적어요": { de: "Titel und Bibelstelle der Predigt", en: "Write the sermon title and passage", fr: "Écrivez le titre du sermon et le passage biblique", es: "Escribe el título del sermón y el pasaje bíblico" },
-  "깨달음 (말씀이 내게 주는 것)": { de: "Erkenntnis (Was das Wort mir sagt)", en: "Insight (what the Word gives me)", fr: "Compréhension (ce que la Parole me donne)", es: "Aprendizaje (lo que la Palabra me enseña)" },
+  "깨달음": { de: "Erkenntnis", en: "Insight", fr: "Compréhension", es: "Aprendizaje" },
   "오늘 설교를 통해 하나님이 내게 하신 말씀은 무엇인가요?": { de: "Was hat Gott mir heute durch die Predigt gesagt?", en: "What did God say to me through today's sermon?", fr: "Qu’est-ce que Dieu m’a dit aujourd’hui à travers le sermon ?", es: "¿Qué me dijo Dios por medio del sermón de hoy?" },
   "임시저장은 오늘 큐티에만 가능해요.": { ko: "임시저장은 오늘 말씀 묵상에만 가능해요.", de: "Entwürfe sind nur für die heutige Stille Zeit möglich.", en: "Drafts are only available for today's Bible Reflection.", fr: "Les brouillons sont disponibles uniquement pour la méditation biblique du jour.", es: "Los borradores solo están disponibles para la meditación bíblica de hoy." },
   "이미 큐티 기록이 있어요": { ko: "{date}에 이미 말씀 묵상 기록이 있어요", de: "Für {date} gibt es bereits eine Stille Zeit", en: "A Bible Reflection already exists for {date}", fr: "Une méditation biblique existe déjà pour le {date}", es: "Ya existe una meditación bíblica para {date}" },
@@ -3555,7 +3550,7 @@ function QTWriteContent() {
               </div>
               <p style={{ fontSize: 10, color: "var(--text-muted-readable)", marginBottom: 4 }}>{cur + 1} / {STEPS_SUNDAY.length} {trQT("단계", lang)}</p>
               <h1 style={{ fontSize: 20, fontWeight: 700, color: "var(--text)" }}>{trQT(step.title, lang)}</h1>
-              <p style={{ fontSize: 12, color: "var(--text-muted-readable)", marginTop: 3 }}>{trQT(step.subtitle, lang)}</p>
+              {step.subtitle && <p style={{ fontSize: 12, color: "var(--text-muted-readable)", marginTop: 3 }}>{trQT(step.subtitle, lang)}</p>}
             </div>
           </div>
 
@@ -3590,7 +3585,7 @@ function QTWriteContent() {
             {step.isDecision && (
               <>
                 <div className="qt-writer-field-group">
-                  <label style={{ fontSize: 11, fontWeight: 600, color: "var(--text-muted-readable)", display: "block", marginBottom: 6 }}>{trQT("깨달음 (말씀이 내게 주는 것)", lang)}</label>
+                  <label style={{ fontSize: 11, fontWeight: 600, color: "var(--text-muted-readable)", display: "block", marginBottom: 6 }}>{trQT("깨달음", lang)}</label>
                   <p style={{ fontSize: 12, color: "var(--text-muted-readable)", lineHeight: 1.6, marginBottom: 8 }}>{trQT("오늘 설교를 통해 하나님이 내게 하신 말씀은 무엇인가요?", lang)}</p>
                   <CursorStableTextarea key="sunday-meditation" className="textarea-field qt-sunday-insight-field" rows={8} placeholder={trQT("개인적이고 솔직하게 써보세요...", lang)} value={answers.meditation ?? ""} onValueChange={value => set("meditation", value)} />
                 </div>
@@ -3631,7 +3626,7 @@ function QTWriteContent() {
             {/* 일반 텍스트 단계 (들어가는기도, 말씀요약, 올려드리는기도) */}
             {!step.isSermonInfo && !step.isDecision && (
               <>
-                <p style={{ fontSize: 12, color: "var(--text-muted-readable)", lineHeight: 1.6 }}>{trQT(step.hint, lang)}</p>
+                {step.hint && <p style={{ fontSize: 12, color: "var(--text-muted-readable)", lineHeight: 1.6 }}>{trQT(step.hint, lang)}</p>}
                 <CursorStableTextarea key={`sunday-${step.id}`} className="textarea-field qt-sunday-simple-field" rows={9} placeholder={trQT(step.placeholder, lang)} value={answers[step.id] ?? ""} onValueChange={value => set(step.id, value)} />
               </>
             )}
