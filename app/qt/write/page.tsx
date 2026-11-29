@@ -3584,7 +3584,7 @@ function QTWriteContent() {
             {/* 깨달음과 결단 단계 */}
             {step.isDecision && (
               <>
-                <div className="qt-writer-field-group">
+                <div>
                   <label style={{ fontSize: 11, fontWeight: 600, color: "var(--text-muted-readable)", display: "block", marginBottom: 6 }}>{trQT("깨달음", lang)}</label>
                   <p style={{ fontSize: 12, color: "var(--text-muted-readable)", lineHeight: 1.6, marginBottom: 8 }}>{trQT("오늘 설교를 통해 하나님이 내게 하신 말씀은 무엇인가요?", lang)}</p>
                   <CursorStableTextarea key="sunday-meditation" className="textarea-field qt-sunday-insight-field" rows={8} placeholder={trQT("개인적이고 솔직하게 써보세요...", lang)} value={answers.meditation ?? ""} onValueChange={value => set("meditation", value)} />
