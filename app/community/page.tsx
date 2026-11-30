@@ -30,7 +30,7 @@ import QtReactionSummary from "@/components/community/QtReactionSummary";
 import CommentNotificationInbox, { CommentNotificationBell, CommentNotificationStatus } from "@/components/notifications/CommentNotificationInbox";
 import { COMMENT_NOTIFICATION_INTENT, isCommentNotificationId, loadCommentNotificationFocus, publishCommentNotificationChange, type CommentNotificationFocus } from "@/lib/notifications/commentNotifications";
 import QtComments from "@/components/community/QtComments";
-import QtDetailViewport from "@/components/community/QtDetailViewport";
+import QtDetailViewport, { isIosPhone } from "@/components/community/QtDetailViewport";
 import { useQtDetailOutsideDismiss } from "@/components/community/useQtDetailOutsideDismiss";
 import { useCommunitySwipeNavigation } from "@/components/community/useCommunitySwipeNavigation";
 import QtDetailTextSizeControls from "@/components/community/QtDetailTextSizeControls";
@@ -6399,6 +6399,7 @@ function CommunityPageContent() {
     const hasBibleReference = Boolean(String(r.bible_ref ?? "").trim());
     const photoCaption = typeof r.photo_caption === "string" ? r.photo_caption : "";
     const hasSeparatePhotoCaption = Boolean(photoCaption.trim()) && photoCaption !== r.meditation;
+    const iphoneDialog = !inline && isIosPhone();
     const textSizeControls = (
       <QtDetailTextSizeControls
         lang={lang}
@@ -6409,7 +6410,7 @@ function CommunityPageContent() {
         )}
       />
     );
-    return (
+    const reader = (
       <div
         key={r.id}
         ref={qtDetailScrollRef}
@@ -6420,19 +6421,18 @@ function CommunityPageContent() {
         aria-label={c("qt_title")}
         style={{
           ...(inline ? {} : {
-            position: "fixed", top: "var(--qt-modal-viewport-top, 0px)", left: 0, right: 0,
+            position: iphoneDialog ? "absolute" : "fixed", top: "var(--qt-modal-viewport-top, 0px)", left: 0, right: 0,
             bottom: "var(--qt-modal-viewport-bottom, calc(-1 * var(--native-bottom-system-bar)))",
             height: "var(--qt-modal-viewport-height, auto)",
-            background: "var(--qt-modal-viewport-background, var(--community-detail-overlay))", zIndex: 100,
+            background: iphoneDialog ? "transparent" : "var(--community-detail-overlay)", zIndex: 100,
             overflowY: "auto", overscrollBehavior: "contain",
           }),
           "--qt-reading-size": `${QT_DETAIL_TEXT_SIZES[qtDetailTextSizeIndex]}px`,
         } as CSSProperties}
         {...(inline ? {} : qtDetailOutsideDismiss)}
       >
-        {!inline && <QtDetailViewport rootRef={qtDetailScrollRef} />}
         <div data-qt-detail-outside={!inline || undefined} style={inline ? undefined : {
-          minHeight: "var(--qt-modal-viewport-height, calc(100dvh + var(--native-bottom-system-bar)))",
+          minHeight: iphoneDialog ? "100%" : "var(--qt-modal-viewport-height, calc(100dvh + var(--native-bottom-system-bar)))",
           display: "flex", alignItems: "flex-start", justifyContent: "center",
           padding: "calc(20px + var(--safe-area-top)) 16px calc(40px + var(--native-bottom-system-bar))",
         }}>
@@ -6544,6 +6544,9 @@ function CommunityPageContent() {
         </div>
       </div>
     );
+    return iphoneDialog ? (
+      <QtDetailViewport key={r.id} rootRef={qtDetailScrollRef}>{reader}</QtDetailViewport>
+    ) : reader;
   }
 
   function renderChallengeRequestModal() {

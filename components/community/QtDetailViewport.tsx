@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 
 function preserveStyles(element: HTMLElement, properties: string[]) {
@@ -13,39 +13,39 @@ function preserveStyles(element: HTMLElement, properties: string[]) {
   });
 }
 
-function isIosPhone() {
+export function isIosPhone() {
+  if (typeof document === "undefined") return false;
   const { nativePlatform, nativeFormFactor } = document.documentElement.dataset;
   if (nativePlatform) return nativePlatform === "ios" && nativeFormFactor === "phone";
   return /iPhone|iPod/i.test(navigator.userAgent);
 }
 
-/** Mounted with the actual dialog so every close and history change restores the page. */
-export default function QtDetailViewport({ rootRef }: { rootRef: RefObject<HTMLDivElement> }) {
-  const [backdropActive, setBackdropActive] = useState(false);
+/** Keep the iPhone backdrop and reader in the same fixed scene from their first paint. */
+export default function QtDetailViewport({ rootRef, children }: {
+  rootRef: RefObject<HTMLDivElement>;
+  children: ReactNode;
+}) {
+  const backdropRef = useRef<HTMLDivElement>(null);
+
+  // The notification dialog releases its body overflow lock in a passive cleanup.
+  // Capture the restored value even when its replacement mounts in the same commit.
+  useEffect(() => {
+    const body = document.body;
+    const restore = preserveStyles(body, ["overflow"]);
+    body.style.overflow = "hidden";
+    return restore;
+  }, []);
 
   useLayoutEffect(() => {
     const root = rootRef.current;
-    if (!backdropActive || !root) return;
-    const restore = preserveStyles(root, ["--qt-modal-viewport-background"]);
-    // The portal now paints the backdrop. Do not darken it a second time inside
-    // the shorter, independently scrolling input viewport.
-    root.style.setProperty("--qt-modal-viewport-background", "transparent");
-    return restore;
-  }, [backdropActive, rootRef]);
-
-  useEffect(() => {
-    const root = rootRef.current;
-    if (!root || !isIosPhone()) return;
+    const backdrop = backdropRef.current;
+    if (!root || !backdrop) return;
 
     const body = document.body;
     const html = document.documentElement;
     const viewport = window.visualViewport;
     const scrollX = window.scrollX;
     const scrollY = window.scrollY;
-    const restoreBody = preserveStyles(body, [
-      "position", "top", "left", "right", "width", "overflow",
-      "--qt-modal-backdrop-top", "--qt-modal-backdrop-height",
-    ]);
     const restoreHtml = preserveStyles(html, ["overflow", "scroll-behavior"]);
     const restoreRoot = preserveStyles(root, [
       "--qt-modal-viewport-top", "--qt-modal-viewport-height", "--qt-modal-viewport-bottom",
@@ -55,18 +55,27 @@ export default function QtDetailViewport({ rootRef }: { rootRef: RefObject<HTMLD
     let activeComposerInput: HTMLTextAreaElement | null = null;
     let previousHeight = viewport?.height ?? window.innerHeight;
     let sceneHeight = Math.max(previousHeight, window.innerHeight, html.clientHeight);
+    let restoreInputLock: (() => void) | undefined;
 
-    // iOS can pan the document when focusing a textarea inside a fixed dialog.
-    // Freeze only the page beneath this dialog; its own scrolling stays available.
+    // Reading locks background scrolling without translating the document.
     html.style.overflow = "hidden";
     html.style.scrollBehavior = "auto";
-    body.style.position = "fixed";
-    body.style.top = `${-scrollY}px`;
-    body.style.left = `${-scrollX}px`;
-    body.style.right = "0";
-    body.style.width = "100%";
-    body.style.overflow = "hidden";
-    setBackdropActive(true);
+
+    function restorePagePosition() {
+      if (window.scrollX !== scrollX || window.scrollY !== scrollY) {
+        window.scrollTo({ left: scrollX, top: scrollY, behavior: "instant" });
+      }
+    }
+
+    function lockForInput() {
+      if (restoreInputLock) return;
+      restoreInputLock = preserveStyles(body, ["position", "top", "left", "right", "width"]);
+      body.style.position = "fixed";
+      body.style.top = `${-scrollY}px`;
+      body.style.left = `${-scrollX}px`;
+      body.style.right = "0";
+      body.style.width = "100%";
+    }
 
     function getFocusedComposer() {
       const input = document.activeElement;
@@ -87,8 +96,26 @@ export default function QtDetailViewport({ rootRef }: { rootRef: RefObject<HTMLD
         root!.style.removeProperty("--qt-modal-viewport-top");
         root!.style.removeProperty("--qt-modal-viewport-height");
         root!.style.removeProperty("--qt-modal-viewport-bottom");
+        if (restoreInputLock) {
+          restoreInputLock();
+          restoreInputLock = undefined;
+          restorePagePosition();
+        }
+        // The layout viewport sizes the scene while reading, including after rotation.
+        // Keep the solid backdrop under the accessory bar until its dismissal finishes.
+        const height = viewport?.height ?? window.innerHeight;
+        const top = viewport?.offsetTop ?? 0;
+        if (height >= window.innerHeight - 1 && top <= 1) {
+          backdrop!.style.removeProperty("--qt-modal-backdrop-top");
+          backdrop!.style.removeProperty("--qt-modal-backdrop-height");
+          sceneHeight = Math.max(window.innerHeight, html.clientHeight);
+        }
+        previousHeight = height;
+        revealFocusedComposer = false;
+        return;
       }
 
+      lockForInput();
       const height = viewport?.height ?? window.innerHeight;
       const top = viewport?.offsetTop ?? 0;
       if (!Number.isFinite(height) || height <= 0) return;
@@ -96,18 +123,16 @@ export default function QtDetailViewport({ rootRef }: { rootRef: RefObject<HTMLD
       // iOS's accessory bar can expose space beyond visualViewport.height.
       // Keep a full scene behind it through resize, pan, blur and cancellation.
       sceneHeight = Math.max(sceneHeight, height, window.innerHeight, html.clientHeight);
-      body.style.setProperty("--qt-modal-backdrop-top", `${Math.max(0, top)}px`);
-      body.style.setProperty("--qt-modal-backdrop-height", `${sceneHeight}px`);
-      if (focusedComposer) {
-        root!.style.setProperty("--qt-modal-viewport-top", `${top}px`);
-        root!.style.setProperty("--qt-modal-viewport-height", `${height}px`);
-        root!.style.setProperty("--qt-modal-viewport-bottom", "auto");
-      }
+      backdrop!.style.setProperty("--qt-modal-backdrop-top", `${Math.max(0, top)}px`);
+      backdrop!.style.setProperty("--qt-modal-backdrop-height", `${sceneHeight}px`);
+      root!.style.setProperty("--qt-modal-viewport-top", `${top}px`);
+      root!.style.setProperty("--qt-modal-viewport-height", `${height}px`);
+      root!.style.setProperty("--qt-modal-viewport-bottom", "auto");
 
       const reveal = revealFocusedComposer || Math.abs(height - previousHeight) > 1;
       revealFocusedComposer = false;
       previousHeight = height;
-      if (!reveal || !focusedComposer) return;
+      if (!reveal) return;
       const { input, composer } = focusedComposer;
 
       const bounds = root!.getBoundingClientRect();
@@ -123,7 +148,8 @@ export default function QtDetailViewport({ rootRef }: { rootRef: RefObject<HTMLD
       if (!frame) frame = requestAnimationFrame(updateViewport);
     }
     function onFocus(event: FocusEvent) {
-      if (event.target instanceof HTMLTextAreaElement) {
+      if (event.target instanceof HTMLTextAreaElement && getFocusedComposer()) {
+        lockForInput();
         revealFocusedComposer = true;
       }
       schedule();
@@ -163,31 +189,28 @@ export default function QtDetailViewport({ rootRef }: { rootRef: RefObject<HTMLD
       viewport?.removeEventListener("resize", schedule);
       viewport?.removeEventListener("scroll", schedule);
       restoreRoot();
-      restoreBody();
-      window.scrollTo({ left: scrollX, top: scrollY, behavior: "instant" });
+      restoreInputLock?.();
       restoreHtml();
+      restorePagePosition();
     };
   }, [rootRef]);
 
-  return backdropActive ? createPortal(
-    <div
-      data-qt-detail-backdrop
-      aria-hidden="true"
-      onPointerDown={event => event.preventDefault()}
-      style={{
-        position: "fixed",
-        top: 0,
-        left: 0,
-        right: 0,
-        // Cover both ends of the scene even while iOS pans its visual viewport.
-        height: "calc(var(--qt-modal-backdrop-height, 100vh) + var(--qt-modal-backdrop-top, 0px))",
-        minHeight: "100lvh",
-        zIndex: 99,
-        // Paint over a solid app surface so cards and navigation never show
-        // through the native keyboard accessory bar's translucent background.
-        background: "linear-gradient(var(--community-detail-overlay), var(--community-detail-overlay)), var(--bg)",
-      }}
-    />,
+  return createPortal(
+    <div className="roots-community-phase2d" style={{ position: "fixed", inset: 0, zIndex: 100 }}>
+      <div
+        ref={backdropRef}
+        data-qt-detail-backdrop
+        aria-hidden="true"
+        onPointerDown={event => event.preventDefault()}
+        style={{
+          position: "absolute", top: 0, left: 0, right: 0,
+          height: "calc(var(--qt-modal-backdrop-height, 100%) + var(--qt-modal-backdrop-top, 0px))",
+          minHeight: "100lvh",
+          background: "linear-gradient(var(--community-detail-overlay), var(--community-detail-overlay)), var(--bg)",
+        }}
+      />
+      {children}
+    </div>,
     document.body,
-  ) : null;
+  );
 }
