@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ADVENT_ASSETS, ADVENT_TILE_DAYS, getAdventItemName, type AdventItemReward, type AdventReward } from "@/lib/adventCalendar";
 import type { RootsAvatarType } from "@/lib/avatar";
 import { translateBibleRef } from "@/lib/bibleBooks";
@@ -152,6 +152,64 @@ type CalendarProps = {
   loading?: boolean;
 };
 
+function CalendarArtwork({ lang, teaser, children }: { lang: Lang; teaser: boolean; children: ReactNode }) {
+  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [attempt, setAttempt] = useState(0);
+  const imageRef = useRef<HTMLImageElement>(null);
+  const copy = CALENDAR_COPY[lang];
+
+  useEffect(() => {
+    const image = imageRef.current;
+    if (!image) return;
+    let cancelled = false;
+    let decoding = false;
+    const fail = () => { if (!cancelled) setStatus("error"); };
+    const prepare = async () => {
+      if (cancelled || decoding) return;
+      if (!image.naturalWidth || !image.naturalHeight) { fail(); return; }
+      decoding = true;
+      try {
+        if (typeof image.decode === "function") await image.decode();
+        if (!cancelled) setStatus("ready");
+      } catch {
+        fail();
+      }
+    };
+    const onLoad = () => { void prepare(); };
+    image.addEventListener("load", onLoad);
+    image.addEventListener("error", fail);
+    // A cached image may finish before the effect attaches its listeners.
+    if (image.complete) onLoad();
+    return () => {
+      cancelled = true;
+      image.removeEventListener("load", onLoad);
+      image.removeEventListener("error", fail);
+    };
+  }, [attempt]);
+
+  return (
+    <div className={`${styles.art}${status !== "ready" ? ` ${styles.artPending}` : ""}`} data-advent-calendar>
+      {/* Keep the actual image mounted while preparing it; reveal its tiles only after decoding. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img key={attempt} ref={imageRef} src={`${ADVENT_ASSETS}/calendar.webp`} width={1296} height={1536}
+        alt={copy.artAlt} className={teaser ? styles.blurred : undefined} />
+      {status === "ready" ? children : (
+        <div className={styles.artPlaceholder}>
+          {status === "error" ? (
+            <div className={styles.loadError}>
+              <p role="status">{copy.notices.load}</p>
+              <button type="button" className="btn-outline" onClick={() => {
+                setStatus("loading");
+                setAttempt(value => value + 1);
+              }}>{t("common_retry", lang)}</button>
+            </div>
+          ) : <p className={styles.notice} role="status">{t("loading", lang)}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function AdventCalendarDialog({
   lang, open, teaser, currentDay, studied, claimed, pendingClaimDay, error, onClose, onClaim, onRetry,
   loading = false,
@@ -190,10 +248,7 @@ export function AdventCalendarDialog({
           </div>
         ) : (
           <>
-            <div className={styles.art} data-advent-calendar>
-              {/* The single original image preserves the exact illustration across tile edges. */}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={`${ADVENT_ASSETS}/calendar.webp`} width={1296} height={1536} alt={copy.artAlt} className={teaser ? styles.blurred : undefined} />
+            <CalendarArtwork lang={lang} teaser={teaser}>
               {!teaser && (
                 <div className={styles.grid}>
                   {ADVENT_TILE_DAYS.map(day => {
@@ -217,7 +272,7 @@ export function AdventCalendarDialog({
                 </div>
               )}
               {teaser && <div className={styles.cover}><p>{copy.teaser}</p></div>}
-            </div>
+            </CalendarArtwork>
             {!teaser && (
               <div className={styles.noticeArea}>
                 <p className={styles.notice} aria-live="polite">{error === "claim" ? copy.notices.claim : notice && copy.notices[notice]}</p>
