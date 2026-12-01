@@ -79,7 +79,7 @@ import {
   REWARD_PRESENTATIONS_EVENT,
   type RewardPresentationReceipt,
 } from "@/lib/rewardPresentationReceipts";
-import { getCurrentRewardMapCycle, getRewardMapKeywordKey, getRewardMapStartSubKey, getRewardMapTitleKey, type RewardMapCycle, type RewardMapKind } from "@/lib/rewardMaps";
+import { getCurrentRewardMapCycle, getRewardMapKeywordKey, getRewardMapStartSubKey, type RewardMapKind } from "@/lib/rewardMaps";
 import { getNehemiahWallCopy } from "@/lib/nehemiahWallText";
 import { getRootsAvatarImageSrc, getRootsAvatarLabel, normalizeRootsAvatarType, type RootsAvatarType } from "@/lib/avatar";
 import { loadQTDraftBackup, removeQTDraftBackup } from "@/lib/qtDraftBackup";
@@ -344,7 +344,6 @@ export default function HomePage() {
   const [companionAcceptanceNotice, setCompanionAcceptanceNotice] = useState<CompanionAcceptanceNoticeState | null>(null);
   const [companionAcceptanceCheckReady, setCompanionAcceptanceCheckReady] = useState(false);
   const [handlingCompanionAcceptanceNotice, setHandlingCompanionAcceptanceNotice] = useState(false);
-  const [activeRewardMapKind, setActiveRewardMapKind] = useState<RewardMapKind | null>(null);
   const [enabledHeartShopItemIds, setEnabledHeartShopItemIds] = useState<HeartShopMapItemId[]>([]);
   const [enabledProfileCharacterItemIds, setEnabledProfileCharacterItemIds] = useState<HeartShopCharacterItemId[]>([]);
   const verifiedHomeWalletUser = useRef<string | null>(null);
@@ -683,7 +682,6 @@ export default function HomePage() {
   const activityPresentationsReady = !!profile?.id && activityBadgeOwner === profile.id;
   const activityBadgeRecoveryPending = !!profile?.id && activityBadgeRetryRef.current?.userId === profile.id
     && activityBadgeRetryRef.current?.blocking === true;
-  const currentRewardMapKind = activeRewardMapKind ?? getCurrentRewardMapCycle(rewardMapDisplayDays).kind;
   const isPostReflectionHome = homeEntry?.userId === profile?.id && homeEntry?.postReflection === true;
   const isGiftNotificationHome = homeEntry?.userId === profile?.id && !!homeEntry?.giftIntent;
   const generalHomePopupsAllowed = !!homeEntry && homeEntry.userId === profile?.id && !isPostReflectionHome && !isGiftNotificationHome;
@@ -2592,6 +2590,9 @@ export default function HomePage() {
       </ObservationPopup>
 
       <HomeHeader
+        profileName={profile?.name?.trim() || t("profile_default_name", lang)}
+        avatarUrl={profile?.avatar_url}
+        onOpenProfile={() => router.push("/profile")}
         userId={profile?.id}
         lang={lang}
         languageDecoration={showChristmasWeather ? <AdventHomeStar /> : undefined}
@@ -2603,19 +2604,7 @@ export default function HomePage() {
           setShowLangPicker(false);
           await setPreferredLang(nextLang);
         }}
-      >
-            {(() => {
-              const name = profile?.name ?? t("profile_default_name", lang);
-              const nehemiahCopy = currentRewardMapKind === "nehemiahWall" ? getNehemiahWallCopy(lang) : null;
-              const full = nehemiahCopy
-                ? nehemiahCopy.title(name)
-                : t(getRewardMapTitleKey(currentRewardMapKind), lang, { name });
-              const emWord = nehemiahCopy?.keyword ?? t(getRewardMapKeywordKey(currentRewardMapKind), lang);
-              const idx = full.lastIndexOf(emWord);
-              if (idx === -1) return full;
-              return <>{full.slice(0, idx)}<em>{emWord}</em>{full.slice(idx + emWord.length)}</>;
-            })()}
-      </HomeHeader>
+      />
 
       <div className="roots-home-columns">
         <div ref={treeSectionRef}>
@@ -2624,7 +2613,6 @@ export default function HomePage() {
             lastCheckin={profile?.last_checkin ?? null}
             showRootsMan={showRootsMan}
             ownerName={profile?.name ?? t("profile_default_name", lang)}
-            onActiveCycleChange={(cycle: RewardMapCycle) => setActiveRewardMapKind(cycle.kind)}
             avatarType={currentAvatarType}
             heartShopItemIds={enabledHeartShopItemIds}
           />

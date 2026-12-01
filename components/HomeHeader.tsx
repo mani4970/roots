@@ -9,7 +9,9 @@ import styles from "./HomeHeader.module.css";
 type HeaderMenu = "language" | null;
 
 type HomeHeaderProps = {
-  children: ReactNode;
+  profileName: string;
+  avatarUrl?: string | null;
+  onOpenProfile: () => void;
   userId?: string | null;
   lang: Lang;
   menu: HeaderMenu;
@@ -18,7 +20,7 @@ type HomeHeaderProps = {
   onLanguageChange: (lang: Lang) => void;
 };
 
-export default function HomeHeader({ children, userId, lang, menu, languageDecoration, onMenuChange, onLanguageChange }: HomeHeaderProps) {
+export default function HomeHeader({ profileName, avatarUrl, onOpenProfile, userId, lang, menu, languageDecoration, onMenuChange, onLanguageChange }: HomeHeaderProps) {
   const languageButtonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const previousMenuRef = useRef<HeaderMenu>(null);
@@ -69,7 +71,21 @@ export default function HomeHeader({ children, userId, lang, menu, languageDecor
 
   return (
     <div className={styles.header}>
-      <div className={`${styles.title} header-title`}>{children}</div>
+      <div className={styles.title}>
+        <button type="button" className={styles.identity} onClick={onOpenProfile}
+          aria-label={`${t("nav_profile", lang)}: ${profileName}`}>
+          <span className={styles.avatar} aria-hidden="true">
+            <img key={avatarUrl || "default"} src={avatarUrl || "/roots-logo-transparent-96.png"}
+              alt="" width={36} height={36} decoding="async"
+              onError={event => {
+                if (event.currentTarget.getAttribute("src") !== "/roots-logo-transparent-96.png") {
+                  event.currentTarget.src = "/roots-logo-transparent-96.png";
+                }
+              }} />
+          </span>
+          <span className={styles.name} title={profileName}>{profileName}</span>
+        </button>
+      </div>
       <div className={styles.controls} data-open={menu !== null}>
         {menu && <div className={styles.backdrop} onClick={() => closeMenu()} aria-hidden="true" />}
         {languageDecoration}
