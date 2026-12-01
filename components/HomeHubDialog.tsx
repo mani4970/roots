@@ -16,6 +16,7 @@ type HomeHubDialogProps = {
   onClose: () => void;
   onAndroidBack?: () => boolean;
   backdropVariant?: "default" | "prayer";
+  backdropDecoration?: ReactNode;
   children: ReactNode;
   busy?: boolean;
   hideTitle?: boolean;
@@ -30,7 +31,7 @@ const FOCUSABLE = "button:not(:disabled), a[href], input:not(:disabled):not([typ
 // The body lock is shared with the existing prayer dialogs, including native
 // iPad/Mac zoom and keyboard handling. Home keeps these dialogs mutually exclusive.
 export default function HomeHubDialog({
-  open, title, description, closeLabel, onClose, onAndroidBack, backdropVariant = "default", children, busy = false, hideTitle = false, compact = false, dialogClassName, height, boundarySelector = "[data-home-dashboard]",
+  open, title, description, closeLabel, onClose, onAndroidBack, backdropVariant = "default", backdropDecoration, children, busy = false, hideTitle = false, compact = false, dialogClassName, height, boundarySelector = "[data-home-dashboard]",
 }: HomeHubDialogProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -261,6 +262,7 @@ export default function HomeHubDialog({
     >
       <button type="button" tabIndex={-1} aria-hidden="true"
         className={`${styles.backdrop}${backdropVariant === "prayer" ? ` ${styles.prayerBackdrop}` : ""}`} {...backdrop} />
+      {backdropDecoration}
       <div ref={viewportRef} className={styles.viewport}>
         {dialog}
       </div>

@@ -9,6 +9,7 @@ import { downloadWordCard, supportsWordCardShare } from "@/lib/wordCardImage";
 import { getHeartShopCatalogItem } from "@/lib/heartShopCatalog";
 import { getAdventHeartShopItemId } from "@/lib/heartShopItems";
 import HeartShopItemArt from "@/components/HeartShopItemArt";
+import ConfettiBurst from "@/components/ConfettiBurst";
 import HomeHubDialog from "@/components/HomeHubDialog";
 import styles from "./AdventCalendarDialogs.module.css";
 
@@ -77,6 +78,7 @@ const GIFT_COPY = {
   ko: {
     title: "{date} 선물",
     hearts: "하트 {count}개를 받았어요!",
+    viewHearts: "확인하러 가기",
     viewItem: "보러 가기",
     viewBadge: "배지 보기",
     sharing: "공유",
@@ -88,6 +90,7 @@ const GIFT_COPY = {
   en: {
     title: "{date} Gift",
     hearts: "You received {count} hearts!",
+    viewHearts: "View my hearts",
     viewItem: "View Item",
     viewBadge: "View Badge",
     sharing: "Share",
@@ -99,6 +102,7 @@ const GIFT_COPY = {
   de: {
     title: "Geschenk vom {date}",
     hearts: "Du hast {count} Herzen bekommen!",
+    viewHearts: "Meine Herzen ansehen",
     viewItem: "Ansehen",
     viewBadge: "Abzeichen ansehen",
     sharing: "Teilen",
@@ -110,6 +114,7 @@ const GIFT_COPY = {
   fr: {
     title: "Cadeau du {date}",
     hearts: "Vous avez reçu {count} cœurs !",
+    viewHearts: "Voir mes cœurs",
     viewItem: "Voir l’objet",
     viewBadge: "Voir le badge",
     sharing: "Partager",
@@ -121,6 +126,7 @@ const GIFT_COPY = {
   es: {
     title: "Regalo del {date}",
     hearts: "¡Recibiste {count} corazones!",
+    viewHearts: "Ver mis corazones",
     viewItem: "Ver artículo",
     viewBadge: "Ver insignia",
     sharing: "Compartir",
@@ -230,14 +236,16 @@ type GiftProps = {
   day: number;
   lang: Lang;
   reward: AdventReward | null;
+  celebrate: boolean;
   avatarType?: RootsAvatarType;
   onClose: () => void;
   onViewBadge: () => void;
+  onViewHearts: () => void;
   onViewItem: (item: AdventItemReward) => void;
 };
 
 export function AdventGiftDialog({
-  open, day, lang, reward, avatarType = "rootsman", onClose, onViewBadge, onViewItem,
+  open, day, lang, reward, celebrate, avatarType = "rootsman", onClose, onViewBadge, onViewItem, onViewHearts,
 }: GiftProps) {
   const copy = GIFT_COPY[lang];
   const [feedback, setFeedback] = useState<"saveError" | "shareError" | null>(null);
@@ -307,7 +315,8 @@ export function AdventGiftDialog({
     .format(Date.UTC(2026, 11, day));
   const title = copy.title.replace("{date}", date);
   return (
-    <HomeHubDialog open={open && reward != null} title={title} closeLabel={t("close", lang)} hideTitle onClose={onClose}>
+    <HomeHubDialog open={open && reward != null} title={title} closeLabel={t("close", lang)} hideTitle onClose={onClose}
+      backdropDecoration={celebrate && <div className={styles.celebration}><ConfettiBurst zIndex={0} /></div>}>
       <div lang={lang}>
         <p aria-hidden="true" className={styles.giftTitle}>{title}</p>
         <div className={styles.gift} data-advent-reward={reward?.type}>
@@ -315,7 +324,7 @@ export function AdventGiftDialog({
             <>
               <span aria-hidden="true" className={styles.heart}>♥</span>
               <p className={styles.rewardName}>{copy.hearts.replace("{count}", String(reward.count))}</p>
-              <button type="button" className="btn-sage" onClick={onClose}>{t("confirm", lang)}</button>
+              <button type="button" className="btn-sage" onClick={onViewHearts}>{copy.viewHearts}</button>
             </>
           )}
           {verseUrl && (

@@ -2369,8 +2369,13 @@ export default function HomePage() {
       )}
       {advent.panel?.kind === "gift" && (
         <AdventGiftDialog lang={lang} open={!visibleRequiredUpdatePrompt}
+          celebrate={advent.panel.celebrate}
           day={advent.panel.day} reward={advent.panel.reward} avatarType={currentAvatarType}
           onClose={advent.closeGift}
+          onViewHearts={() => {
+            advent.close();
+            router.push("/profile?openHeartShop=1");
+          }}
           onViewBadge={() => {
             advent.close();
             router.push("/profile?openSpecialBadges=1#special-badges");

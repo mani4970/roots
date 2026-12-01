@@ -10,7 +10,7 @@ import {
 } from "@/lib/adventCalendar";
 
 type Panel = { scope: string; kind: "calendar" } | {
-  scope: string; kind: "gift"; day: number; reward: AdventReward;
+  scope: string; kind: "gift"; day: number; reward: AdventReward; celebrate: boolean;
 };
 type DayRequest = { scope: string; day: number };
 
@@ -120,7 +120,7 @@ export function useAdventCalendar(
     if (!scope || !userId || season !== "open" || dayToClaim > day || claimRequest.current?.scope === scope) return;
     const existing = claimed.get(dayToClaim);
     if (existing) {
-      setPanel({ scope, kind: "gift", day: dayToClaim, reward: existing });
+      setPanel({ scope, kind: "gift", day: dayToClaim, reward: existing, celebrate: false });
       return;
     }
     if (!studied.has(dayToClaim)) return;
@@ -138,7 +138,7 @@ export function useAdventCalendar(
           claimedRewards: new Map(previous.calendar.claimedRewards).set(dayToClaim, reward),
         },
       } : previous);
-      setPanel({ scope, kind: "gift", day: dayToClaim, reward });
+      setPanel({ scope, kind: "gift", day: dayToClaim, reward, celebrate: true });
     } catch {
       if (currentScope.current === scope) setClaimError(request);
     } finally {
