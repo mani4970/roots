@@ -1215,7 +1215,7 @@ export default function HeartShopModal({
       }}
       onPointerCancelCapture={() => { backdropPress.current = null; }}
       onClickCapture={handleBackdropClick}
-      style={{ position: "fixed", inset: 0, zIndex: 500, display: "flex", justifyContent: "center", background: "rgba(24,25,27,.28)", overflow: "hidden", overscrollBehavior: "contain" }}
+      style={{ position: "fixed", inset: 0, zIndex: 500, display: "flex", justifyContent: "center", background: "var(--overlay-modal)", backdropFilter: "blur(8px)", overflow: "hidden", overscrollBehavior: "contain" }}
     >
       {notice && (
         <div role="status" style={{ position: "fixed", top: 74, left: "50%", transform: "translateX(-50%)", zIndex: 560, width: "calc(100% - 40px)", maxWidth: 390, padding: "11px 14px", borderRadius: 16, background: "var(--bg2)", border: "1px solid var(--border)", boxShadow: "0 12px 30px rgba(55,43,31,.16)", color: "var(--text)", fontSize: 12, fontWeight: 800, textAlign: "center" }}>
