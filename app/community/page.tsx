@@ -13,7 +13,6 @@ import { useDesktopLayout } from "@/lib/desktopLayout";
 import BottomNav from "@/components/BottomNav";
 import "./desktop-community.css";
 import "./group-challenge.css";
-import HomeHubDialog from "@/components/HomeHubDialog";
 import PrayerCardDeck, { type PrayerCardEntry } from "@/components/PrayerCardDeck";
 import CommunityPrayerTestimonyDialog from "@/components/CommunityPrayerTestimonyDialog";
 import type { PrayerTestimonyTarget } from "@/lib/savePrayerTestimony";
@@ -36,7 +35,6 @@ import { useCommunitySwipeNavigation } from "@/components/community/useCommunity
 import QtDetailTextSizeControls from "@/components/community/QtDetailTextSizeControls";
 import qtDetailReadingStyles from "@/components/community/QtDetailReading.module.css";
 import { loadQtCommentCounts, qtCommentContextKey, type QtCommentContext } from "@/lib/qtComments";
-import GroupChallengeScheduleFields from "@/components/community/GroupChallengeScheduleFields";
 import { createClient } from "@/lib/supabase";
 import { isSignedOutAuthError } from "@/lib/authErrorCopy";
 import { createCommunityProfileCardCache } from "@/lib/communityProfileCards";
@@ -51,18 +49,6 @@ import {
   getLocalDateString,
   parseLocalDateString,
 } from "@/lib/date";
-import {
-  GROUP_CHALLENGE_REQUEST_DEFAULT_DURATION_DAYS,
-  GROUP_CHALLENGE_REQUEST_MAX_DURATION_DAYS,
-  GROUP_CHALLENGE_REQUEST_MIN_LEAD_DAYS,
-  addDaysToDateInput,
-  deriveChallengeRequestEndDate,
-  inclusiveDateRangeDays,
-} from "@/lib/groupChallengeRequestDates";
-import {
-  formatGroupChallengeRequestText,
-  getGroupChallengeRequestText,
-} from "@/lib/groupChallengeRequestText";
 import { getGroupLeaderText } from "@/lib/groupLeaderText";
 import { storageGetJson, storageSetJson } from "@/lib/clientStorage";
 import {
@@ -148,7 +134,6 @@ import {
   Crown,
   UserMinus,
   Settings,
-  Trophy,
 } from "lucide-react";
 
 const COMPANION_CHALLENGE_MYSTERY_BADGE_SRC = "/images/group-challenges/mystery-badge.webp";
@@ -278,16 +263,6 @@ function renderCommunityBibleReference(
 
 type ShareScope = "all" | "group" | "partner";
 
-type GroupChallengeRequestSummary = {
-  id?: string | null;
-  status?: string | null;
-  title?: string | null;
-  requested_start_date?: string | null;
-  requested_end_date?: string | null;
-  duration_days?: number | null;
-  created_at?: string | null;
-};
-
 const APP_URL = "https://www.christian-roots.com";
 const COMMUNITY_FEED_PAGE_SIZE = 30;
 const COMMUNITY_ALL_QT_LIMIT = 30;
@@ -313,8 +288,7 @@ type GroupLeaderAction =
   | "update_group"
   | "remove_member"
   | "transfer_leadership"
-  | "delete_group"
-  | "request_challenge";
+  | "delete_group";
 
 const EMPTY_REFLECTION_NUDGE_STATUS: ReflectionNudgeStatus = {
   partnerCompletedIds: [],
@@ -1049,28 +1023,6 @@ function CommunityPageContent() {
   const [groupDesc, setGroupDesc] = useState("");
   const [savingGroup, setSavingGroup] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [showChallengeRequestForm, setShowChallengeRequestForm] =
-    useState(false);
-  const [challengeTitle, setChallengeTitle] = useState("");
-  const [challengeStartDate, setChallengeStartDate] = useState("");
-  const [challengeEndDate, setChallengeEndDate] = useState("");
-  const [challengeDescription, setChallengeDescription] = useState("");
-  const [challengeBadgeIdea, setChallengeBadgeIdea] = useState("");
-  const [challengeContactEmail, setChallengeContactEmail] = useState("");
-  const [challengeExtraQuestions, setChallengeExtraQuestions] = useState("");
-  const [challengeSaving, setChallengeSaving] = useState(false);
-  const [challengeError, setChallengeError] = useState("");
-  const [challengeSuccess, setChallengeSuccess] = useState(false);
-  const [showGroupChallenge, setShowGroupChallenge] = useState(false);
-  const [groupChallenges, setGroupChallenges] = useState<any[]>([]);
-  const [groupChallengeProgress, setGroupChallengeProgress] = useState<
-    Record<string, { doneDays: number; totalDays: number }>
-  >({});
-  const [myGroupChallengeRequests, setMyGroupChallengeRequests] = useState<
-    Record<string, GroupChallengeRequestSummary>
-  >({});
-  const [loadingGroupChallenges, setLoadingGroupChallenges] = useState(false);
-  const [groupChallengeLoadError, setGroupChallengeLoadError] = useState(false);
   const [companionChallengeStatus, setCompanionChallengeStatus] =
     useState<CompanionChallengeStatus | null>(null);
   const [loadingCompanionChallenge, setLoadingCompanionChallenge] =
@@ -1215,7 +1167,7 @@ function CommunityPageContent() {
       || safetyConfirm || actionMenu || manageModal || profileModal || detailQt
       || showDeleteGroupConfirm || memberRemovalTarget || showLeadershipTransfer
       || showGroupEdit || showLeaveConfirm || showGroupMembers || openGroupHeaderMenu
-      || showGroupChallenge || showChallengeRequestForm || showGroupForm,
+      || showGroupForm,
     ),
     onSwipe: (direction) => {
       const step = direction === "left" ? 1 : -1;
@@ -1326,10 +1278,6 @@ function CommunityPageContent() {
       setOpenGroupHeaderMenu(null);
       return true;
     }
-    if (showChallengeRequestForm) {
-      if (!challengeSaving) resetChallengeRequestForm();
-      return true;
-    }
     if (showGroupForm) {
       if (!savingGroup) setShowGroupForm(false);
       return true;
@@ -1341,7 +1289,6 @@ function CommunityPageContent() {
     t(key, lang, vars);
   const reflectionNudgeText = getReflectionNudgeText(lang);
   const groupLeaderText = getGroupLeaderText(lang);
-  const groupChallengeRequestText = getGroupChallengeRequestText(lang);
 
   function showLoveHeartToast(sourceType: LoveHeartSourceType) {
     if (loveHeartToastTimerRef.current)
@@ -2068,194 +2015,12 @@ function CommunityPageContent() {
     return c("community_member_count", { count });
   }
 
-  function localDateInputValue(offsetDays = 1) {
-    const date = new Date();
-    date.setDate(date.getDate() + offsetDays);
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, "0");
-    const day = String(date.getDate()).padStart(2, "0");
-    return `${year}-${month}-${day}`;
-  }
-
   function formatChallengeDate(value?: string | null) {
     if (!value) return "";
     return parseLocalDateString(value).toLocaleDateString(getDateLocale(lang), {
       month: "short",
       day: "numeric",
     });
-  }
-
-  function challengeDateRange(challenge: any) {
-    const start = formatChallengeDate(challenge?.start_date);
-    const end = formatChallengeDate(challenge?.end_date);
-    if (start && end) return `${start} – ${end}`;
-    return start || end || "";
-  }
-
-  function challengeDisplayStatus(
-    challenge: any,
-  ): "scheduled" | "active" | "completed" {
-    const today = localDateInputValue(0);
-    const start = String(challenge?.start_date ?? "");
-    const end = String(challenge?.end_date ?? "");
-    if (challenge?.status === "completed" || (end && today > end))
-      return "completed";
-    if (start && today < start) return "scheduled";
-    return "active";
-  }
-
-  function challengeStatusLabel(challenge: any) {
-    const status = challengeDisplayStatus(challenge);
-    if (status === "completed") return c("group_challenge_status_completed");
-    if (status === "scheduled") return c("group_challenge_status_scheduled");
-    return c("group_challenge_status_active");
-  }
-
-  function dateToUtcDay(value?: string | null) {
-    if (!value) return null;
-    const [year, month, day] = String(value).split("-").map(Number);
-    if (!year || !month || !day) return null;
-    return Date.UTC(year, month - 1, day);
-  }
-
-  function utcDayToDateString(value: number) {
-    return new Date(value).toISOString().slice(0, 10);
-  }
-
-  function challengeTotalDays(challenge: any) {
-    const start = dateToUtcDay(challenge?.start_date);
-    const end = dateToUtcDay(challenge?.end_date);
-    if (start === null || end === null || end < start) return 0;
-    return Math.floor((end - start) / 86400000) + 1;
-  }
-
-  function challengeProgressPercent(progress?: {
-    doneDays: number;
-    totalDays: number;
-  }) {
-    if (!progress?.totalDays) return 0;
-    return Math.max(
-      0,
-      Math.min(100, Math.round((progress.doneDays / progress.totalDays) * 100)),
-    );
-  }
-
-  function groupChallengeRequestFor(groupId?: string | null) {
-    if (!groupId) return null;
-    return myGroupChallengeRequests[groupId] ?? null;
-  }
-
-  function hasActiveGroupChallengeRequest(groupId?: string | null) {
-    const status = groupChallengeRequestFor(groupId)?.status ?? null;
-    return status === "pending" || status === "contacted";
-  }
-
-  function preparingApprovedGroupChallengeRequest(groupId?: string | null) {
-    const request = groupChallengeRequestFor(groupId);
-    if (request?.status !== "approved") return null;
-    const requestId = request.id ? String(request.id) : "";
-    if (!requestId) return request;
-    const hasLinkedChallenge = groupChallenges.some(
-      (challenge) => String(challenge?.request_id ?? "") === requestId,
-    );
-    return hasLinkedChallenge ? null : request;
-  }
-
-  function challengeRequestScheduleText(request: GroupChallengeRequestSummary) {
-    const start = formatChallengeDate(request.requested_start_date);
-    const endDate =
-      request.requested_end_date ||
-      deriveChallengeRequestEndDate(
-        request.requested_start_date,
-        request.duration_days,
-      );
-    const end = formatChallengeDate(endDate);
-    if (start && end) {
-      return formatGroupChallengeRequestText(
-        getGroupChallengeRequestText(lang).preparingSchedule,
-        { start, end },
-      );
-    }
-    if (start) return c("group_challenge_preparing_start", { start });
-    return c("group_challenge_preparing_pending");
-  }
-
-  function shouldShowGroupChallengeCard(challenge: any) {
-    return challengeDisplayStatus(challenge) !== "completed";
-  }
-
-  function setGroupChallengeRequest(
-    groupId: string,
-    request?: GroupChallengeRequestSummary | null,
-  ) {
-    setMyGroupChallengeRequests((prev) => {
-      const next = { ...prev };
-      if (request?.status) next[groupId] = request;
-      else delete next[groupId];
-      return next;
-    });
-  }
-
-  function setGroupChallengeRequestStatus(
-    groupId: string,
-    status?: string | null,
-  ) {
-    setGroupChallengeRequest(groupId, status ? { status } : null);
-  }
-
-  async function fetchGroupChallengeProgress(
-    supabase: ReturnType<typeof createClient>,
-    challenges: any[],
-    currentUserId: string,
-  ) {
-    const datedChallenges = challenges.filter(
-      (challenge) => challenge?.start_date && challenge?.end_date,
-    );
-    if (datedChallenges.length === 0)
-      return {} as Record<string, { doneDays: number; totalDays: number }>;
-
-    const startDates = datedChallenges
-      .map((challenge) => String(challenge.start_date))
-      .sort();
-    const endDates = datedChallenges
-      .map((challenge) => String(challenge.end_date))
-      .sort();
-    const minStart = startDates[0];
-    const maxEnd = endDates[endDates.length - 1];
-
-    const { data, error } = await supabase
-      .from("qt_records")
-      .select("date")
-      .eq("user_id", currentUserId)
-      .eq("is_draft", false)
-      .gte("date", minStart)
-      .lte("date", maxEnd);
-
-    if (error) {
-      console.warn("그룹 챌린지 진행도 조회 실패:", error.message);
-      return {} as Record<string, { doneDays: number; totalDays: number }>;
-    }
-
-    const completedDates = new Set(
-      (data ?? []).map((row: any) => String(row.date ?? "")).filter(Boolean),
-    );
-    const progress: Record<string, { doneDays: number; totalDays: number }> =
-      {};
-
-    datedChallenges.forEach((challenge) => {
-      const id = String(challenge.id ?? "");
-      const start = dateToUtcDay(challenge.start_date);
-      const end = dateToUtcDay(challenge.end_date);
-      if (!id || start === null || end === null || end < start) return;
-
-      let doneDays = 0;
-      for (let day = start; day <= end; day += 86400000) {
-        if (completedDates.has(utcDayToDateString(day))) doneDays += 1;
-      }
-      progress[id] = { doneDays, totalDays: challengeTotalDays(challenge) };
-    });
-
-    return progress;
   }
 
   function companionChallengeBadgeImageSrc(path?: string | null) {
@@ -2268,7 +2033,7 @@ function CommunityPageContent() {
   ) {
     const isCurrent = () => communityDetailRequestSeqRef.current === requestId;
     if (!partnerId || !isCurrent()) return;
-    const today = localDateInputValue(0);
+    const today = getLocalDateString();
     const availability = communityChallengeAvailabilityRef.current!.peek(currentUserId, today);
     setLoadingCompanionChallenge(availability !== false);
     setCompanionChallengeStatus(null);
@@ -2287,127 +2052,6 @@ function CommunityPageContent() {
       if (isCurrent()) setCompanionChallengeStatus(null);
     } finally {
       if (isCurrent()) setLoadingCompanionChallenge(false);
-    }
-  }
-
-  function resetChallengeRequestForm() {
-    setShowChallengeRequestForm(false);
-    setChallengeError("");
-    setChallengeSuccess(false);
-    setChallengeTitle("");
-    setChallengeStartDate("");
-    setChallengeEndDate("");
-    setChallengeDescription("");
-    setChallengeBadgeIdea("");
-    setChallengeExtraQuestions("");
-  }
-
-  function openChallengeRequestForm() {
-    if (
-      !selectedGroup?.id ||
-      !selectedGroup.isMember ||
-      !isGroupLeader(selectedGroup) ||
-      hasActiveGroupChallengeRequest(selectedGroup.id)
-    )
-      return;
-    const startDate = localDateInputValue(
-      GROUP_CHALLENGE_REQUEST_MIN_LEAD_DAYS,
-    );
-    setChallengeError("");
-    setChallengeSuccess(false);
-    setChallengeTitle("");
-    setChallengeStartDate(startDate);
-    setChallengeEndDate(
-      addDaysToDateInput(
-        startDate,
-        GROUP_CHALLENGE_REQUEST_DEFAULT_DURATION_DAYS - 1,
-      ),
-    );
-    setChallengeDescription("");
-    setChallengeBadgeIdea("");
-    setChallengeExtraQuestions("");
-    setShowGroupChallenge(false);
-    setShowChallengeRequestForm(true);
-  }
-
-  async function submitChallengeRequest() {
-    if (
-      !selectedGroup?.id ||
-      !userId ||
-      !isGroupLeader(selectedGroup) ||
-      challengeSaving
-    )
-      return;
-    const title = challengeTitle.trim();
-    const email = challengeContactEmail.trim();
-    const requestText = groupChallengeRequestText;
-    if (!title || !challengeStartDate || !challengeEndDate || !email) {
-      setChallengeError(requestText.requiredError);
-      return;
-    }
-
-    const minimumStartDate = localDateInputValue(
-      GROUP_CHALLENGE_REQUEST_MIN_LEAD_DAYS,
-    );
-    if (challengeStartDate < minimumStartDate) {
-      setChallengeError(requestText.startTooSoonError);
-      return;
-    }
-
-    const duration = inclusiveDateRangeDays(
-      challengeStartDate,
-      challengeEndDate,
-    );
-    if (duration < 1) {
-      setChallengeError(requestText.invalidDateRangeError);
-      return;
-    }
-    if (duration > GROUP_CHALLENGE_REQUEST_MAX_DURATION_DAYS) {
-      setChallengeError(requestText.maxDurationError);
-      return;
-    }
-
-    setChallengeSaving(true);
-    setChallengeError("");
-    try {
-      const result = await requestGroupLeaderAction("request_challenge", {
-        groupId: selectedGroup.id,
-        requesterEmail: email,
-        title,
-        requestedStartDate: challengeStartDate,
-        durationDays: duration,
-        description: challengeDescription.trim(),
-        badgeIdea: challengeBadgeIdea.trim(),
-        extraQuestions: challengeExtraQuestions.trim(),
-      });
-      setGroupChallengeRequest(selectedGroup.id, {
-        id: result.requestId,
-        status: "pending",
-        title,
-        requested_start_date: challengeStartDate,
-        requested_end_date: challengeEndDate,
-        duration_days: duration,
-        created_at: result.createdAt ?? new Date().toISOString(),
-      });
-      setChallengeSuccess(true);
-    } catch (error) {
-      console.error("group challenge request failed", error);
-      if (
-        error instanceof Error &&
-        error.message === "request_already_active"
-      ) {
-        setChallengeError(requestText.activeRequestError);
-      } else if (
-        error instanceof Error &&
-        (error.message === "not_group_leader" ||
-          error.message === "challenge_request_not_allowed")
-      ) {
-        setChallengeError(requestText.leaderOnlyNotice);
-      } else {
-        setChallengeError(c("group_challenge_save_error"));
-      }
-    } finally {
-      setChallengeSaving(false);
     }
   }
 
@@ -2780,7 +2424,6 @@ function CommunityPageContent() {
   }
 
   function resetGroupDetailState() {
-    setShowGroupChallenge(false);
     communityDetailRequestSeqRef.current += 1;
     setActionMenu(null);
     setOpenGroupHeaderMenu(null);
@@ -2796,12 +2439,8 @@ function CommunityPageContent() {
     setMemberRemovalError(null);
     setShowDeleteGroupConfirm(false);
     setDeleteGroupError(null);
-    resetChallengeRequestForm();
     closeManageModal();
     setSelectedGroup(null);
-    setGroupChallenges([]);
-    setLoadingGroupChallenges(false);
-    setGroupChallengeLoadError(false);
     setGroupQts([]);
     setGroupPrayers([]);
     setGroupDetailTab("qt");
@@ -4381,7 +4020,7 @@ function CommunityPageContent() {
     setPartnerQts([]);
     setPartnerPrayers([]);
     setCompanionChallengeStatus(null);
-    setLoadingCompanionChallenge(communityChallengeAvailabilityRef.current!.peek(userId, localDateInputValue(0)) !== false);
+    setLoadingCompanionChallenge(communityChallengeAvailabilityRef.current!.peek(userId, getLocalDateString()) !== false);
     setLoadingPartnerQts(true);
     setLoadingPartnerPrayers(true);
 
@@ -4926,10 +4565,9 @@ function CommunityPageContent() {
       }
 
       setUserId(user.id);
-      setChallengeContactEmail((prev) => prev || user.email || "");
 
       if (targetTab === "partner") {
-        void communityChallengeAvailabilityRef.current!.load(supabase, user.id, localDateInputValue(0));
+        void communityChallengeAvailabilityRef.current!.load(supabase, user.id, getLocalDateString());
         const { data: companionRows, error: companionError } = await supabase
           .from("companions")
           .select(
@@ -5238,12 +4876,8 @@ function CommunityPageContent() {
       hasNewContent: false,
       last_seen_qt_at: openedAt,
     });
-    setGroupChallenges([]);
     setGroupQts([]);
     setGroupPrayers([]);
-    setGroupChallengeProgress({});
-    setGroupChallengeLoadError(false);
-    setLoadingGroupChallenges(!!group.isMember);
     setLoadingGroupQts(true);
     setLoadingGroupPrayers(true);
     setGroupQtLoadError(false);
@@ -5256,8 +4890,6 @@ function CommunityPageContent() {
         setGroupPrayerLoadError(true);
         setLoadingGroupQts(false);
         setLoadingGroupPrayers(false);
-        setLoadingGroupChallenges(false);
-        setGroupChallengeLoadError(true);
         setNotificationDirectOpenPending(false);
       }
       return null;
@@ -5267,62 +4899,11 @@ function CommunityPageContent() {
 
     if (!isCurrent()) return;
     if (!user) {
-      setLoadingGroupChallenges(false);
-      setGroupChallengeLoadError(true);
       setLoadingGroupQts(false);
       setLoadingGroupPrayers(false);
       setNotificationDirectOpenPending(false);
       return;
     }
-
-    // Summary and approved challenges are independent. Only this area waits for
-    // their complete result; QT and prayer can render as soon as they are ready.
-    const groupChallengePromise = (async () => {
-      if (!group.isMember) return;
-      const summaryRequest = (async () => {
-        const summary = await supabase.rpc("get_group_challenge_request_summary", { p_group_id: group.id });
-        if (!summary.error) return { latestRequest: Array.isArray(summary.data) ? summary.data[0] ?? null : null, error: false };
-        console.warn("그룹 챌린지 그룹 기준 신청 상태 조회 실패. 본인 신청 상태로 fallback:", summary.error.message);
-        const fallback = await supabase.from("group_challenge_requests")
-          .select("id,status,title,requested_start_date,duration_days,created_at")
-          .eq("group_id", group.id).eq("requester_id", user.id)
-          .in("status", ["pending", "contacted", "approved"])
-          .order("created_at", { ascending: false }).limit(1);
-        if (fallback.error) console.warn("그룹 챌린지 신청 상태 조회 실패:", fallback.error.message);
-        return { latestRequest: fallback.data?.[0] ?? null, error: !!fallback.error };
-      })();
-      const challengesRequest = (async () => {
-        const result = await supabase.from("group_challenges")
-          .select("id,request_id,title,description,start_date,end_date,badge_name,badge_description,badge_image_path,status")
-          .eq("group_id", group.id).in("status", ["scheduled", "active", "completed"])
-          .order("start_date", { ascending: true }).limit(5);
-        if (result.error) {
-          console.warn("그룹 챌린지 조회 실패:", result.error.message);
-          return { challenges: [] as any[], progress: {} as Record<string, { doneDays: number; totalDays: number }>, error: true };
-        }
-        const challenges = result.data ?? [];
-        const visibleChallenges = challenges.filter(shouldShowGroupChallengeCard);
-        const progress = await fetchGroupChallengeProgress(supabase, visibleChallenges, user.id);
-        return { challenges, progress, error: false };
-      })();
-      const [summary, result] = await Promise.all([summaryRequest, challengesRequest]);
-      if (!isCurrent()) return;
-      const latestRequest = summary.latestRequest;
-      setGroupChallengeRequest(group.id, latestRequest ? {
-        id: latestRequest.id, status: latestRequest.status, title: latestRequest.title,
-        requested_start_date: latestRequest.requested_start_date,
-        requested_end_date: latestRequest.requested_end_date || deriveChallengeRequestEndDate(latestRequest.requested_start_date, latestRequest.duration_days),
-        duration_days: latestRequest.duration_days, created_at: latestRequest.created_at,
-      } : null);
-      setGroupChallenges(result.challenges);
-      setGroupChallengeProgress(result.progress);
-      setGroupChallengeLoadError(summary.error || result.error);
-    })().catch((error) => {
-      console.warn("그룹 챌린지 우선 조회 실패:", error);
-      if (isCurrent()) setGroupChallengeLoadError(true);
-    }).finally(() => {
-      if (isCurrent()) setLoadingGroupChallenges(false);
-    });
 
     const moderationMeta = await ensureCommunityModerationMeta(supabase, user.id).catch((error) => {
       console.warn("커뮤니티 숨김 정보 조회 실패:", error);
@@ -5358,12 +4939,8 @@ function CommunityPageContent() {
     // 그룹 전용 기록은 기존 RLS에서도 그룹원만 조회할 수 있으며,
     // 이 가드는 전체 커뮤니티에도 함께 공유된 기록이 비회원 그룹 화면에 노출되는 것을 막습니다.
     if (!group.isMember) {
-      setGroupChallengeRequestStatus(group.id, null);
-      setGroupChallenges([]);
-      setGroupChallengeProgress({});
       setGroupQts([]);
       setGroupPrayers([]);
-      setLoadingGroupChallenges(false);
       setLoadingGroupQts(false);
       setLoadingGroupPrayers(false);
       setNotificationDirectOpenPending(false);
@@ -5551,7 +5128,7 @@ function CommunityPageContent() {
     const contentRequests = preferredSection && preferredSection !== "qt"
       ? [loadPrayers(), loadMeditations()]
       : [loadMeditations(), loadPrayers()];
-    await Promise.all([...contentRequests, groupChallengePromise, directContentPromise]);
+    await Promise.all([...contentRequests, directContentPromise]);
   }
 
   // 통합 반응 함수 (큐티 나눔 + 그룹 큐티 공용)
@@ -6292,8 +5869,6 @@ function CommunityPageContent() {
     updateFavoriteCache(userId, leftGroupId, false);
     clearCommunityDetailHistory("group");
     setSelectedGroup(null);
-    setGroupChallenges([]);
-    setLoadingGroupChallenges(false);
     setGroupQts([]);
     setGroupPrayers([]);
     setGroupDetailTab("qt");
@@ -6547,356 +6122,6 @@ function CommunityPageContent() {
     return iphoneDialog ? (
       <QtDetailViewport key={r.id} rootRef={qtDetailScrollRef}>{reader}</QtDetailViewport>
     ) : reader;
-  }
-
-  function renderChallengeRequestModal() {
-    if (
-      !showChallengeRequestForm ||
-      !selectedGroup ||
-      !isGroupLeader(selectedGroup)
-    )
-      return null;
-    return (
-      <div
-        onClick={() => !challengeSaving && setShowChallengeRequestForm(false)}
-        style={{
-          position: "fixed",
-          inset: 0,
-          zIndex: 285,
-          background: "var(--community-overlay-modal)",
-          backdropFilter: "blur(8px)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          padding: "18px 18px calc(18px + env(safe-area-inset-bottom))",
-        }}
-      >
-        <div
-          onClick={(e) => e.stopPropagation()}
-          style={{
-            width: "100%",
-            maxWidth: 430,
-            maxHeight: "86vh",
-            overflowY: "auto",
-            background: "var(--community-modal-surface)",
-            borderRadius: 26,
-            padding: 22,
-            border: "1px solid var(--community-card-border)",
-            boxShadow: "var(--shadow-modal)",
-          }}
-        >
-          <div
-            style={{
-              display: "flex",
-              alignItems: "flex-start",
-              justifyContent: "space-between",
-              gap: 12,
-              marginBottom: 16,
-            }}
-          >
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <p
-                style={{
-                  fontSize: 11,
-                  fontWeight: 800,
-                  color: "var(--sage-dark)",
-                  letterSpacing: "0.8px",
-                  textTransform: "uppercase",
-                  marginBottom: 5,
-                }}
-              >
-                {selectedGroup.name}
-              </p>
-              <h2
-                style={{
-                  fontSize: 19,
-                  fontWeight: 850,
-                  color: "var(--text)",
-                  marginBottom: 5,
-                }}
-              >
-                {c("group_challenge_modal_title")}
-              </h2>
-              {!challengeSuccess && (
-                <p
-                  style={{
-                    fontSize: 12,
-                    color: "var(--text3)",
-                    lineHeight: 1.55,
-                  }}
-                >
-                  {c("group_challenge_modal_sub")}
-                </p>
-              )}
-            </div>
-            <button
-              onClick={() =>
-                !challengeSaving && setShowChallengeRequestForm(false)
-              }
-              disabled={challengeSaving}
-              aria-label={c("close")}
-              style={{
-                width: 34,
-                height: 34,
-                borderRadius: 999,
-                border: "1px solid var(--border)",
-                background: "var(--bg)",
-                color: "var(--text3)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                cursor: challengeSaving ? "default" : "pointer",
-                flexShrink: 0,
-                opacity: challengeSaving ? 0.6 : 1,
-              }}
-            >
-              <X size={17} />
-            </button>
-          </div>
-
-          {challengeSuccess ? (
-            <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-              <div
-                style={{
-                  borderRadius: 20,
-                  border: "1px solid var(--community-sage-border)",
-                  background: "var(--community-sage-subtle-surface)",
-                  padding: 18,
-                  textAlign: "center",
-                }}
-              >
-                <div
-                  style={{
-                    width: 46,
-                    height: 46,
-                    borderRadius: 999,
-                    background: "var(--sage-light)",
-                    color: "var(--sage-dark)",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    marginBottom: 10,
-                  }}
-                >
-                  <CheckCircle2 size={24} />
-                </div>
-                <h3
-                  style={{
-                    fontSize: 17,
-                    fontWeight: 850,
-                    color: "var(--text)",
-                    marginBottom: 8,
-                  }}
-                >
-                  {c("group_challenge_success_title")}
-                </h3>
-                <p
-                  style={{
-                    fontSize: 13,
-                    color: "var(--text2)",
-                    lineHeight: 1.65,
-                  }}
-                >
-                  {c("group_challenge_success_message")}
-                </p>
-              </div>
-              <button
-                onClick={resetChallengeRequestForm}
-                className="btn-sage"
-                style={{ width: "100%" }}
-              >
-                {c("group_challenge_success_confirm")}
-              </button>
-            </div>
-          ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              <div>
-                <label
-                  style={{
-                    fontSize: 11,
-                    fontWeight: 800,
-                    color: "var(--text3)",
-                    display: "block",
-                    marginBottom: 6,
-                  }}
-                >
-                  {c("group_challenge_title_label")}
-                </label>
-                <input
-                  className="input-field"
-                  value={challengeTitle}
-                  onChange={(e) => setChallengeTitle(e.target.value)}
-                  placeholder={c("group_challenge_title_placeholder")}
-                  style={{ height: 46, padding: "0 14px", fontSize: 15 }}
-                />
-              </div>
-              <GroupChallengeScheduleFields
-                lang={lang}
-                startDate={challengeStartDate}
-                endDate={challengeEndDate}
-                minStartDate={localDateInputValue(
-                  GROUP_CHALLENGE_REQUEST_MIN_LEAD_DAYS,
-                )}
-                maxEndDate={
-                  challengeStartDate
-                    ? addDaysToDateInput(
-                        challengeStartDate,
-                        GROUP_CHALLENGE_REQUEST_MAX_DURATION_DAYS - 1,
-                      )
-                    : ""
-                }
-                startLabel={c("group_challenge_start_label")}
-                onStartDateChange={(nextStartDate) => {
-                  setChallengeStartDate(nextStartDate);
-                  if (!nextStartDate) {
-                    setChallengeEndDate("");
-                    return;
-                  }
-                  const maximumEndDate = addDaysToDateInput(
-                    nextStartDate,
-                    GROUP_CHALLENGE_REQUEST_MAX_DURATION_DAYS - 1,
-                  );
-                  if (
-                    !challengeEndDate ||
-                    challengeEndDate < nextStartDate ||
-                    challengeEndDate > maximumEndDate
-                  ) {
-                    setChallengeEndDate(
-                      addDaysToDateInput(
-                        nextStartDate,
-                        GROUP_CHALLENGE_REQUEST_DEFAULT_DURATION_DAYS - 1,
-                      ),
-                    );
-                  }
-                }}
-                onEndDateChange={setChallengeEndDate}
-              />
-              <div>
-                <label
-                  style={{
-                    fontSize: 11,
-                    fontWeight: 800,
-                    color: "var(--text3)",
-                    display: "block",
-                    marginBottom: 6,
-                  }}
-                >
-                  {c("group_challenge_description_label")}
-                </label>
-                <textarea
-                  className="textarea-field"
-                  rows={3}
-                  value={challengeDescription}
-                  onChange={(e) => setChallengeDescription(e.target.value)}
-                  placeholder={c("group_challenge_description_placeholder")}
-                />
-              </div>
-              <div>
-                <label
-                  style={{
-                    fontSize: 11,
-                    fontWeight: 800,
-                    color: "var(--text3)",
-                    display: "block",
-                    marginBottom: 6,
-                  }}
-                >
-                  {c("group_challenge_badge_idea_label")}
-                </label>
-                <textarea
-                  className="textarea-field"
-                  rows={3}
-                  value={challengeBadgeIdea}
-                  onChange={(e) => setChallengeBadgeIdea(e.target.value)}
-                  placeholder={c("group_challenge_badge_idea_placeholder")}
-                />
-                <p
-                  style={{
-                    fontSize: 11,
-                    color: "var(--text3)",
-                    lineHeight: 1.5,
-                    marginTop: 6,
-                  }}
-                >
-                  {c("group_challenge_badge_idea_hint")}
-                </p>
-              </div>
-              <div>
-                <label
-                  style={{
-                    fontSize: 11,
-                    fontWeight: 800,
-                    color: "var(--text3)",
-                    display: "block",
-                    marginBottom: 6,
-                  }}
-                >
-                  {c("group_challenge_email_label")}
-                </label>
-                <input
-                  type="email"
-                  className="input-field"
-                  value={challengeContactEmail}
-                  onChange={(e) => setChallengeContactEmail(e.target.value)}
-                  placeholder="name@example.com"
-                />
-              </div>
-              <div>
-                <label
-                  style={{
-                    fontSize: 11,
-                    fontWeight: 800,
-                    color: "var(--text3)",
-                    display: "block",
-                    marginBottom: 6,
-                  }}
-                >
-                  {c("group_challenge_extra_label")}
-                </label>
-                <textarea
-                  className="textarea-field"
-                  rows={3}
-                  value={challengeExtraQuestions}
-                  onChange={(e) => setChallengeExtraQuestions(e.target.value)}
-                  placeholder={c("group_challenge_extra_placeholder")}
-                />
-              </div>
-              {challengeError && (
-                <p
-                  style={{
-                    fontSize: 12,
-                    color: "var(--community-danger-text)",
-                    lineHeight: 1.5,
-                  }}
-                >
-                  {challengeError}
-                </p>
-              )}
-              <button
-                onClick={submitChallengeRequest}
-                disabled={challengeSaving}
-                className="btn-sage"
-                style={{
-                  width: "100%",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 8,
-                  opacity: challengeSaving ? 0.65 : 1,
-                }}
-              >
-                {challengeSaving ? (
-                  <Loader2 size={16} className="spin" />
-                ) : null}
-                {challengeSaving
-                  ? c("group_challenge_saving")
-                  : c("group_challenge_submit")}
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
-    );
   }
 
   function renderCompanionChallengeCard() {
@@ -7255,7 +6480,6 @@ function CommunityPageContent() {
         {renderActionMenu()}
         {renderSafetyConfirmModal()}
         {renderManageModal()}
-        {renderChallengeRequestModal()}
       </>
     );
   }
@@ -7986,9 +7210,6 @@ function CommunityPageContent() {
     );
   } else if (selectedGroup) {
     const groupQtFeedKey = `group-${selectedGroup.id}-qt`;
-    const challengeCards = groupChallenges.filter(shouldShowGroupChallengeCard);
-    const preparingRequest = preparingApprovedGroupChallengeRequest(selectedGroup.id);
-    const pendingRequest = hasActiveGroupChallengeRequest(selectedGroup.id);
     const groupPrayerFeedKey = `group-${selectedGroup.id}-${groupDetailTab}`;
     const viewerIsGroupLeader = isGroupLeader(selectedGroup);
     const leadershipTransferTarget = groupMemberProfiles.find(
@@ -8289,21 +7510,6 @@ function CommunityPageContent() {
               </button>
             </div>
             <div className="community-group-header-actions">
-              {selectedGroup.isMember && (
-                <button
-                  type="button"
-                  className="community-group-action-button community-group-challenge-button"
-                  aria-haspopup="dialog"
-                  aria-expanded={showGroupChallenge}
-                  onClick={() => {
-                    setOpenGroupHeaderMenu(null);
-                    setShowGroupChallenge(true);
-                  }}
-                >
-                  <Trophy size={13} aria-hidden="true" />
-                  {c("group_challenge_button")}
-                </button>
-              )}
               <div ref={groupInvitePopoverRef} style={{ position: "relative" }}>
                 <button
                   onClick={() =>
@@ -8396,69 +7602,6 @@ function CommunityPageContent() {
           </div>
         </div>
 
-        {selectedGroup.isMember && showGroupChallenge && (
-          <HomeHubDialog
-            open
-            boundarySelector="html"
-            title={c("group_challenge_card_title")}
-            closeLabel={c("group_challenge_close")}
-            onClose={() => setShowGroupChallenge(false)}
-          >
-            <div className="community-group-challenge-summary">
-              {loadingGroupChallenges ? (
-                <p role="status" className="community-group-challenge-loading">
-                  <Loader2 size={16} aria-hidden="true" className="spin" /> {c("loading")}
-                </p>
-              ) : (
-                <>
-                  {challengeCards.map((challenge) => {
-                    const progress = groupChallengeProgress[challenge.id];
-                    return (
-                      <article key={challenge.id}>
-                        <div className="community-group-challenge-heading">
-                          <img src="/images/group-challenges/mystery-badge.webp" alt="" width={52} height={52} />
-                          <div>
-                            <h3>{challenge.title}</h3>
-                            <p>{challengeDateRange(challenge)}</p>
-                          </div>
-                          <span className="community-group-challenge-status" data-active={challengeDisplayStatus(challenge) === "active"}>
-                            {challengeStatusLabel(challenge)}
-                          </span>
-                        </div>
-                        {progress && (
-                          <div className="community-group-challenge-progress">
-                            <div><strong>{c("group_challenge_my_progress")}</strong><span>{c("group_challenge_day_count", { done: progress.doneDays, total: progress.totalDays })}</span></div>
-                            <progress aria-label={c("group_challenge_my_progress")} value={challengeProgressPercent(progress)} max={100} />
-                          </div>
-                        )}
-                        <p className="community-group-challenge-reward">{c("group_challenge_special_badge_teaser")}</p>
-                      </article>
-                    );
-                  })}
-                  {challengeCards.length === 0 && preparingRequest && (
-                    <section>
-                      <h3>{c("group_challenge_preparing_title")}</h3>
-                      {preparingRequest.title && <p>{preparingRequest.title}</p>}
-                      <p>{challengeRequestScheduleText(preparingRequest)}</p>
-                    </section>
-                  )}
-                  {groupChallengeLoadError && <p role="alert">{c("common_load_error")}</p>}
-                  {challengeCards.length === 0 && !preparingRequest && !groupChallengeLoadError && (
-                    <section>
-                      <h3>{c("group_challenge_empty")}</h3>
-                      <p>{groupChallengeRequestText.leaderOnlyNotice}</p>
-                      {(viewerIsGroupLeader || pendingRequest) && (
-                        <button className="btn-sage" type="button" disabled={pendingRequest} onClick={openChallengeRequestForm}>
-                          {c(pendingRequest ? "group_challenge_requested_btn" : "group_challenge_apply_btn")}
-                        </button>
-                      )}
-                    </section>
-                  )}
-                </>
-              )}
-            </div>
-          </HomeHubDialog>
-        )}
         {isDesktopSplit && detailTabs}
         <div
           key={isDesktopSplit ? groupDetailTab : undefined}

@@ -219,11 +219,6 @@ requireEntry("lib/i18n.ts", "qt_step_meditate", [
   'fr: "Étape 4 · Réflexions et enseignements"',
   'es: "Paso 4 · Pensamientos y aprendizajes"',
 ]);
-requireEntry("lib/i18n.ts", "group_challenge_card_body", [
-  "Stille-Zeit-Challenge",
-  "Bible Reflection Challenge",
-  "défi de méditation biblique",
-]);
 
 for (const [key, fragments] of [
   ["qt_title", ['ko: "말씀 묵상"', 'de: "Stille Zeit"', 'en: "Bible Reflection"', 'fr: "Méditation biblique"', 'es: "Devocional bíblico"']],

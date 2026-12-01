@@ -125,7 +125,7 @@
   --profile-on-danger-action: #FFFFFF;
   --profile-toggle-knob: #FFFFFF;
 
-  /* Phase 2B-3: Companion and group challenge card roles. */
+  /* Phase 2B-3: Companion challenge card roles. */
   --challenge-loading-surface:
     linear-gradient(135deg, rgba(122,157,122,0.09), rgba(246,241,232,0.68));
   --challenge-companion-surface:
@@ -135,11 +135,8 @@
   --challenge-section-surface: var(--bg2);
   --challenge-item-surface: rgba(255,255,255,0.62);
   --challenge-border: rgba(122,157,122,0.24);
-  --challenge-item-border: var(--border);
   --challenge-companion-badge-surface: rgba(232,197,71,0.14);
   --challenge-companion-badge-border: rgba(232,197,71,0.28);
-  --challenge-group-badge-surface: rgba(232,197,71,0.12);
-  --challenge-group-badge-border: rgba(232,197,71,0.24);
   --challenge-muted-text: var(--text3);
   --challenge-secondary-text: var(--text2);
   --challenge-sage-text: var(--sage-dark);
@@ -463,11 +460,8 @@
   --challenge-section-surface: var(--surface-card);
   --challenge-item-surface: var(--surface-card-muted);
   --challenge-border: var(--border-sage-soft);
-  --challenge-item-border: #3C424B;
   --challenge-companion-badge-surface: var(--surface-gold-subtle);
   --challenge-companion-badge-border: var(--border-gold-soft);
-  --challenge-group-badge-surface: var(--surface-gold-subtle);
-  --challenge-group-badge-border: var(--border-gold-soft);
   --challenge-muted-text: var(--text-muted-readable);
   --challenge-secondary-text: var(--text2);
   --challenge-sage-text: var(--sage-dark);

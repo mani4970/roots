@@ -54,7 +54,7 @@ const GROUP_LEADER_TEXT: Record<GroupLeaderTextLang, GroupLeaderText> = {
     deleteGroup: "그룹 삭제",
     deleteGroupTitle: "그룹을 삭제할까요?",
     deleteGroupMessage: (name) =>
-      `"${name}" 그룹은 영구적으로 삭제됩니다. 그룹원·초대·진행 중인 그룹 챌린지는 종료되지만, 개인 말씀 묵상 기록·말씀동행·하트·이미 받은 배지는 삭제되지 않습니다.`,
+      `"${name}" 그룹은 영구적으로 삭제됩니다. 그룹원은 그룹에서 나가게 되고 초대 링크는 만료됩니다. 개인 말씀 묵상 기록, 말씀동행, 하트, 이미 받은 배지는 보관됩니다.`,
     deleteGroupAction: "그룹 삭제",
     deleteGroupError:
       "그룹을 삭제하지 못했어요. 잠시 후 다시 시도해주세요.",
@@ -86,7 +86,7 @@ const GROUP_LEADER_TEXT: Record<GroupLeaderTextLang, GroupLeaderText> = {
     deleteGroup: "Delete group",
     deleteGroupTitle: "Delete this group?",
     deleteGroupMessage: (name) =>
-      `"${name}" will be permanently deleted. Memberships, invites, and active group challenges will end, but personal Bible Reflection records, Word Walk progress, hearts, and earned badges will remain.`,
+      `"${name}" will be permanently deleted. Group memberships and invitations will end. Personal Bible Reflection records, Word Walk progress, hearts, and earned badges will remain.`,
     deleteGroupAction: "Delete group",
     deleteGroupError: "Could not delete the group. Please try again shortly.",
   },
@@ -120,7 +120,7 @@ const GROUP_LEADER_TEXT: Record<GroupLeaderTextLang, GroupLeaderText> = {
     deleteGroup: "Gruppe löschen",
     deleteGroupTitle: "Gruppe löschen?",
     deleteGroupMessage: (name) =>
-      `Die Gruppe „${name}“ wird dauerhaft gelöscht. Mitgliedschaften, Einladungen und laufende Gruppen-Challenges werden beendet. Persönliche Stille-Zeit-Einträge, Wortweg, Herzen und bereits erhaltene Abzeichen bleiben erhalten.`,
+      `Die Gruppe „${name}“ wird dauerhaft gelöscht. Die Gruppenmitgliedschaften enden und die Einladungen verlieren ihre Gültigkeit. Persönliche Stille-Zeit-Einträge, Wortweg, Herzen und bereits erhaltene Abzeichen bleiben erhalten.`,
     deleteGroupAction: "Gruppe löschen",
     deleteGroupError:
       "Die Gruppe konnte nicht gelöscht werden. Bitte versuchen Sie es später erneut.",
@@ -155,7 +155,7 @@ const GROUP_LEADER_TEXT: Record<GroupLeaderTextLang, GroupLeaderText> = {
     deleteGroup: "Supprimer le groupe",
     deleteGroupTitle: "Supprimer ce groupe ?",
     deleteGroupMessage: (name) =>
-      `Le groupe « ${name} » sera définitivement supprimé. Les adhésions, invitations et défis en cours prendront fin, mais les méditations bibliques personnelles, la progression, les cœurs et les badges déjà obtenus seront conservés.`,
+      `Le groupe « ${name} » sera définitivement supprimé. Les adhésions au groupe prendront fin et les invitations expireront. Les méditations bibliques personnelles, la progression, les cœurs et les badges déjà obtenus seront conservés.`,
     deleteGroupAction: "Supprimer",
     deleteGroupError:
       "Impossible de supprimer le groupe. Veuillez réessayer dans un instant.",
@@ -190,7 +190,7 @@ const GROUP_LEADER_TEXT: Record<GroupLeaderTextLang, GroupLeaderText> = {
     deleteGroup: "Eliminar grupo",
     deleteGroupTitle: "¿Eliminar este grupo?",
     deleteGroupMessage: (name) =>
-      `"${name}" se eliminará de forma permanente. Las membresías, las invitaciones y los desafíos grupales activos finalizarán, pero se conservarán las meditaciones bíblicas personales, el progreso de Caminar con la Palabra, los corazones y las insignias ya obtenidas.`,
+      `"${name}" se eliminará de forma permanente. Los miembros dejarán de pertenecer al grupo y las invitaciones caducarán. Se conservarán las meditaciones bíblicas personales, el progreso de Caminar con la Palabra, los corazones y las insignias ya obtenidas.`,
     deleteGroupAction: "Eliminar grupo",
     deleteGroupError:
       "No se pudo eliminar el grupo. Vuelve a intentarlo dentro de un momento.",

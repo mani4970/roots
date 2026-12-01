@@ -1029,10 +1029,6 @@ const stagedStandaloneRecords = [
     audit: auditStandaloneLanguageRecord("lib/companionChallengeText.ts", "const CHALLENGE_TITLE_TEXT"),
   },
   {
-    label: "lib/groupChallengeRequestText.ts",
-    audit: auditStandaloneLanguageRecord("lib/groupChallengeRequestText.ts", "const TEXT"),
-  },
-  {
     label: "lib/groupLeaderText.ts",
     audit: auditStandaloneLanguageRecord("lib/groupLeaderText.ts", "const GROUP_LEADER_TEXT"),
   },
