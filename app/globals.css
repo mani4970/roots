@@ -811,7 +811,6 @@ html[data-native-platform="ios"][data-native-form-factor="tablet"] body { width:
   html[data-native-platform="ios"][data-native-form-factor="tablet"] .btn-primary { font-size: 18px !important; }
   html[data-native-platform="ios"][data-native-form-factor="tablet"] :is(.btn-sage, .btn-outline) { font-size: 17px !important; }
   html[data-native-platform="ios"][data-native-form-factor="tablet"] .sec-label { font-size: 14px !important; }
-  html[data-native-platform="ios"][data-native-form-factor="tablet"] .header-title { font-size: 27px !important; }
   html[data-native-platform="ios"][data-native-form-factor="tablet"] .nav-item { font-size: 13px !important; }
   html[data-native-platform="ios"][data-native-form-factor="tablet"] .streak-chip span { font-size: 13px !important; }
   html[data-native-platform="ios"][data-native-form-factor="tablet"] .verse-text { font-size: 18px !important; }
@@ -1177,8 +1176,6 @@ a { text-decoration: none; color: inherit; }
 
 .sec-label { font-size: 11px; font-weight: 700; color: var(--text3); letter-spacing: 1px; text-transform: uppercase; margin-bottom: 12px; }
 .page { min-height: 100vh; background: var(--bg); padding-bottom: calc(82px + var(--bottom-nav-bottom-padding)); }
-.header-title { font-size: 24px; font-weight: 700; color: var(--text); line-height: 1.2; }
-.header-title em { color: var(--sage); font-style: normal; }
 
 /* 하단 네비게이션 */
 .bottom-nav { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 430px; background: var(--bg2); border-top: 1px solid var(--border); display: flex; z-index: 50; padding: 6px 0 var(--bottom-nav-bottom-padding); }

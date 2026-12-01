@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import Image from "next/image";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import RewardMapAction from "./RewardMapAction";
@@ -29,7 +29,6 @@ interface TreeGrowthProps {
   lastCheckin: string | null;
   showRootsMan?: boolean;
   ownerName?: string;
-  onActiveCycleChange?: (cycle: RewardMapCycle) => void;
   avatarType?: RootsAvatarType | null;
   heartShopItemIds?: HeartShopMapItemId[];
 }
@@ -53,7 +52,7 @@ function getDaysSinceLastCheckin(lastCheckin: string | null) {
   return Math.floor((today.getTime() - last.getTime()) / 86400000);
 }
 
-export default function TreeGrowth({ days, lastCheckin, showRootsMan = false, ownerName, onActiveCycleChange, avatarType, heartShopItemIds = [] }: TreeGrowthProps) {
+export default function TreeGrowth({ days, lastCheckin, showRootsMan = false, ownerName, avatarType, heartShopItemIds = [] }: TreeGrowthProps) {
   const lang = useLang();
   const cycles = useMemo(() => getVisibleRewardMapCycles(days), [days]);
   const [selectedIndex, setSelectedIndex] = useState(() => Math.max(cycles.length - 1, 0));
@@ -169,11 +168,6 @@ export default function TreeGrowth({ days, lastCheckin, showRootsMan = false, ow
         })()
       : t("tree_progress", lang, { n: progressInTen })
     : "";
-
-  useEffect(() => {
-    if (!selectedCycle) return;
-    onActiveCycleChange?.(selectedCycle);
-  }, [onActiveCycleChange, selectedCycle?.cycleIndex, selectedCycle?.kind]);
 
   return (
     <div style={{ margin: "0 16px 14px" }}>
