@@ -647,7 +647,9 @@ export default function HeartShopModal({
         console.warn("사랑 상점 구매 내역 조회 실패:", error);
         if (!cancelled && revision === adventInventoryRevision.current) {
           setOwnedItemsLoadFailed(true);
-          publishOwnedItems([]);
+          // A failed read cannot establish that the account owns no items.
+          ownedItemsRef.current = [];
+          setOwnedItems([]);
           setNotice(text.shopUnavailable);
         }
       })

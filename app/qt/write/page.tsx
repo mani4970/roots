@@ -43,6 +43,7 @@ import { createBibleReflectionShareNotificationsBestEffort } from "@/lib/notific
 import { useAndroidBackHandler } from "@/lib/androidBackNavigation";
 import { recordCompanionChallengeReflectionCompletedBestEffort } from "@/lib/companionChallenges";
 import { capturePersonalChallengeCompletion, recordPersonalChallengeReflectionCompletedBestEffort, type PersonalChallengeCompletionContext } from "@/lib/personalReflectionChallenges";
+import { beginDailyReflectionHeartWrite, captureDailyReflectionHeart, recordDailyReflectionHeart } from "@/lib/dailyReflectionHearts";
 import { captureAdventCompletion, recordAdventCompletion, type AdventCompletionContext } from "@/lib/adventCalendar";
 import { getBibleCopyrightInfo } from "@/lib/bibleCopyright";
 import { ESV_ATTRIBUTION_URL, ESV_TRANSLATION_ID } from "@/lib/esvBible";
@@ -3075,6 +3076,7 @@ function QTWriteContent() {
       if (completedRecord) {
         observe(completionObservationRef.current, "save_skipped", { reason: "existing_record" }, String(completedRecord.id));
         if (selectedDate === getLocalDateString()) {
+          recordDailyReflectionHeart(supabase, captureDailyReflectionHeart(user.id, selectedDate), String(completedRecord.id));
           rememberPendingCompletion({
             recordId: String(completedRecord.id),
             userId: user.id,
@@ -3097,6 +3099,7 @@ function QTWriteContent() {
         return;
       }
 
+      const dailyHeart = beginDailyReflectionHeartWrite(user.id, selectedDate);
       let completedRecordId = "";
       let savedRecordData = recordData;
 
@@ -3132,6 +3135,7 @@ function QTWriteContent() {
       // Keep the exact body that was saved, including the schema fallback.
       // Progress retries must never share a later, unsaved form snapshot.
       completionShareRecordRef.current = { ...savedRecordData, id: completedRecordId };
+      recordDailyReflectionHeart(supabase, dailyHeart, completedRecordId);
       observe(completionObservationRef.current, "body_saved", { source: draftRecord ? "draft_conversion" : "create" }, completedRecordId);
       await finishPendingCompletion(supabase, rememberPendingCompletion({
         recordId: completedRecordId,

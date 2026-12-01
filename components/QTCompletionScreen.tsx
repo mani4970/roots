@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import ConfettiBurst from "@/components/ConfettiBurst";
 import { t, type Lang } from "@/lib/i18n";
 import { createClient } from "@/lib/supabase";
 import { observe, resumeObservationFlow, type ObservationFlow } from "@/lib/appObservation";
+import { DAILY_REFLECTION_HEART_EVENT, getDailyReflectionHeartReceipt, flushPendingDailyReflectionHearts } from "@/lib/dailyReflectionHearts";
 import QtExternalShareButton from "@/components/QtExternalShareButton";
 import type { QtShareRecord } from "@/lib/qtShare";
 
@@ -18,6 +19,11 @@ type QTCompletionScreenProps = {
   shareRecordId?: string | null;
 };
 
+function subscribeToHeartReceipts(notify: () => void) {
+  window.addEventListener(DAILY_REFLECTION_HEART_EVENT, notify);
+  return () => window.removeEventListener(DAILY_REFLECTION_HEART_EVENT, notify);
+}
+
 /** Rendered only after the caller has confirmed its required save/progress work. */
 export default function QTCompletionScreen({ lang, onConfirm, notice, observationFlow, shareRecord, shareRecordId }: QTCompletionScreenProps) {
   const router = useRouter();
@@ -25,6 +31,11 @@ export default function QTCompletionScreen({ lang, onConfirm, notice, observatio
   const visibleRecordedRef = useRef(false);
   const confirmedRef = useRef(false);
   const confirmationRecordedRef = useRef(false);
+  const [heartOwnerId, setHeartOwnerId] = useState<string | null>(null);
+  const heart = useSyncExternalStore(subscribeToHeartReceipts,
+    () => getDailyReflectionHeartReceipt(heartOwnerId, shareRecord?.id ?? shareRecordId),
+    () => null,
+  );
   const [loadedShareRecord, setLoadedShareRecord] = useState<QtShareRecord | null>(null);
 
   useEffect(() => {
@@ -66,6 +77,7 @@ export default function QTCompletionScreen({ lang, onConfirm, notice, observatio
         if (cancelled) return;
         const userId = data.session?.user.id;
         if (!userId) return;
+        setHeartOwnerId(userId);
         if (observationRef.current?.userId !== userId) {
           observationRef.current = resumeObservationFlow("qt_completion", userId);
         }
@@ -84,6 +96,14 @@ export default function QTCompletionScreen({ lang, onConfirm, notice, observatio
       };
     } catch { /* Observation setup must never prevent completion display. */ }
   }, []);
+
+  useEffect(() => {
+    if (!heartOwnerId) return;
+    const retry = () => { void flushPendingDailyReflectionHearts(createClient(), heartOwnerId); };
+    retry();
+    window.addEventListener("online", retry);
+    return () => window.removeEventListener("online", retry);
+  }, [heartOwnerId]);
 
   const confirmCompletion = useCallback((destination: string) => {
     if (!confirmedRef.current) {
@@ -124,10 +144,14 @@ export default function QTCompletionScreen({ lang, onConfirm, notice, observatio
           <img src="/icon-qt.webp" alt={t("qt_complete_title", lang)} width={76} height={76} style={{ objectFit: "contain" }} />
         </div>
         <h1 style={{ fontSize: 24, fontWeight: 800, color: "var(--text)", marginBottom: 10, lineHeight: 1.3 }}>{t("qt_complete_title", lang)}</h1>
-        <p style={{ color: "var(--text2)", fontSize: 14, lineHeight: 1.7, marginBottom: 6 }}>{t("qt_complete_sub", lang)}</p>
-        <p style={{ color: "var(--sage-dark)", fontSize: 13, lineHeight: 1.65, marginBottom: 28 }}>
+        <p style={{ color: "var(--sage-dark)", fontSize: 13, lineHeight: 1.65, marginBottom: 8 }}>
           {t("qt_complete_blessing", lang)}
         </p>
+        {heart && (
+          <div role="status" style={{ marginBottom: 18 }}>
+            <p style={{ color: "var(--text)", fontWeight: 700, fontSize: 14 }}>{t("qt_complete_heart_earned", lang)}</p>
+          </div>
+        )}
         {notice && <p role="status" style={{ color: "var(--text2)", fontSize: 13, lineHeight: 1.65, marginBottom: 18 }}>{notice}</p>}
         {savedShareRecord && <div style={{ marginBottom: 10 }}><QtExternalShareButton record={savedShareRecord} lang={lang} /></div>}
         <button type="button" className="btn-sage" onClick={() => confirmCompletion("/")} style={{ width: "100%" }}>

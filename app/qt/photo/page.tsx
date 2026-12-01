@@ -39,6 +39,7 @@ import { createBibleReflectionShareNotificationsBestEffort } from "@/lib/notific
 import { useAndroidBackHandler } from "@/lib/androidBackNavigation";
 import { recordCompanionChallengeReflectionCompletedBestEffort } from "@/lib/companionChallenges";
 import { capturePersonalChallengeCompletion, recordPersonalChallengeReflectionCompletedBestEffort, type PersonalChallengeCompletionContext } from "@/lib/personalReflectionChallenges";
+import { beginDailyReflectionHeartWrite, captureDailyReflectionHeart, recordDailyReflectionHeart } from "@/lib/dailyReflectionHearts";
 import { captureAdventCompletion, recordAdventCompletion, type AdventCompletionContext } from "@/lib/adventCalendar";
 import { prepareQTPhoto, QTPhotoPreparationError, type PreparedQTPhoto } from "@/lib/qtPhotoProcessing";
 import { removeQTPhotoBestEffort, uploadQTPhotoDurably } from "@/lib/qtPhotoStorage";
@@ -1227,6 +1228,7 @@ function PhotoReflectionContent() {
       if (existingRecord) {
         observe(observationRef.current, "save_skipped", { reason: "existing_record" }, existingRecord.id);
         if (targetDate === getLocalDateString()) {
+          recordDailyReflectionHeart(supabase, captureDailyReflectionHeart(user.id, targetDate), existingRecord.id);
           try {
             const recoveredProgress = await withPhotoStageTimeout(
               recordTodayPhotoProgress(supabase, user.id, existingRecord.id),
@@ -1297,6 +1299,7 @@ function PhotoReflectionContent() {
       stage = "record";
       const personalChallengeContext = capturePersonalChallengeCompletion(user.id, targetDate);
       const adventCompletion = captureAdventCompletion(user.id, targetDate);
+      const dailyHeart = beginDailyReflectionHeartWrite(user.id, targetDate);
       const insertedRecord = await insertQTPhotoRecordDurably(supabase, {
         id: attemptId,
         user_id: user.id,
@@ -1314,6 +1317,7 @@ function PhotoReflectionContent() {
       });
       insertedRecordId = insertedRecord.id;
       const recordId = insertedRecord.id;
+      recordDailyReflectionHeart(supabase, dailyHeart, recordId);
       observe(observationRef.current, "body_saved", { source: "create" }, recordId);
       recordQTPhotoDiagnostic({
         attemptId,

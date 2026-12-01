@@ -71,7 +71,7 @@ function createContext(options = {}) {
   const state = {
     rows: options.rows ?? [{ id: "draft-1", is_draft: true, meditation: "draft text" }],
     routes: [], queries: [], notices: [], recipients: [], progress: [], savedSnapshots: [], observations: [],
-    challengeCaptures: [], challengeCompletions: [], shareBadgeChecks: [], homeReturns: [],
+    dailyHeartProofs: [], challengeCaptures: [], challengeCompletions: [], shareBadgeChecks: [], homeReturns: [],
     adventCaptures: [], adventCompletions: [], toastDetails: [], clearedTimers: [], shareOptionLoads: [],
     clientCreations: 0, userLookups: 0,
     recipientsFailures: options.recipientsFailures ?? 0,
@@ -137,6 +137,11 @@ function createContext(options = {}) {
     },
     recordPersonalChallengeReflectionCompletedBestEffort: async (_client, userId, date, recordId, proof) => {
       state.challengeCompletions.push({ userId, date, recordId, proof });
+    },
+    beginDailyReflectionHeartWrite: (userId, completionDate) => completionDate === today ? { userId, completionDate } : null,
+    captureDailyReflectionHeart: (userId, completionDate) => completionDate === today ? { userId, completionDate } : null,
+    recordDailyReflectionHeart: (_client, context, recordId) => {
+      if (context) state.dailyHeartProofs.push({ ...context, recordId });
     },
     captureAdventCompletion: (userId, completionDate) => {
       const proof = completionDate === today ? options.adventCompletion ?? null : null;
@@ -410,6 +415,7 @@ async function run() {
     assert.equal(state.challengeCaptures.length, 1, "Retry reuses the context captured before the saved body");
     assert.equal(state.challengeCompletions.length, 1);
     assert.equal(state.challengeCompletions[0].proof, state.challengeCaptures[0].proof);
+    assert.deepEqual(state.dailyHeartProofs, [{ userId: "user-1", completionDate: "2026-09-06", recordId: "draft-1" }], "Sharing retries do not duplicate the optional heart");
     assert.equal(context.completionShareRecordRef.current.meditation, "My saved reflection", "Share preview retains the committed body on retry");
     assert.equal(context.completionReady, true, "Existing in-page completion screen is ready");
     context.returnHomeAfterCompletion();
@@ -464,6 +470,7 @@ async function run() {
     assert.equal(state.rows[0].date, "2026-09-05", "The saved record uses the selected catch-up date");
     assert.equal(state.progress.length, 0, "A past date does not write today's progress");
     assert.equal(state.adventCompletions.length, 0, "A past date does not unlock Advent gifts");
+    assert.equal(state.dailyHeartProofs.length, 0, "Catch-up reflections do not earn a new daily heart");
     assert.equal(context.completionReady, true, "Same saved past-date record can finish failed sharing");
     assert.equal(state.savedSnapshots.length, 0);
   }
@@ -482,6 +489,7 @@ async function run() {
     assert.equal(state.progress.length, 2);
     assert.equal(context.pendingCompletionRef.current.progressSaved, true);
     assert.equal(state.routes.length, 0, "Successful gate keeps collision notice visible until user chooses saved record");
+    assert.deepEqual(state.dailyHeartProofs, [{ userId: "user-1", completionDate: "2026-09-06", recordId: "existing-1" }], "A duplicate can only reconcile the confirmed saved ID");
     assert.equal(state.removed, 0, "Current draft backup is retained on collision");
     assert.equal(state.bodyWrites, 0);
   }
@@ -516,6 +524,7 @@ async function run() {
     assert.deepEqual(state.rows[1], other, "Editing leaves the other day's record intact");
     assert.equal(state.progress.length, 0, "Editing does not award completion again");
     assert.equal(state.adventCaptures.length, 0, "Editing does not capture Advent eligibility");
+    assert.equal(state.dailyHeartProofs.length, 0, "Editing does not start a daily heart award");
     assert.equal(state.recipients.length, 0, "Editing does not repeat sharing");
     assert.equal(state.routes.at(-1), "/qt/record?id=record-edit");
   }

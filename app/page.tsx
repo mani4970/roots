@@ -17,6 +17,7 @@ import GardenUpdatePopup from "@/components/GardenUpdatePopup";
 import RequiredUpdatePopup from "@/components/RequiredUpdatePopup";
 import ChallengeRewardPopup from "@/components/ChallengeRewardPopup";
 import HomeCharacterPreview from "@/components/HomeCharacterPreview";
+import HomeLoveHeartShop from "@/components/HomeLoveHeartShop";
 import HomeHeader from "@/components/HomeHeader";
 import HomeLoadingScreen from "@/components/HomeLoadingScreen";
 import { isChristmasLoadingDate } from "@/lib/christmasLoading";
@@ -346,6 +347,7 @@ export default function HomePage() {
   const [activeRewardMapKind, setActiveRewardMapKind] = useState<RewardMapKind | null>(null);
   const [enabledHeartShopItemIds, setEnabledHeartShopItemIds] = useState<HeartShopMapItemId[]>([]);
   const [enabledProfileCharacterItemIds, setEnabledProfileCharacterItemIds] = useState<HeartShopCharacterItemId[]>([]);
+  const verifiedHomeWalletUser = useRef<string | null>(null);
   const [homeCharacterItemsOwner, setHomeCharacterItemsOwner] = useState<string | null>(null);
   const [rewardMapNotice, setRewardMapNotice] = useState<RewardMapNoticeState | null>(null);
   const [challengeRewardQueue, setChallengeRewardQueue] = useState<ChallengeReward[]>([]);
@@ -985,6 +987,7 @@ export default function HomePage() {
     const isCurrentLoad = () => homeLoadGenerationRef.current === generation;
     initialActivityBadgeReadRef.current = null;
     closeHomeRoutine();
+    verifiedHomeWalletUser.current = null;
     setHomeCharacterItemsOwner(null);
     setLoading(true);
     setHomeLoadFailed(false);
@@ -1065,6 +1068,7 @@ export default function HomePage() {
           giftIntent,
         };
       homeEntryRef.current = entry;
+      verifiedHomeWalletUser.current = user.id;
       setHomeEntry(entry);
       homeDataDateRef.current = today;
       companionChallengeAnnouncementUserIdRef.current = user.id;
@@ -1123,7 +1127,7 @@ export default function HomePage() {
       };
       background("홈 사랑 상점 아이템 조회 실패:", async () => {
         const items = await loadOwnedHeartShopItems(supabase);
-        if (!isCurrentLoad()) return;
+        if (!isCurrentLoad() || verifiedHomeWalletUser.current !== user.id) return;
         const enabledItemIds = items.filter(item => item.isEnabled).map(item => item.itemId);
         setEnabledHeartShopItemIds(enabledItemIds.filter(isHeartShopMapItemId));
         setEnabledProfileCharacterItemIds(enabledItemIds.filter(isHeartShopCharacterItemId));
@@ -1471,6 +1475,8 @@ export default function HomePage() {
       homeScheduleRequest.current = null;
       qtDayRequest.current = null;
       closeHomeQTChoicePopup();
+      verifiedHomeWalletUser.current = null;
+      setHomeCharacterItemsOwner(null);
       // Revoke this queue immediately even if the old profile is still on
       // screen while the route's ordinary account refresh is completing.
       activityBadgeUserRef.current = null;
@@ -2032,6 +2038,12 @@ export default function HomePage() {
     && personalChallenge.ready && personalChallenge.rewards.length === 0 && !personalChallenge.announcementPending
     && announcementRewardChecksReadyFor === profile?.id && !visibleMessengerShareAnnouncement
     && adventAnnouncement.pending;
+
+  const homeShopEntryBlocked = homeDialogBlocked || !!effectiveUpdatePrompt || visibleWelcomeBack
+    || visibleCompanionAcceptanceNotice || !!visibleBadgePopup || showGardenUpdatePopup || !!visibleRewardMapNotice
+    || visibleRootsManPopup || showRootsMan || visibleAvatarChoiceModal || visibleMonthlyBadgeAward
+    || !!visibleChallengeReward || !!visiblePersonalChallengeReward || visiblePersonalChallengeAnnouncement
+    || visibleMessengerShareAnnouncement || visibleAdventAnnouncement;
 
   useAndroidBackHandler(() => {
     if (visibleRequiredUpdatePrompt) {
@@ -2634,24 +2646,11 @@ export default function HomePage() {
             onOpenRoutine={() => setShowHomeRoutine(true)}
             onOpenChallenge={() => setShowHomeChallenge(true)}
             onOpenGratitude={() => setShowHomeGratitude(true)}
-            character={(
-              <button
-                type="button"
-                onClick={() => router.push("/profile")}
-                aria-label={t("home_character_customize", lang)}
-                style={{
-                  minWidth: 0,
-                  padding: 0,
-                  border: "none",
-                  background: "transparent",
-                  display: "flex",
-                  flexDirection: "column",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  cursor: "pointer",
-                  WebkitTapHighlightColor: "transparent",
-                }}
-              >
+            character={verifiedHomeWalletUser.current === profile.id && (
+              <HomeLoveHeartShop key={profile.id} userId={profile.id} lang={lang}
+                blocked={homeShopEntryBlocked}
+                rewardVersion={`${advent.claimed.size}:${challengeRewardQueue.length}:${personalChallenge.rewards.length}`}
+                onOpen={() => router.push("/profile?openHeartShop=1")}>
                 <HomeCharacterPreview
                   ownerId={profile.id}
                   avatarType={currentAvatarType}
@@ -2660,20 +2659,7 @@ export default function HomePage() {
                   itemsReady={homeCharacterItemsOwner === profile.id}
                   lang={lang}
                 />
-                <span
-                  style={{
-                    marginTop: 3,
-                    color: "var(--text3)",
-                    fontSize: 9,
-                    fontWeight: 800,
-                    lineHeight: 1.2,
-                    textAlign: "center",
-                    wordBreak: "keep-all",
-                  }}
-                >
-                  {t("home_character_customize", lang)} ›
-                </span>
-              </button>
+              </HomeLoveHeartShop>
             )}
           />
           <div style={{ padding: "0 16px 14px" }}>

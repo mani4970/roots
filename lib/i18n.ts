@@ -674,6 +674,7 @@ export const T = {
   home_routine_section: { ko: "오늘의 영적 루틴", de: "Heutige geistliche Routine", en: "Today’s spiritual routine", fr: "Routine spirituelle du jour", es: "Rutina espiritual de hoy" },
   home_routine_prompt: { ko: "오늘의 영적 루틴, 이어가 볼까요?", de: "Heute die geistliche Routine fortsetzen?", en: "Shall we continue today’s spiritual routine?", fr: "On continue la routine spirituelle d’aujourd’hui ?", es: "¿Continuamos con la rutina espiritual de hoy?" },
   home_character_customize: { ko: "내 캐릭터 꾸미기", de: "Meinen Charakter gestalten", en: "Customize my character", fr: "Personnaliser mon personnage", es: "Personalizar mi personaje" },
+  home_use_hearts: { ko: "하트 사용하기", de: "Herzen nutzen", en: "Use hearts", fr: "Utiliser", es: "Usar corazones" },
   home_action_reflection_start: { ko: "오늘 묵상하기", de: "Heutige Stille Zeit beginnen", en: "Start today’s Bible Reflection", fr: "Commencer la méditation biblique du jour", es: "Comenzar la meditación bíblica de hoy" },
   home_action_reflection_done: { ko: "오늘 말씀 묵상 완료!", de: "Stille Zeit fertig!", en: "Bible Reflection complete!", fr: "Méditation biblique terminée !", es: "¡Meditación bíblica de hoy completada!" },
   home_action_view_record: { ko: "묵상 보러 가기", de: "Stille Zeit ansehen", en: "View Bible Reflection", fr: "Voir la méditation biblique", es: "Ver la meditación bíblica" },
@@ -985,7 +986,8 @@ export const T = {
   // ── 큐티 완료 / 기록 ──
   qt_complete_title: { ko: "말씀 묵상 완료!", de: "Stille Zeit abgeschlossen!", en: "Bible Reflection complete!", fr: "Méditation biblique terminée !", es: "¡Meditación bíblica completada!" },
   qt_complete_sub: { ko: "오늘도 말씀 앞에 앉았어요.", de: "Heute waren Sie vor Gottes Wort.", en: "Today, you sat before the Word.", fr: "Aujourd’hui, vous vous êtes assis devant la Parole.", es: "Hoy te sentaste ante la Palabra." },
-  qt_complete_blessing: { ko: "오늘 하루 하나님과 동행할 당신을 축복합니다 ✨", de: "Gottes Segen für Ihren heutigen Weg ✨", en: "Blessings as you walk with God today ✨", fr: "Soyez béni(e) dans votre marche avec Dieu aujourd’hui ✨", es: "Bendiciones mientras caminas con Dios hoy ✨" },
+  qt_complete_blessing: { ko: "하나님과 동행하는 하루 되세요 ✨", de: "Gott begleite Sie heute ✨", en: "May you walk with God today ✨", fr: "Que Dieu vous accompagne aujourd’hui ✨", es: "Que Dios te acompañe hoy ✨" },
+  qt_complete_heart_earned: { ko: "💛 하트 1개 받았어요!", de: "💛 Sie haben 1 Herz erhalten!", en: "💛 You received 1 heart!", fr: "💛 Vous avez reçu 1 cœur !", es: "💛 ¡Has recibido 1 corazón!" },
   qt_complete_go_qt: { ko: "말씀 묵상 탭으로", de: "Zur Stillen Zeit", en: "Go to Bible Reflection", fr: "Aller à la méditation biblique", es: "Ir a la meditación bíblica" },
   qt_complete_go_home: { ko: "홈으로", de: "Zur Startseite", en: "Home", fr: "Accueil", es: "Inicio" },
   qt_record_back: { ko: "돌아가기", de: "Zurück", en: "Go back", fr: "Retour", es: "Volver" },
