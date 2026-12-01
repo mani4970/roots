@@ -9,7 +9,7 @@ import { downloadWordCard, supportsWordCardShare } from "@/lib/wordCardImage";
 import { getHeartShopCatalogItem } from "@/lib/heartShopCatalog";
 import { getAdventHeartShopItemId } from "@/lib/heartShopItems";
 import HeartShopItemArt from "@/components/HeartShopItemArt";
-import ConfettiBurst from "@/components/ConfettiBurst";
+import AdventGiftFireworks from "@/components/AdventGiftFireworks";
 import HomeHubDialog from "@/components/HomeHubDialog";
 import styles from "./AdventCalendarDialogs.module.css";
 
@@ -371,7 +371,7 @@ export function AdventGiftDialog({
   const title = copy.title.replace("{date}", date);
   return (
     <HomeHubDialog open={open && reward != null} title={title} closeLabel={t("close", lang)} hideTitle onClose={onClose}
-      backdropDecoration={celebrate && <div className={styles.celebration}><ConfettiBurst zIndex={0} /></div>}>
+      backdropDecoration={celebrate && <div className={styles.celebration}><AdventGiftFireworks key={day} /></div>}>
       <div lang={lang}>
         <p aria-hidden="true" className={styles.giftTitle}>{title}</p>
         <div className={styles.gift} data-advent-reward={reward?.type}>

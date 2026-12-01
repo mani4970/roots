@@ -170,6 +170,7 @@
 .celebration {
   position: absolute;
   inset: 0;
+  z-index: 2;
   pointer-events: none;
 }
 
@@ -215,7 +216,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .claimable::before, .claimable[aria-current="date"]::before, .opening::after { animation: none; }
-  .celebration { display: none; }
 }
 
 
