@@ -2041,7 +2041,7 @@ export default function HomePage() {
 
   const homeShopEntryBlocked = homeDialogBlocked || !!effectiveUpdatePrompt || visibleWelcomeBack
     || visibleCompanionAcceptanceNotice || !!visibleBadgePopup || showGardenUpdatePopup || !!visibleRewardMapNotice
-    || visibleRootsManPopup || showRootsMan || visibleAvatarChoiceModal || visibleMonthlyBadgeAward
+    || visibleRootsManPopup || visibleAvatarChoiceModal || visibleMonthlyBadgeAward
     || !!visibleChallengeReward || !!visiblePersonalChallengeReward || visiblePersonalChallengeAnnouncement
     || visibleMessengerShareAnnouncement || visibleAdventAnnouncement;
 
