@@ -25,6 +25,7 @@ import HeartShopModal from "@/components/HeartShopModal";
 import FeedbackSuccessPopup from "@/components/FeedbackSuccessPopup";
 import ProfileCharacterPreview from "@/components/ProfileCharacterPreview";
 import ProfileCharacterViewer from "@/components/ProfileCharacterViewer";
+import MonthlyBadgeYears from "@/components/MonthlyBadgeYears";
 import { disableCurrentUserPushTokens } from "@/lib/notifications/pushTokens";
 import { NEW_REWARD_BADGES, repairNewRewardBadges } from "@/lib/rewardBadges";
 import { recordActivityBadgeAwards } from "@/lib/activityBadgePresentations";
@@ -46,12 +47,10 @@ import { loadProfileCards } from "@/lib/profileCards";
 import { useAndroidBackHandler } from "@/lib/androidBackNavigation";
 import { saveProfilePreferences } from "@/lib/profilePreferences";
 import { getCurrentRewardMapCycle, getRewardMapStage } from "@/lib/rewardMaps";
+import { useChallengeLocalDate } from "@/lib/useChallengeLocalDate";
 import {
-  MONTHLY_BADGES_2026,
-  getMonthlyBadgePreviewDefinitions,
-  getMonthlyBadgeStatus,
+  getMonthlyBadgeRecordEndDate,
   type MonthlyBadgeCompletionRecord,
-  type MonthlyBadgeStatus,
 } from "@/lib/monthlyBadges";
 import { getMonthlyBadgeText } from "@/lib/monthlyBadgeText";
 import { Loader2, Check, X, Camera, Share2, Settings, ShieldCheck, Bell, Users } from "lucide-react";
@@ -411,6 +410,15 @@ function ProfileContent({ user, lang, cache }: { user: ProfileAccount; lang: Lan
   const monthReadFailed = monthRead?.key === monthKey && monthRead.status === "error";
   const [loadingMonthlyBadges, setLoadingMonthlyBadges] = useState(true);
   const [monthlyBadgeRecords, setMonthlyBadgeRecords] = useState<MonthlyBadgeCompletionRecord[] | null>(null);
+  const monthlyBadgeLocalDate = useChallengeLocalDate();
+  const monthlyBadgeReadMonth = (monthlyBadgeLocalDate || toDateKey(new Date())).slice(0, 7);
+  const monthlyBadgeReadMonthRef = useRef(monthlyBadgeReadMonth);
+  const monthlyBadgeRequestRef = useRef(0);
+  useEffect(() => {
+    if (monthlyBadgeReadMonthRef.current === monthlyBadgeReadMonth) return;
+    monthlyBadgeReadMonthRef.current = monthlyBadgeReadMonth;
+    void loadMonthlyBadgeRecords(profileUserId, true);
+  }, [monthlyBadgeReadMonth, profileUserId]);
   const [loveHeartBalance, setLoveHeartBalance] = useState<number | null>(cache.balance);
   const [walletFailed, setWalletFailed] = useState(false);
   const [walletAttempt, setWalletAttempt] = useState(0);
@@ -769,7 +777,7 @@ function ProfileContent({ user, lang, cache }: { user: ProfileAccount; lang: Lan
     // visible profile shell is ready, then repair historical badges afterwards so
     // repair traffic cannot compete with the first useful paint.
     await Promise.allSettled([
-      loadMonthlyBadgeRecords(userId).finally(() => setLoadingMonthlyBadges(false)),
+      loadMonthlyBadgeRecords(userId),
       loadGroupChallengeBadgesForProfile(userId),
       loadCompanionChallengeBadgesForProfile(userId),
     ]);
@@ -1058,22 +1066,27 @@ function ProfileContent({ user, lang, cache }: { user: ProfileAccount; lang: Lan
     }
   }
 
-  async function loadMonthlyBadgeRecords(userId: string) {
-    const supabase = createClient();
-    const { data, error } = await supabase.from("qt_records")
-      .select("date,completed_at")
-      .eq("user_id", userId)
-      .eq("is_draft", false)
-      .gte("date", "2026-05-01")
-      .lte("date", "2026-12-31");
-
-    if (error) {
+  async function loadMonthlyBadgeRecords(userId: string, preserveExisting = false) {
+    const request = ++monthlyBadgeRequestRef.current;
+    setLoadingMonthlyBadges(true);
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase.from("qt_records")
+        .select("date,completed_at")
+        .eq("user_id", userId)
+        .eq("is_draft", false)
+        .gte("date", "2026-05-01")
+        .lte("date", getMonthlyBadgeRecordEndDate());
+      if (request !== monthlyBadgeRequestRef.current) return;
+      if (error) throw error;
+      setMonthlyBadgeRecords((data ?? []) as MonthlyBadgeCompletionRecord[]);
+    } catch (error) {
+      if (request !== monthlyBadgeRequestRef.current) return;
       console.warn("월별 배지 기록 조회 실패:", error);
-      setMonthlyBadgeRecords(null);
-      return;
+      if (!preserveExisting) setMonthlyBadgeRecords(null);
+    } finally {
+      if (request === monthlyBadgeRequestRef.current) setLoadingMonthlyBadges(false);
     }
-
-    setMonthlyBadgeRecords((data ?? []) as MonthlyBadgeCompletionRecord[]);
   }
 
   useEffect(() => {
@@ -1586,37 +1599,6 @@ function ProfileContent({ user, lang, cache }: { user: ProfileAccount; lang: Lan
   const isViewingCurrentMonth = isSameCalendarMonth(calendarMonth, new Date());
   const monthlyBadgeText = getMonthlyBadgeText(lang);
   const monthlyBadgeNow = new Date();
-  const monthlyBadgeCards = MONTHLY_BADGES_2026.map((badge) => ({
-    ...badge,
-    status: monthlyBadgeRecords
-      ? getMonthlyBadgeStatus(badge, monthlyBadgeRecords, monthlyBadgeNow)
-      : "mystery" as MonthlyBadgeStatus,
-  }));
-  const monthlyBadgePreviewDefinitions = getMonthlyBadgePreviewDefinitions(
-    MONTHLY_BADGES_2026,
-    monthlyBadgeNow,
-    4,
-  );
-  const monthlyBadgePreview = monthlyBadgePreviewDefinitions.map((badge) => ({
-    ...badge,
-    status: monthlyBadgeRecords
-      ? getMonthlyBadgeStatus(badge, monthlyBadgeRecords, monthlyBadgeNow)
-      : "mystery" as MonthlyBadgeStatus,
-  }));
-  const earnedMonthlyBadgeCount = monthlyBadgeCards.filter((badge) => badge.status === "earned").length;
-  const monthlyBadgeYearLabel = new Date(2026, 0, 1).toLocaleDateString(
-    PROFILE_MONTH_LOCALE[lang],
-    { year: "numeric" },
-  );
-  const getMonthlyBadgeMonthLabel = (month: number) => new Date(2026, month - 1, 1).toLocaleDateString(
-    PROFILE_MONTH_LOCALE[lang],
-    { month: "long" },
-  );
-  const getMonthlyBadgeStatusLabel = (status: MonthlyBadgeStatus) => {
-    if (status === "earned") return monthlyBadgeText.earned;
-    if (status === "missed") return monthlyBadgeText.missed;
-    return monthlyBadgeText.mystery;
-  };
   // Retired Today's Word awards stay visible to their existing owners only.
   const visibleFaithBadges = FAITH_BADGES.filter(b => b.key !== "badge_word_fruit" || profile?.badge_word_fruit === true);
   const sortedFaithBadges = [...visibleFaithBadges].sort((a, b) => {
@@ -1918,44 +1900,8 @@ function ProfileContent({ user, lang, cache }: { user: ProfileAccount; lang: Lan
               <p style={{ fontSize: 12, color: "var(--profile-muted-text)", lineHeight: 1.55 }}>{monthlyBadgeText.gallerySubtitle}</p>
             </div>
 
-            <div className="sec-label" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 12 }}>
-              <span>{monthlyBadgeYearLabel}</span>
-              <span style={{ fontSize: 11, color: "var(--sage-dark)", fontWeight: 700 }}>{loadingMonthlyBadges ? "…" : earnedMonthlyBadgeCount} / {MONTHLY_BADGES_2026.length}</span>
-            </div>
-
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", columnGap: 8, rowGap: 16 }}>
-              {monthlyBadgeCards.map((badge) => {
-                const monthLabel = getMonthlyBadgeMonthLabel(badge.month);
-                const isMystery = badge.status === "mystery";
-                const isMissed = badge.status === "missed";
-                return (
-                  <div key={`${badge.year}-${badge.month}`} style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", minWidth: 0 }}>
-                    <div style={{ width: 68, height: 68, display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 6 }}>
-                      <img
-                        src={isMystery ? LOCKED_SPIRIT_FRUIT_BADGE_IMG : badge.image}
-                        alt={isMystery ? monthlyBadgeText.mysteryAlt : monthLabel}
-                        style={{
-                          width: "100%",
-                          height: "100%",
-                          objectFit: "contain",
-                          opacity: isMystery ? 0.62 : isMissed ? 0.76 : 1,
-                          filter: isMissed ? "grayscale(1) brightness(0.48) contrast(0.92)" : "none",
-                          imageRendering: isMystery ? "pixelated" : "auto",
-                        }}
-                      />
-                    </div>
-                    <div style={{ width: "100%", fontSize: 10, fontWeight: 850, color: badge.status === "earned" ? "var(--profile-gold-text)" : "var(--text)", lineHeight: 1.25, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {monthLabel}
-                    </div>
-                    {badge.status !== "mystery" && (
-                      <div style={{ fontSize: 8.5, color: badge.status === "earned" ? "var(--profile-gold-text)" : "var(--profile-muted-text)", marginTop: 2, lineHeight: 1.2 }}>
-                        {getMonthlyBadgeStatusLabel(badge.status)}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+            <MonthlyBadgeYears variant="gallery" lang={lang} now={monthlyBadgeNow}
+              records={monthlyBadgeRecords} loading={loadingMonthlyBadges} />
           </div>
         </div>
       )}
@@ -2354,58 +2300,9 @@ function ProfileContent({ user, lang, cache }: { user: ProfileAccount; lang: Lan
       </div>
 
       {/* 월별 배지 */}
-      <div className="profile-panel" id="monthly-badges" style={{ padding: "14px 16px 0", scrollMarginTop: 16 }}>
-        <div className="sec-label" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-          <span>
-            {monthlyBadgeText.title}
-            <span style={{ marginLeft: 8, fontSize: profileTextSize(11), color: "var(--sage-dark)", fontWeight: 600 }}>{loadingMonthlyBadges ? "…" : earnedMonthlyBadgeCount} / {MONTHLY_BADGES_2026.length}</span>
-          </span>
-          <button
-            type="button"
-            onClick={() => setShowMonthlyBadgeGallery(true)}
-            style={{ border: "none", background: "transparent", color: "var(--sage-dark)", fontSize: profileTextSize(11), fontWeight: 800, cursor: "pointer", padding: 0 }}
-          >
-            {t("profile_badges_view_all", lang)}
-          </button>
-        </div>
-        <div className="card" style={{ padding: "14px 10px" }}>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 8 }}>
-            {monthlyBadgePreview.map((badge) => {
-              const monthLabel = getMonthlyBadgeMonthLabel(badge.month);
-              const isMystery = badge.status === "mystery";
-              const isMissed = badge.status === "missed";
-              return (
-                <div key={`${badge.year}-${badge.month}`} style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", minWidth: 0 }}>
-                  <div style={{ width: 62, height: 62, marginBottom: 6, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                    <img
-                      src={isMystery ? LOCKED_SPIRIT_FRUIT_BADGE_IMG : badge.image}
-                      alt={isMystery ? monthlyBadgeText.mysteryAlt : monthLabel}
-                      loading="lazy"
-                      decoding="async"
-                      style={{
-                        width: "100%",
-                        height: "100%",
-                        objectFit: "contain",
-                        opacity: isMystery ? 0.62 : isMissed ? 0.76 : 1,
-                        filter: isMissed ? "grayscale(1) brightness(0.48) contrast(0.92)" : "none",
-                        imageRendering: isMystery ? "pixelated" : "auto",
-                      }}
-                    />
-                  </div>
-                  <div style={{ width: "100%", fontSize: profileTextSize(10), fontWeight: 850, color: badge.status === "earned" ? "var(--profile-gold-text)" : "var(--text)", lineHeight: 1.25, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {monthLabel}
-                  </div>
-                  {badge.status !== "mystery" && (
-                    <div style={{ fontSize: profileTextSize(8.5), color: badge.status === "earned" ? "var(--profile-gold-text)" : "var(--profile-muted-text)", marginTop: 2, lineHeight: 1.2 }}>
-                      {getMonthlyBadgeStatusLabel(badge.status)}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </div>
+      <MonthlyBadgeYears variant="preview" lang={lang} now={monthlyBadgeNow}
+        records={monthlyBadgeRecords} loading={loadingMonthlyBadges} textSize={profileTextSize}
+        onViewAll={() => setShowMonthlyBadgeGallery(true)} />
 
       {/* 내 캐릭터 */}
       <div className="profile-panel profile-character" style={{ padding: "14px 16px 0" }}>

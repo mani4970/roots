@@ -1,0 +1,11 @@
+.heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.archive > summary { cursor: pointer; list-style: none; }
+.archive > summary::-webkit-details-marker { display: none; }
+.chevron { flex-shrink: 0; }
+.archive[open] > summary .chevron { transform: rotate(90deg); }

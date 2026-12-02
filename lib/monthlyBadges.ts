@@ -22,6 +22,27 @@ export const MONTHLY_BADGES_2026: readonly MonthlyBadgeDefinition[] = [
   { year: 2026, month: 12, image: "/images/badges/monthly/2026/monthly_badge_2026_12.webp" },
 ] as const;
 
+export const MONTHLY_BADGES_2027: readonly MonthlyBadgeDefinition[] = Array.from({ length: 12 }, (_, index) => {
+  const month = index + 1;
+  return {
+    year: 2027,
+    month,
+    image: `/images/badges/monthly/2027/monthly_badge_2027_${pad(month)}.webp`,
+  };
+});
+
+export const MONTHLY_BADGES: readonly MonthlyBadgeDefinition[] = [...MONTHLY_BADGES_2026, ...MONTHLY_BADGES_2027];
+
+export function getVisibleMonthlyBadges(now: Date = new Date()) {
+  const year = now.getFullYear();
+  return MONTHLY_BADGES.filter(badge => badge.year <= year);
+}
+
+export function getMonthlyBadgeRecordEndDate(now: Date = new Date()) {
+  const lastVisible = getVisibleMonthlyBadges(now).at(-1);
+  return `${lastVisible?.year ?? 2026}-12-31`;
+}
+
 function pad(value: number) {
   return String(value).padStart(2, "0");
 }
@@ -45,7 +66,7 @@ export function getPreviousMonthlyBadgeForAwardPopup(
   now: Date = new Date(),
 ): MonthlyBadgeDefinition | null {
   const previousMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  const candidate = MONTHLY_BADGES_2026.find(
+  const candidate = MONTHLY_BADGES.find(
     (badge) =>
       badge.year === previousMonth.getFullYear() &&
       badge.month === previousMonth.getMonth() + 1,
