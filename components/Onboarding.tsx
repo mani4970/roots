@@ -1,311 +1,146 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useAndroidBackHandler } from "@/lib/androidBackNavigation";
-import { getOnboardingText } from "@/lib/onboardingText";
+import { getOnboardingText, type OnboardingLanguage, type OnboardingText } from "@/lib/onboardingText";
 import { useLang } from "@/lib/useLang";
+import styles from "./Onboarding.module.css";
 
-type OnboardingSlide = {
-  title: string;
-  desc: string;
-  imageSrc?: string;
-  imageAlt?: string;
-  imageMaxHeight?: number;
-  imagePadding?: number;
-  visual?: "ark-growth" | "heart";
-  textTopPadding?: number;
-};
+const KINDS = ["reflection", "prayer", "community", "map", "shop", "closing"] as const;
+const ACTIVE_TABS = [2, 1, 3, 0, 4, -1] as const;
+const ASSETS = {
+  closing: "/images/onboarding/jesus_rootsman_rootswoman.webp",
+  community: "/images/onboarding/community_reactions_source.webp",
+  character: "/images/onboarding/love_shop_character_source.webp",
+  arkStart: "/images/reward-maps/peace-ark/backgrounds/ark_stage02_morning.webp",
+  arkComplete: "/images/reward-maps/peace-ark/backgrounds/ark_stage10_morning.webp",
+  jesusFirst: "/images/reward-maps/galilee/backgrounds/galilee_stage01_morning.webp",
+} as const;
 
-export default function Onboarding({ onClose }: { onClose: () => void }) {
+type SlideKind = typeof KINDS[number];
+type IconName = "book" | "pen" | "camera" | "heart" | "shop" | "home" | "closedBook" | "people" | "person";
+
+function classes(...names: (string | false)[]) {
+  return names.filter(Boolean).map(name => styles[name as string]).filter(Boolean).join(" ");
+}
+
+function Icon({ name }: { name: IconName }) {
+  const paths: Record<IconName, ReactNode> = {
+    book: <><path d="M3 4.5c4-1.6 6.8-1 9 1v15c-2.2-2-5-2.6-9-1V4.5Z" /><path d="M21 4.5c-4-1.6-6.8-1-9 1v15c2.2-2 5-2.6 9-1V4.5Z" /></>,
+    pen: <path d="m15 4 5 5M4 20l5-1 11-11a2.1 2.1 0 0 0-5-5L4 14l-1 7 6-2" />,
+    camera: <><rect x="3" y="6" width="18" height="15" rx="3" /><path d="m8 6 2-3h4l2 3" /><circle cx="12" cy="13.5" r="3.5" /></>,
+    heart: <path d="M20.8 4.8a5.3 5.3 0 0 0-7.5 0L12 6.1l-1.3-1.3a5.3 5.3 0 0 0-7.5 7.5L12 21l8.8-8.7a5.3 5.3 0 0 0 0-7.5Z" />,
+    shop: <><path d="M4 10v11h16V10M2 5h20l-2 5H4L2 5Z" /><path d="M9 21v-7h6v7" /></>,
+    home: <path d="m3 10 9-7 9 7v11h-7v-7h-4v7H3V10Z" />,
+    closedBook: <><rect x="5" y="3" width="15" height="18" rx="2" /><path d="M5 17h15M9 3v14" /></>,
+    people: <><circle cx="9" cy="8" r="3" /><path d="M2 21v-2a7 7 0 0 1 14 0v2M17 5a3 3 0 0 1 0 6M22 21v-2a7 7 0 0 0-5-6" /></>,
+    person: <><circle cx="12" cy="7" r="4" /><path d="M4 22v-2a8 8 0 0 1 16 0v2" /></>,
+  };
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
+}
+
+function CardHeading({ children, icon }: { children: ReactNode; icon?: IconName }) {
+  return <div className={styles["card-heading"]}>{icon && <Icon name={icon} />}{children}</div>;
+}
+
+function FeatureCard({ kind, copy }: { kind: Exclude<SlideKind, "closing">; copy: OnboardingText }) {
+  const card = copy.card;
+  let content: ReactNode;
+  let label: string;
+  let modifiers: string[];
+
+  switch (kind) {
+    case "reflection":
+      label = `${card.reflection}: ${card.methods.join(", ")}`;
+      modifiers = ["reflection-card"];
+      content = <><CardHeading icon="book">{card.reflection}</CardHeading><div className={styles["method-list"]}>{card.methods.map((method, index) => <div className={styles.method} key={method}><Icon name={(["book", "pen", "camera"] as const)[index]} /><span>{method}</span></div>)}</div></>;
+      break;
+    case "prayer":
+      label = `${card.prayer}: ${card.prayerStates.join(", ")}`;
+      modifiers = ["prayer-card"];
+      content = <><CardHeading>{card.prayer}</CardHeading><div className={styles["prayer-main-tabs"]}>{[card.prayerStates[0], card.prayerStates[2]].map((text, index) => <span className={classes("prayer-main-tab", index === 1 && "active")} key={text}>{text}</span>)}</div><div className={styles["prayer-subtabs"]}>{[card.prayerMine, card.prayerStates[1]].map((text, index) => <span className={classes("prayer-sub-tab", index === 0 && "active")} key={text}>{text}</span>)}</div></>;
+      break;
+    case "community":
+      label = card.bless;
+      modifiers = ["community-card", "classic-community-card"];
+      content = <><div className={styles["classic-bless"]}>{card.bless}</div><div className={styles["reaction-excerpt"]}><img src={ASSETS.community} alt="" draggable={false} /></div></>;
+      break;
+    case "map":
+      label = card.map;
+      modifiers = ["map-card", "growth-card"];
+      content = <><div className={styles["growth-step"]}><img className={styles["growth-image"]} src={ASSETS.arkStart} alt="" draggable={false} /></div><div className={styles["growth-step"]}><img className={styles["growth-image"]} src={ASSETS.arkComplete} alt="" draggable={false} /></div></>;
+      break;
+    case "shop":
+      label = `${card.shop}, ${card.hearts}, ${card.decorateMap}, ${card.decorateCharacter}`;
+      modifiers = ["shop-card"];
+      content = <><div className={styles["shop-heading"]}><CardHeading icon="shop">{card.shop}</CardHeading><span className={styles["heart-balance"]}><span className={styles["balance-heart"]}>💛</span>{card.hearts}</span></div><div className={styles["shop-tiles"]}><div className={styles["shop-tile"]}><div className={styles["tile-image-wrap"]}><img className={styles["tile-map"]} src={ASSETS.jesusFirst} alt="" draggable={false} /></div><span className={styles["tile-label"]}>{card.decorateMap}</span></div><div className={styles["shop-tile"]}><div className={styles["tile-image-wrap"]}><div className={styles["character-crop"]}><img src={ASSETS.character} alt="" draggable={false} /></div></div><span className={styles["tile-label"]}>{card.decorateCharacter}</span></div></div></>;
+      break;
+  }
+
+  return <div className={classes("focus-card", ...modifiers)} role="img" aria-label={label} data-onboarding-card={kind}><div className={styles["card-content"]} aria-hidden="true">{content}</div></div>;
+}
+
+/** The view is shared by the app entry point and isolated layout checks. */
+export function OnboardingContent({ lang, onClose }: { lang: OnboardingLanguage; onClose: () => void }) {
   const [page, setPage] = useState(0);
-  const lang = useLang();
+  const copy = getOnboardingText(lang);
+  const kind = KINDS[page];
+  const slide = copy.slides[page];
+  const isLast = kind === "closing";
+  const activeTab: number = ACTIVE_TABS[page];
+  const navIcons = ["home", "heart", "closedBook", "people", "person"] as const;
 
   useEffect(() => {
-    const imageSources = [
-      "/images/onboarding/jesus_rootsman_rootswoman.webp",
-      "/icon-qt.webp",
-      "/icon-prayer-request.webp",
-      "/images/reward-maps/peace-ark/backgrounds/ark_stage01_morning.webp",
-      "/images/reward-maps/peace-ark/backgrounds/ark_stage10_morning.webp",
-      "/rootsman_rock.webp",
-    ];
-
-    imageSources.forEach((src) => {
+    Object.values(ASSETS).forEach(src => {
       const image = new Image();
       image.src = src;
     });
   }, []);
 
-  const copy = getOnboardingText(lang);
-  const SLIDES: OnboardingSlide[] = [
-    {
-      ...copy.slides[0],
-      imageSrc: "/images/onboarding/jesus_rootsman_rootswoman.webp",
-      imageAlt: "Jesus with Rootsman and Rootswoman",
-      imageMaxHeight: 238,
-      imagePadding: 0,
-    },
-    {
-      ...copy.slides[1],
-      imageSrc: "/icon-qt.webp",
-      imageAlt: "Bible Reflection icon",
-      imageMaxHeight: 206,
-      imagePadding: 10,
-      textTopPadding: 46,
-    },
-    {
-      ...copy.slides[2],
-      imageSrc: "/icon-prayer-request.webp",
-      imageAlt: "Prayer icon",
-      imageMaxHeight: 190,
-      imagePadding: 12,
-      textTopPadding: 46,
-    },
-    {
-      ...copy.slides[3],
-      visual: "ark-growth",
-      textTopPadding: 18,
-    },
-    {
-      ...copy.slides[4],
-      visual: "heart",
-      textTopPadding: 22,
-    },
-    {
-      ...copy.slides[5],
-      imageSrc: "/rootsman_rock.webp",
-      imageAlt: "Encouraging Rootsman",
-      imageMaxHeight: 250,
-      imagePadding: 4,
-    },
-  ];
-
-  const slide = SLIDES[page];
-  const isLast = page === SLIDES.length - 1;
-
-  function completeOnboarding() {
-    onClose();
-  }
-
-  function goToNextSlide() {
-    setPage((current) => Math.min(current + 1, SLIDES.length - 1));
-  }
-
-  function goToPreviousSlide() {
-    setPage((current) => Math.max(current - 1, 0));
-  }
-
   useAndroidBackHandler(() => {
-    goToPreviousSlide();
+    setPage(current => Math.max(current - 1, 0));
     return true;
   });
+
   return (
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 200,
-        background: "rgba(0,0,0,0.84)",
-        backdropFilter: "blur(8px)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: "max(18px, env(safe-area-inset-top)) 18px max(18px, env(safe-area-inset-bottom))",
-      }}
-    >
-      <div
-        style={{
-          width: "100%",
-          maxWidth: 390,
-          height: "min(600px, calc(100dvh - 32px))",
-          overflow: "hidden",
-          position: "relative",
-          background: "var(--bg2)",
-          borderRadius: 30,
-          border: "1px solid rgba(222,214,201,0.95)",
-          boxShadow: "0 24px 64px rgba(0,0,0,0.28)",
-          padding: "30px 24px 22px",
-          textAlign: "center",
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "space-between",
-          userSelect: "none",
-        }}
-      >
-        <div
-          aria-hidden="true"
-          style={{
-            position: "absolute",
-            top: 16,
-            left: "50%",
-            transform: "translateX(-50%)",
-            width: 34,
-            height: 3,
-            borderRadius: 999,
-            background: "rgba(122,157,122,0.48)",
-          }}
-        />
-
-        <div
-          style={{
-            paddingTop: slide.textTopPadding ?? (isLast ? 42 : 22),
-            ...(slide.visual === "heart"
-              ? {
-                  flex: "1 1 auto",
-                  display: "flex",
-                  flexDirection: "column" as const,
-                  justifyContent: "center",
-                }
-              : {}),
-          }}
-        >
-          {slide.visual === "heart" ? (
-            <span aria-hidden="true" style={{ display: "block", fontSize: 92, lineHeight: 1, marginBottom: 24 }}>
-              💛
-            </span>
-          ) : null}
-
-          {slide.title ? (
-            <h2
-              style={{
-                fontSize: 24,
-                fontWeight: 900,
-                color: "var(--text)",
-                margin: "0 0 16px",
-                lineHeight: 1.22,
-                letterSpacing: -0.6,
-                whiteSpace: "normal",
-              }}
-            >
-              {slide.title}
-            </h2>
-          ) : (
-            <div style={{ height: 8 }} />
-          )}
-
-          <p
-            style={{
-              fontSize: isLast ? 18 : 14,
-              color: isLast ? "var(--text)" : "var(--text2)",
-              fontWeight: isLast ? 800 : 500,
-              lineHeight: isLast ? 1.65 : 1.78,
-              whiteSpace: "normal",
-              margin: isLast ? "0 auto 8px" : "0 auto 22px",
-              maxWidth: isLast ? 340 : 330,
-            }}
-          >
-            {slide.desc}
-          </p>
-        </div>
-
-        {slide.visual !== "heart" ? (
-          <div
-            aria-hidden="true"
-            style={{
-              position: "relative",
-              width: "100%",
-              flex: "1 1 auto",
-              minHeight: 210,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: isLast ? "flex-start" : "center",
-              margin: isLast ? "0 auto 8px" : "0 auto 18px",
-              overflow: "hidden",
-              isolation: "isolate",
-            }}
-          >
-            {slide.visual === "ark-growth" ? (
-              <div style={{ width: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 5 }}>
-                <img
-                  src="/images/reward-maps/peace-ark/backgrounds/ark_stage01_morning.webp"
-                  alt=""
-                  draggable={false}
-                  style={{ display: "block", width: "100%", maxWidth: 210, height: "auto", objectFit: "contain" }}
-                />
-                <span style={{ color: "var(--sage-dark)", fontSize: 18, fontWeight: 800, lineHeight: 1 }} aria-hidden="true">↓</span>
-                <img
-                  src="/images/reward-maps/peace-ark/backgrounds/ark_stage10_morning.webp"
-                  alt=""
-                  draggable={false}
-                  style={{ display: "block", width: "100%", maxWidth: 210, height: "auto", objectFit: "contain" }}
-                />
+    <div className={styles.overlay} data-roots-onboarding>
+      <section className={styles.onboarding} lang={lang} data-kind={kind} role="dialog" aria-modal="true" aria-label={copy.dialogLabel}>
+        <div className={styles["content-body"]} data-onboarding-body>
+          <div className={styles["feature-group"]}>
+            <div className={styles.copy} aria-live="polite" aria-atomic="true" data-onboarding-copy>
+              <h2 className={styles.headline} data-onboarding-title>
+                {isLast ? <>{slide.line1}<span className={styles["headline-accent"]}>{slide.line2}</span></> : copy.slides.slice(0, 5).flatMap((text, index) => [
+                  <span className={classes("headline-lead", index !== page && "headline-measure")} key={`lead-${index}`} aria-hidden={index !== page ? true : undefined} data-onboarding-title-lead={index === page ? "" : undefined}>{text.line1}</span>,
+                  <span className={classes("headline-accent", index !== page && "headline-measure")} key={`accent-${index}`} aria-hidden={index !== page ? true : undefined} data-onboarding-title-accent={index === page ? "" : undefined}>{text.line2}</span>,
+                ])}
+              </h2>
+            </div>
+            {!isLast ? <div className={styles.middle} data-onboarding-middle>
+              {slide.desc && <p className={styles.description} data-onboarding-description>{slide.desc}</p>}
+              <div className={styles.visual} data-onboarding-visual>
+                <div className={styles.scene}><FeatureCard kind={kind} copy={copy} /></div>
               </div>
-            ) : slide.imageSrc ? (
-              <img
-                key={`${page}-${slide.imageSrc}`}
-                src={slide.imageSrc}
-                alt={slide.imageAlt ?? ""}
-                draggable={false}
-                style={{
-                  position: "relative",
-                  zIndex: 1,
-                  display: "block",
-                  maxWidth: "100%",
-                  width: "auto",
-                  maxHeight: slide.imageMaxHeight ?? 220,
-                  objectFit: "contain",
-                  padding: slide.imagePadding ?? 0,
-                  background: "transparent",
-                  boxShadow: "none",
-                  margin: "0 auto",
-                  transform: isLast ? "translateX(12px) translateZ(0)" : "translateZ(0)",
-                  backfaceVisibility: "hidden",
-                }}
-              />
-            ) : null}
+            </div> : <div className={styles["closing-visual"]} data-onboarding-visual>
+              <div className={styles["closing-art"]}><img src={ASSETS.closing} alt={copy.closingAlt} draggable={false} /></div>
+            </div>}
           </div>
-        ) : null}
-
-        <div>
-          <div style={{ display: "flex", justifyContent: "center", gap: 11, marginBottom: 18 }}>
-            {SLIDES.map((_, index) => (
-              <span
-                key={index}
-                style={{
-                  width: index === page ? 18 : 9,
-                  height: 9,
-                  borderRadius: 999,
-                  background: index === page ? "var(--sage)" : "rgba(222,214,201,0.9)",
-                  transition: "all 0.24s ease",
-                }}
-              />
-            ))}
-          </div>
-
-          <div style={{ display: "flex", gap: 10 }}>
-            {page > 0 ? (
-              <button
-                type="button"
-                onClick={goToPreviousSlide}
-                className="btn-outline"
-                style={{ flex: 1 }}
-              >
-                {copy.previous}
-              </button>
-            ) : null}
-
-            {isLast ? (
-              <button
-                type="button"
-                onClick={completeOnboarding}
-                className="btn-sage"
-                style={{ flex: page > 0 ? 2 : 1 }}
-              >
-                {copy.start}
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={goToNextSlide}
-                className="btn-sage"
-                style={{ flex: page > 0 ? 2 : 1 }}
-              >
-                {copy.next}
-              </button>
-            )}
-          </div>
+          {!isLast && <div className={styles["demo-tabbar"]} role="img" aria-label={copy.navSelected.replace("{tab}", copy.nav[activeTab])} data-onboarding-tabs>
+            {copy.nav.map((text, index) => <span className={classes("demo-tab", index === activeTab && "active")} key={index} aria-hidden="true" data-selected={index === activeTab ? "true" : undefined}>
+              <Icon name={navIcons[index]} /><span className={styles["demo-tab-label"]}>{text}</span>
+              {index === activeTab && <span className={styles["demo-tab-touch"]} key={page} />}
+            </span>)}
+          </div>}
         </div>
-      </div>
+        <footer className={styles.footer}>
+          <div className={styles.dots}>{KINDS.map((_, index) => <span className={classes("dot", index === page && "active")} key={index} aria-current={index === page ? "step" : undefined} aria-label={copy.slideLabel.replace("{n}", String(index + 1)).replace("{total}", String(KINDS.length))} />)}</div>
+          <button type="button" className={styles.next} onClick={isLast ? onClose : () => setPage(current => Math.min(current + 1, KINDS.length - 1))} data-onboarding-next>{isLast ? copy.start : copy.next}</button>
+        </footer>
+      </section>
     </div>
   );
+}
+
+export default function Onboarding({ onClose }: { onClose: () => void }) {
+  const lang = useLang();
+  return <OnboardingContent lang={lang} onClose={onClose} />;
 }
