@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { getMotionPosition, type RewardMapMotion, type RewardSpriteSheet } from "@/lib/rewardMapVisuals";
 import { prepareRewardMapImages } from "@/lib/rewardMapImageReady";
+import RewardWaterEffect from "@/components/RewardWaterEffect";
 
 export function SpriteStill({ sprite, frame = 0, zoom = 1 }: { sprite: RewardSpriteSheet; frame?: number; zoom?: number }) {
   const width = sprite.renderWidth * zoom;
@@ -10,6 +11,7 @@ export function SpriteStill({ sprite, frame = 0, zoom = 1 }: { sprite: RewardSpr
   return (
     <div style={{ width, height: sprite.sheetHeight * scale, overflow: "hidden", position: "relative", imageRendering: "pixelated" }}>
       <img src={sprite.src} alt="" draggable={false} style={{ display: "block", maxWidth: "none", width: sprite.sheetWidth * scale, height: sprite.sheetHeight * scale, transform: `translate3d(${-frame * width}px,0,0)`, imageRendering: "pixelated" }} />
+      <RewardWaterEffect sprite={sprite} scale={scale} frame={frame} />
     </div>
   );
 }
@@ -41,6 +43,7 @@ export default function RewardMapActor({
   const actor = useRef<HTMLDivElement>(null);
   const groups = useRef<(HTMLDivElement | null)[]>([]);
   const strips = useRef<(HTMLImageElement | null)[]>([]);
+  const waterStrips = useRef<(SVGSVGElement | null)[]>([]);
   const statusCallback = useRef(onStatus);
   const elapsed = useRef(0);
   const preparedImages = useRef<HTMLImageElement[]>([]);
@@ -100,7 +103,10 @@ export default function RewardMapActor({
       if (position && outer) {
         outer.style.transform = `translate3d(${position.x}%,0,0)`;
         const strip = strips.current[position.index];
-        if (strip) strip.style.transform = `translate3d(${-position.frame * position.segment.sprite.renderWidth}px,0,0)`;
+        const transform = `translate3d(${-position.frame * position.segment.sprite.renderWidth}px,0,0)`;
+        if (strip) strip.style.transform = transform;
+        const water = waterStrips.current[position.index];
+        if (water) water.style.transform = transform;
       }
       const status = position ? position.segment.label : repeat ? "다시 시작 대기" : "재생 완료";
       if (status !== lastStatus) {
@@ -134,6 +140,7 @@ export default function RewardMapActor({
             <div style={{ transform: segment.flip ? "scaleX(-1)" : "none", transformOrigin: "0 0" }}>
               <div style={{ position: "absolute", left: 0, top: 0, width: sprite.renderWidth, height: sprite.sheetHeight * scale, overflow: "hidden", transform: `translate3d(${-(sprite.anchorX ?? (sprite.frameWidthPx ?? sprite.sheetWidth / sprite.frames) / 2) * scale}px,${-(sprite.anchorY ?? sprite.sheetHeight) * scale}px,0)`, imageRendering: "pixelated" }}>
                 <img ref={node => { strips.current[index] = node; }} src={sprite.src} alt="" draggable={false} style={{ display: "block", width: sprite.sheetWidth * scale, height: sprite.sheetHeight * scale, maxWidth: "none", imageRendering: "pixelated", willChange: "transform" }} />
+                <RewardWaterEffect ref={node => { waterStrips.current[index] = node; }} sprite={sprite} scale={scale} />
               </div>
             </div>
           </div>

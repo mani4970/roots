@@ -158,9 +158,9 @@ export function getRewardMapMotion(stage:RewardVisualStage,avatar:RootsAvatarTyp
     else if(carry&&actions[0]==="carryWood") actions=["walk"];
     for(const action of actions){
       const sprite=action==="walk"?walk:getActionSheet(avatar,action,height);
-      // Play stationary actions once at their authored frame cadence. Walking
-      // stops and all entry/exit travel timing retain the latest safe ZIP values.
-      const loops=action==="walk"?(stage.map==="peaceArk"&&Number(stage.number)>=9?5:2):1;
+      // Garden watering gets two full cycles so its stream is visible. Other
+      // actions, frame cadence, walking stops and entry/exit timing stay unchanged.
+      const loops=action==="walk"?(stage.map==="peaceArk"&&Number(stage.number)>=9?5:2):stage.map==="garden"&&action==="water"?2:1;
       const once=action==="sealedLetter"||action==="placeStone";
       const ms=carry&&action==="walk"?520:getSheetDuration(sprite)*loops+(once?250:0);
       add(ACTION_TITLES[action]??"돌 내려놓기",sprite,ms,point,point,false,once);

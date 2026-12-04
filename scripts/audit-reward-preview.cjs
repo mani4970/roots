@@ -41,8 +41,15 @@ for(let day=0;day<=500;day++){
       for(const sample of [0,1,m.getSheetDuration(s)-1,m.getSheetDuration(s),segment.duration-1]){const frame=m.getSheetFrame(s,sample,segment.once);assert.ok(frame>=0&&frame<s.frames,`Out-of-bounds frame for ${s.src}`);}
       if(!["등장","퇴장","걷기","등불 들고 이동"].includes(segment.label)){
         const cycle=m.getSheetDuration(s);
-        assert.equal(segment.duration,cycle+(segment.once?250:0),`Stationary action must play once: ${day}, ${avatar}, ${segment.label}`);
-        assert.ok(segment.duration<=2500,`Stationary action is too long: ${day}, ${segment.label}`);
+        const gardenWater=stage.map==="garden"&&s.src.endsWith("_water_sheet.webp");
+        assert.equal(segment.duration,cycle*(gardenWater?2:1)+(segment.once?250:0),`Unexpected stationary action duration: ${day}, ${avatar}, ${segment.label}`);
+        assert.ok(segment.duration<=(gardenWater?3360:2500),`Stationary action is too long: ${day}, ${segment.label}`);
+        if(gardenWater){
+          assert.equal(segment.duration,3360,"Garden watering must last 3.36 seconds");
+          assert.equal(cycle,1680,"Watering must keep its authored frame cadence");
+          assert.equal(m.getSheetFrame(s,cycle,segment.once),0,"The second watering cycle must restart at its first frame");
+          assert.equal(m.getSheetFrame(s,segment.duration-1,segment.once),s.frames-1,"The second watering cycle must retain its last frame");
+        }
         assert.equal(m.getSheetFrame(s,cycle-1,segment.once),s.frames-1,"A full action must retain its last frame");
         if(segment.once)assert.equal(m.getSheetFrame(s,segment.duration-1,true),s.frames-1,"One-shot hold must keep the last frame");
         actionChecks++;
@@ -81,24 +88,29 @@ for(const avatar of ["rootsman","rootswoman"]){
   checkWalks(m.getPreviewMotion(m.getPreviewStage(181),avatar,"walk"),45);
   assert.equal(m.getPreviewMotion(m.getPreviewStage(463),avatar,"walk").segments[0].sprite.intervalMs,190);
 }
-// Shorten repetitions, not the authored motion. Manual action selection must
-// use the same one-cycle timing as date-selected actions, including aliases.
+// Every manual action keeps its approved duration across every scene. Only
+// watering on Garden scenes repeats twice, matching the date-selected action.
 const actionTimings={
   water:1680,smallWave:1680,largeWave:1680,clap:740,awe:1940,serve:1810,confess:2120,
   hammer:2040,listen:2160,listenNod:2160,kneel:1800,pray:1800,wave:1680,
   carryWood:1860,carryStone:960,tambourine:1800,tambourineLong:1800,sealedLetter:2170,placeStone:2170,
 };
 for(const avatar of ["rootsman","rootswoman"]){
-  for(const [action,duration] of Object.entries(actionTimings)){
-    const motion=m.getPreviewMotion(m.getPreviewStage(111),avatar,"action",action);
+  for(const stage of m.PREVIEW_STAGES)for(const [action,duration] of Object.entries(actionTimings)){
+    const motion=m.getPreviewMotion(stage,avatar,"action",action);
     assert.equal(motion.segments.length,1,`Manual ${action} must keep one complete action`);
-    const segment=motion.segments[0];assert.equal(segment.duration,duration,`Unexpected ${action} duration`);
+    const expectedDuration=stage.map==="garden"&&action==="water"?3360:duration;
+    const segment=motion.segments[0];assert.equal(segment.duration,expectedDuration,`Unexpected ${action} duration: ${stage.id}, ${avatar}`);
+    if(action==="water"){
+      assert.equal(segment.sprite.frames,6,"Watering must retain all six frames");
+      assert.equal(segment.sprite.intervalMs,280,"Watering must retain its 280ms pose cadence");
+    }
     const once=["sealedLetter","placeStone"].includes(action);assert.equal(segment.once,once);
     if(once){
-      const position=m.getMotionPosition(motion,duration-1,false);
+      const position=m.getMotionPosition(motion,expectedDuration-1,false);
       assert.equal(position.frame,segment.sprite.frames-1,"One-shot hold must not restart the action");
     }
-    assert.equal(m.getMotionPosition(motion,duration,false),null);
+    assert.equal(m.getMotionPosition(motion,expectedDuration,false),null);
   }
   const twoActions=m.getPreviewMotion(m.getPreviewStage(425),avatar,"action");
   assert.deepEqual(twoActions.segments.map(s=>s.duration),[1940,1680],"Both actions must retain their own full cycle");
@@ -150,4 +162,4 @@ assert.ok(!/supabase|useLang|serviceWorker|AuthBridge/.test(layout));
 assert.ok(![...cache.keys()].some(p=>/supabase|reflectionProgress|rewardPresentationReceipts|heartShop\.ts$/.test(p)));
 console.log(`PASS: ${stateChecks} day/time/avatar states; 65 non-overlapping scenes; 16 updated sheets; 12 map items; variable frame timing; 300/301, 324/325, 400/401 and 499/500 boundaries.`);
 console.log(`PASS: ${m.getPreviewAssetList().length} map/actor assets exist; original 1–300 day backgrounds preserved; flood motion stays on the ark; no progress/auth dependencies.`);
-console.log(`PASS: ${actionChecks} stationary actions play one full cycle; one-shot holds stay on the last frame for 250ms; approved v3 walking cadence, anchors, entry/exit paths and timings preserved.`);
+console.log(`PASS: ${actionChecks} stationary action checks; Garden watering plays two full cycles (3360ms); all other actions keep their approved duration; one-shot holds remain 250ms; v3 walking cadence, anchors and travel timing preserved.`);

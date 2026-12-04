@@ -1,5 +1,5 @@
 // Original removal manifest: roots_safe_current_20261204_0916.zip
-// Integration guards updated against roots_safe_current_20261204_0950.zip.
+// Integration guards updated for the watering patch against roots_safe_current_20261204_1129.zip.
 // Base SHA256: 0211ed834808cde1f5754d2a935f57953e30cc4b5e1467d8ed1100debc94d9ab
 // Only the approved obsolete assets and actors below can be removed.
 import { createHash } from "node:crypto";
@@ -17,12 +17,16 @@ if (args.length && !apply && !(args.length === 1 && args[0] === "--check")) {
 }
 const guards = [
   {
+    "path": "components/RewardWaterEffect.tsx",
+    "sha256": "7a1afc3729ef90aeae61f9c88ef2405b7f0f6936e1c6769582b59ef48474065d"
+  },
+  {
     "path": "components/RewardMapAction.tsx",
     "sha256": "c621337c8647156765c6ee968b4f5d0106f53d75263aebf4a7f02f8bb5789734"
   },
   {
     "path": "components/RewardMapActor.tsx",
-    "sha256": "7f0e955e34d592002d9397ec3d6301f9d72c313deec0dc3c8b389c1eed8207bc"
+    "sha256": "eb713e7092c99e200db4b7829e4e6338020eb9a3daa76c3c37191c74eb7bbdd1"
   },
   {
     "path": "components/TreeGrowth.tsx",
@@ -30,7 +34,7 @@ const guards = [
   },
   {
     "path": "lib/rewardMapVisuals.ts",
-    "sha256": "d8192f592ca1053f741bf9a2b352e5a5bd80823bfe81e4f98ae946310d8db853"
+    "sha256": "2a87fd312b7d4eb932f1f81f603830893ca47ff452d519ac56616f5b83685f5a"
   },
   {
     "path": "lib/rewardMaps.ts",
