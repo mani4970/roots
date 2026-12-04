@@ -4,6 +4,8 @@ import { t, type TKey } from "@/lib/i18n";
 import { getCurrentRewardMapCycle, getRewardMapStage } from "@/lib/rewardMaps";
 import { adaptRootsAvatarNameInText, getRootsAvatarImageSrc, normalizeRootsAvatarType, type RootsAvatarType } from "@/lib/avatar";
 import { getNehemiahWallCopy, getNehemiahWallStageDescription } from "@/lib/nehemiahWallText";
+import { getGalileeStage } from "@/lib/galileeJourney";
+import { getGalileeJourneyCopy, getGalileeStageDescription } from "@/lib/galileeJourneyText";
 
 interface RootsManPopupProps {
   show: boolean;
@@ -53,13 +55,17 @@ export default function RootsManPopup({ show, streakDays, onGoGarden, avatarType
   const normalizedAvatarType = normalizeRootsAvatarType(avatarType);
   const currentMap = getCurrentRewardMapCycle(streakDays);
   const isNehemiahMap = currentMap.kind === "nehemiahWall";
-  const copy = isNehemiahMap ? null : getPopupCopy(streakDays);
+  const isGalileeMap = currentMap.kind === "galilee";
+  const galileeCopy = isGalileeMap ? getGalileeJourneyCopy(lang) : null;
+  const copy = isNehemiahMap || isGalileeMap ? null : getPopupCopy(streakDays);
   const nehemiahCopy = isNehemiahMap ? getNehemiahWallCopy(lang) : null;
   const rewardStage = getRewardMapStage(currentMap);
-  const msg = isNehemiahMap
-    ? getNehemiahWallStageDescription(lang, rewardStage.stageNumber)
-    : adaptRootsAvatarNameInText(t(copy!.messageKey, lang), normalizedAvatarType);
-  const buttonText = isNehemiahMap ? nehemiahCopy!.popupButton : t(copy!.buttonKey, lang);
+  const msg = isGalileeMap
+    ? getGalileeStageDescription(lang, getGalileeStage(streakDays).number)
+    : isNehemiahMap
+      ? getNehemiahWallStageDescription(lang, rewardStage.stageNumber)
+      : adaptRootsAvatarNameInText(t(copy!.messageKey, lang), normalizedAvatarType);
+  const buttonText = galileeCopy?.popupButton ?? (isNehemiahMap ? nehemiahCopy!.popupButton : t(copy!.buttonKey, lang));
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 99, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-end", background: "rgba(26,28,30,0.7)", backdropFilter: "blur(6px)", paddingBottom: 80 }}>
       <div onClick={(e) => e.stopPropagation()} style={{ background: "var(--bg2)", borderRadius: 24, border: "1px solid var(--border)", padding: "24px 24px 20px", margin: "0 20px", maxWidth: 360, width: "100%", textAlign: "center" }}>

@@ -1,21 +1,24 @@
 import type { TKey } from "@/lib/i18n";
 import { getNehemiahStageProgress, getNehemiahWallBackground, getNehemiahWallStage } from "@/lib/nehemiahWall";
+import { GALILEE_END_DAY, GALILEE_JOURNEY_DAYS, GALILEE_START_DAY, getGalileeBackground, getGalileeProgress, getGalileeStageForCycle } from "@/lib/galileeJourney";
 
-export type RewardMapKind = "garden" | "peaceArk" | "nehemiahWall" | "futureJourney" | "futureMap";
+export type RewardMapKind = "garden" | "peaceArk" | "nehemiahWall" | "galilee" | "futureJourney" | "futureMap";
 
 const MAP_SEQUENCE: readonly RewardMapKind[] = [
   "garden",
   "peaceArk",
   "nehemiahWall",
+  "galilee",
   "futureJourney",
 ] as const;
 
 export const REWARD_MAP_CYCLE_DAYS = 100;
-export const REWARD_MAP_SEQUENCE_DAYS = REWARD_MAP_CYCLE_DAYS * MAP_SEQUENCE.length;
+export const REWARD_MAP_SEQUENCE_DAYS = GALILEE_END_DAY;
 
-export type RewardMapActionKind = "gardenWater" | "arkCarryWood" | "arkHammer" | "arkWaveBird" | "arkPray" | "nehemiah" | "none";
+export type RewardMapActionKind = "gardenWater" | "arkCarryWood" | "arkHammer" | "arkWaveBird" | "arkPray" | "nehemiah" | "galilee" | "none";
 
 export interface RewardMapCycle {
+  /** Visual card index; Galilee has one card for two hundred-day reward periods. */
   cycleIndex: number;
   sequenceIndex: number;
   kind: RewardMapKind;
@@ -33,6 +36,7 @@ export interface RewardMapStageInfo {
   action: RewardMapActionKind;
 }
 
+/** Takes a visual card index, rather than getRewardMapCycleIndexForDays(). */
 export function getRewardMapKind(cycleIndex: number): RewardMapKind {
   const safeIndex = Math.max(0, Math.floor(cycleIndex || 0));
   return MAP_SEQUENCE[Math.min(safeIndex, MAP_SEQUENCE.length - 1)];
@@ -61,8 +65,13 @@ export function isRewardMapStartDay(days: number): boolean {
 }
 
 export function getCurrentRewardMapCycle(days: number): RewardMapCycle {
-  const safeDays = Math.max(0, Math.floor(days || 0));
-  const cycleIndex = getRewardMapCycleIndexForDays(safeDays);
+  const safeDays = Number.isFinite(days) ? Math.max(0, Math.floor(days)) : 0;
+  if (safeDays >= GALILEE_START_DAY && safeDays <= GALILEE_END_DAY) {
+    return buildRewardMapCycle(3, safeDays - GALILEE_START_DAY + 1, true);
+  }
+  // Visual card indices diverge from the unchanged hundred-day reward helpers
+  // after Galilee: the 301–500 journey occupies one card, then 501 starts card 4.
+  const cycleIndex = getRewardMapCycleIndexForDays(safeDays) - (safeDays > GALILEE_END_DAY ? 1 : 0);
   const progressDay = getRewardMapProgressDay(safeDays);
   return buildRewardMapCycle(cycleIndex, progressDay, true);
 }
@@ -75,7 +84,7 @@ export function getVisibleRewardMapCycles(days: number): RewardMapCycle[] {
     if (index === current.cycleIndex) {
       cycles.push(current);
     } else {
-      cycles.push(buildRewardMapCycle(index, REWARD_MAP_CYCLE_DAYS, false));
+      cycles.push(buildRewardMapCycle(index, index === 3 ? GALILEE_JOURNEY_DAYS : REWARD_MAP_CYCLE_DAYS, false));
     }
   }
 
@@ -84,17 +93,19 @@ export function getVisibleRewardMapCycles(days: number): RewardMapCycle[] {
 
 function buildRewardMapCycle(cycleIndex: number, progressDay: number, isCurrent: boolean): RewardMapCycle {
   const sequenceIndex = Math.min(Math.max(0, cycleIndex), MAP_SEQUENCE.length - 1);
-  const startDay = cycleIndex * REWARD_MAP_CYCLE_DAYS + 1;
-  const endDay = (cycleIndex + 1) * REWARD_MAP_CYCLE_DAYS;
+  const isGalilee = cycleIndex === 3;
+  const cardDays = isGalilee ? GALILEE_JOURNEY_DAYS : REWARD_MAP_CYCLE_DAYS;
+  const startDay = isGalilee ? GALILEE_START_DAY : (cycleIndex + (cycleIndex > 3 ? 1 : 0)) * REWARD_MAP_CYCLE_DAYS + 1;
+  const endDay = startDay + cardDays - 1;
   return {
     cycleIndex,
     sequenceIndex,
     kind: MAP_SEQUENCE[sequenceIndex],
     startDay,
     endDay,
-    progressDay: Math.max(0, Math.min(progressDay, REWARD_MAP_CYCLE_DAYS)),
+    progressDay: Math.max(0, Math.min(progressDay, cardDays)),
     isCurrent,
-    isComplete: !isCurrent || progressDay >= REWARD_MAP_CYCLE_DAYS,
+    isComplete: !isCurrent || progressDay >= cardDays,
   };
 }
 
@@ -160,6 +171,16 @@ export function getArkStageNumber(progressDay: number, isComplete = false): numb
 }
 
 export function getRewardMapStage(cycle: RewardMapCycle): RewardMapStageInfo {
+  if (cycle.kind === "galilee") {
+    const stage = getGalileeStageForCycle(cycle);
+    return {
+      stageNumber: stage.index + 1,
+      labelKey: "reward_map_future_stage",
+      descKey: "reward_map_future_desc",
+      action: "galilee",
+    };
+  }
+
   if (cycle.kind === "nehemiahWall") {
     const stage = getNehemiahWallStage(cycle.isComplete ? 100 : cycle.progressDay);
     return {
@@ -200,6 +221,9 @@ export function getRewardMapStage(cycle: RewardMapCycle): RewardMapStageInfo {
 }
 
 export function getRewardMapProgressInTen(cycle: RewardMapCycle): number {
+  if (cycle.kind === "galilee") {
+    return getGalileeProgress(cycle.isComplete ? GALILEE_END_DAY : GALILEE_START_DAY - 1 + cycle.progressDay).current;
+  }
   if (cycle.kind === "nehemiahWall") {
     return getNehemiahStageProgress(cycle.isComplete ? 100 : cycle.progressDay).current;
   }
@@ -210,6 +234,9 @@ export function getRewardMapProgressInTen(cycle: RewardMapCycle): number {
 }
 
 export function getRewardMapProgressPercent(cycle: RewardMapCycle): number {
+  if (cycle.kind === "galilee") {
+    return getGalileeProgress(cycle.isComplete ? GALILEE_END_DAY : GALILEE_START_DAY - 1 + cycle.progressDay).percent;
+  }
   if (cycle.kind === "nehemiahWall") {
     return getNehemiahStageProgress(cycle.isComplete ? 100 : cycle.progressDay).percent;
   }
@@ -218,6 +245,9 @@ export function getRewardMapProgressPercent(cycle: RewardMapCycle): number {
 }
 
 export function getRewardMapBackground(cycle: RewardMapCycle, isNight: boolean): string {
+  if (cycle.kind === "galilee") {
+    return getGalileeBackground(cycle.isComplete ? GALILEE_END_DAY : GALILEE_START_DAY - 1 + cycle.progressDay, isNight);
+  }
   if (cycle.kind === "nehemiahWall") {
     return getNehemiahWallBackground(cycle.isComplete ? 100 : cycle.progressDay, isNight);
   }

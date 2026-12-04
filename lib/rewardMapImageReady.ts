@@ -1,29 +1,6 @@
-import type { RootsAvatarType } from "@/lib/avatar";
-
-// Only image readiness lives here. Frame cadence, paths, positions, and phase
-// timers stay in the already-approved map animation components.
+// Only image readiness lives here. The shared visual model owns frame cadence,
+// paths, positions, and phase timers.
 const IMAGE_READY_TIMEOUT_MS = 15_000;
-
-/** The shared walking actor uses six Garden images, not the walk-sheet URL. */
-export function getRewardMapSequenceImageSources(
-  avatarType: RootsAvatarType,
-  enterSprite: { src: string },
-  actionSprite?: { src: string },
-  exitSprite?: { src: string },
-): string[] {
-  const movingSources = (sprite: { src: string }) =>
-    sprite.src.endsWith("/rootsman_walk_sheet.png") ||
-    sprite.src.endsWith("/rootswoman_walk_sheet.webp")
-      ? Array.from({ length: 6 }, (_, frame) =>
-          `/images/reward-maps/garden/sprites/frames/${avatarType}/walk_${frame}.webp`)
-      : [sprite.src];
-
-  return [...new Set([
-    ...movingSources(enterSprite),
-    ...(actionSprite ? [actionSprite.src] : []),
-    ...(exitSprite ? movingSources(exitSprite) : []),
-  ])];
-}
 
 function prepareImage(src: string, signal: AbortSignal): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {

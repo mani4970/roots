@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { storageGet, storageRemove, storageSet } from "@/lib/clientStorage";
+import { GALILEE_STAGES } from "@/lib/galileeJourney";
 
 /** Presentation state only. None of these helpers advance progress or award rewards. */
 export type RewardPresentationReceipt = {
@@ -25,6 +26,8 @@ const syncRequests = new Map<string, Promise<void>>();
 const BADGE_KEY = /^(?:badge_rootsman|badge_mose|badge_rootsman_bible|badge_david|badge_angel|fruit_badge_[0-8])$/;
 const ITEM_KEY = /^(?:badge_rootsman|badge_mose|badge_rootsman_bible|badge_david|badge_angel|fruit_badge_[0-8]|stage|map_start|map_complete|action)$/;
 const NEHEMIAH_STAGE_STARTS = new Set([8, 11, 16, 19, 31, 41, 51, 61, 70, 71, 81, 91]);
+const GALILEE_STAGE_STARTS = new Set(GALILEE_STAGES
+  .map(stage => stage.start).filter(day => day > 301 && day < 500));
 
 function isDate(value: unknown): value is string {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -114,9 +117,17 @@ function queueLocal(userId: string, receipts: RewardPresentationReceipt[], annou
 }
 
 export function isRewardPresentationStageDay(days: number): boolean {
+  if (days > 300) return GALILEE_STAGE_STARTS.has(days);
   if (days <= 0 || days > 300) return false;
   const day = ((days - 1) % 100) + 1;
   return days <= 200 ? day > 1 && day % 10 === 1 : NEHEMIAH_STAGE_STARTS.has(day);
+}
+
+/** Preserve existing markers; the continuous Galilee journey has its own stage markers. */
+export function getRewardPresentationStageStorageKey(days: number): string {
+  const prefix = days > 300 && days <= 500 ? "galilee_stage_shown"
+    : days > 200 ? "nehemiah_stage_shown" : "garden_shown";
+  return `${prefix}_${days}`;
 }
 
 function completionReceipts(userId: string, date: string, days: number, badgeKeys: string[]): RewardPresentationReceipt[] {
@@ -128,6 +139,13 @@ function completionReceipts(userId: string, date: string, days: number, badgeKey
       if (days === 101 || days === 201) keys.push("map_start");
     }
     if (isRewardPresentationStageDay(days)) keys.push("stage");
+  } else if (days <= 500) {
+    if (days === 500) keys.push("map_complete");
+    else {
+      keys.push("action");
+      if (days === 301) keys.push("map_start");
+      if (isRewardPresentationStageDay(days)) keys.push("stage");
+    }
   }
   return Array.from(new Set(keys)).map(itemKey => ({ userId, date, days, itemKey }));
 }
@@ -142,11 +160,19 @@ export function preserveLocalRewardPresentation(userId: string, date: string, da
   if (receipts.length === 0 && days > local.latestDays) notify(userId);
 }
 
-/** The modern updated=true RPC commits progress and these receipts atomically. */
+/** The modern updated=true RPC commits progress and receipts atomically after SQL 186. */
 export function preserveServerRewardPresentation(userId: string, date: string, days: number, badgeKeys: string[]) {
   if (!isDate(date) || !Number.isSafeInteger(days) || days <= 0) return;
   const receipts = completionReceipts(userId, date, days, badgeKeys);
   const local = readLocal(userId);
+  if (days > 300 && days <= 500) {
+    // During a rolling deployment SQL 165 can still commit the new progress
+    // without Galilee UI receipts. Import this actual completion through the
+    // existing durable outbox. SQL 186 duplicates are harmless (ON CONFLICT).
+    if (days > local.latestDays) writeLocal(userId, { ...local, latestDays: days });
+    queueLocal(userId, receipts, false);
+    return;
+  }
   const stored = new Set(receipts.map(rewardPresentationReceiptKey));
   const seen = new Set(local.acknowledgements.map(rewardPresentationReceiptKey));
   writeLocal(userId, {
@@ -259,7 +285,7 @@ function updateLegacyAcknowledgement(userId: string, item: RewardPresentationRec
     storageRemove(`qt_completion_pending_watering_${item.date}`);
   }
   if (item.itemKey === "stage") {
-    storageSet(`${item.days > 200 ? "nehemiah_stage_shown" : "garden_shown"}_${item.days}`, "true");
+    storageSet(getRewardPresentationStageStorageKey(item.days), "true");
   }
 }
 
@@ -342,6 +368,10 @@ export async function migrateLegacyRewardPresentations(
               if (date === lastDate && (days === 101 || days === 201)) {
                 receipts.push({ userId, date, days, itemKey: "map_start" });
               }
+            } else if (date === lastDate && days > 300 && days <= 500) {
+              // Only a real pending completion marker may recover Galilee UI;
+              // an existing profile at a scene boundary does not create rewards.
+              receipts.push(...completionReceipts(userId, date, days, []));
             }
           }
           importedKeys.push(key);
@@ -350,8 +380,8 @@ export async function migrateLegacyRewardPresentations(
     }
   } catch { /* Restricted storage still allows server receipts to load. */ }
   // Keep the current existing stage notice when its old local marker is absent.
-  const stageKey = `${days > 200 ? "nehemiah_stage_shown" : "garden_shown"}_${days}`;
-  if (isRewardPresentationStageDay(days) && !storageGet(stageKey)) {
+  const stageKey = getRewardPresentationStageStorageKey(days);
+  if (days <= 300 && isRewardPresentationStageDay(days) && !storageGet(stageKey)) {
     receipts.push({ userId, date: lastDate, days, itemKey: "stage" });
   }
   queueLocal(userId, receipts, false);

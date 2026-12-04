@@ -50,7 +50,7 @@ export type HeartShopCharacterCatalogItem = HeartShopCatalogBase & {
 
 export type HeartShopCatalogItem = HeartShopMapCatalogItem | HeartShopCharacterCatalogItem;
 
-const GENERAL_REWARD_MAPS = ["garden", "peaceArk", "nehemiahWall"] as const satisfies readonly RewardMapKind[];
+const GENERAL_REWARD_MAPS = ["garden", "peaceArk", "nehemiahWall", "galilee"] as const satisfies readonly RewardMapKind[];
 
 export const HEART_SHOP_MAP_CATALOG: readonly HeartShopMapCatalogItem[] = [
   {

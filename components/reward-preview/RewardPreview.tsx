@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Play, Pause, RotateCcw, Sprout, Sun, Moon, Check, X, Maximize2, Layers, ScanLine } from "lucide-react";
+import { ChevronLeft, ChevronRight, Play, Pause, RotateCcw, Sprout, Sun, Moon, Check, Maximize2, Layers, ScanLine } from "lucide-react";
+import RewardMapDayBadge from "@/components/RewardMapDayBadge";
 import HeartShopMapFriends from "@/components/HeartShopMapFriends";
 import HeartShopFriendSprite from "@/components/HeartShopFriendSprite";
 import PeaceArkStaticItems from "@/components/PeaceArkStaticItems";
@@ -13,12 +14,16 @@ import {
   type PreviewStage,type PreviewMode,type PreviewMap,
 } from "@/lib/rewardPreviewModel";
 import PreviewActor,{SpriteStill} from "./PreviewActor";
+import { RewardMapView } from "@/components/TreeGrowth";
+import { GardenUpdatePopupView } from "@/components/GardenUpdatePopup";
+import { RewardMapNoticePopupView } from "@/components/RewardMapNoticePopup";
+import { getCurrentRewardMapCycle } from "@/lib/rewardMaps";
 
 const MAPS:PreviewMap[]=["garden","peaceArk","nehemiahWall","galilee"];
 const BOUNDARIES=[0,1,100,101,200,201,300,301,400,401,500];
 const DEFAULT_ITEMS=[...HEART_SHOP_MAP_ITEM_IDS];
 type AuditResult={done:number;total:number;failures:string[];running:boolean};
-type Modal={title:string;body:string;image?:string;tag?:string}|null;
+type Modal="stage"|"badge"|"journey"|null;
 
 function MapScene({stage,day,night,avatar,items,playing,speed,repeat,runToken,mode,override,fixedFrame,guides,width,onStatus,showAction}:{
   stage:PreviewStage;day:number;night:boolean;avatar:RootsAvatarType;items:HeartShopMapItemId[];
@@ -34,7 +39,7 @@ function MapScene({stage,day,night,avatar,items,playing,speed,repeat,runToken,mo
     measure();const observer=new ResizeObserver(measure);observer.observe(node);return()=>observer.disconnect();
   },[]);
   // The entire scene, including companions and the actor, shares one 398px coordinate system.
-  const mapKind=stage.map==="galilee"?"garden":stage.map;
+  const mapKind=stage.map;
   return <section className="rp-map-card" data-map-kind={stage.map} data-avatar={avatar}>
     <div className="rp-map-caption"><span><img src={`/${avatar}.webp`} alt=""/>{avatar==="rootswoman"?"루츠우먼":"루츠맨"}</span><small>{night?"저녁":"아침"} · {day}일</small></div>
     <div className="rp-map-scroll"><div className="rp-viewport" ref={host} style={{width:width===0?"100%":width,maxWidth:"none"}}>
@@ -45,8 +50,6 @@ function MapScene({stage,day,night,avatar,items,playing,speed,repeat,runToken,mo
         {showAction&&<PreviewActor motion={motion} playing={playing} speed={speed} repeat={repeat} runToken={runToken} fixedFrame={fixedFrame} onStatus={onStatus}/>}
         {guides&&<div className="rp-guides" aria-hidden="true"><div className="rp-guide-vertical"/><div className="rp-guide-ground" style={{bottom:motion.bottom}}/><span>캐릭터 발 기준선</span></div>}
         {imageError&&<div className="rp-error" role="alert">배경 이미지를 불러오지 못했어요.<br/>{src}</div>}
-        <span className="rp-scene-label">{stage.number==="0"?"처음 만나는 정원":`${stage.number.replace(/^0/,"")}번 · ${stage.title}`}</span>
-        <span className="rp-day-label">{day}일</span>
       </div>
     </div></div>
     <div className="rp-map-footer"><span>{stage.start}–{stage.end}일 · {Math.round(size)}px</span><span>{stage.actions.map(a=>ACTION_TITLES[a]??a).join(" · ")}</span></div>
@@ -61,7 +64,7 @@ export default function RewardPreview(){
   const [runToken,setRunToken]=useState(0);const [fixedFrame,setFixedFrame]=useState<number|null>(null);
   const [dayZeroAction,setDayZeroAction]=useState(false);
   const [guides,setGuides]=useState(false);const [width,setWidth]=useState(0);const [status,setStatus]=useState("이미지 준비 중");
-  const [tab,setTab]=useState<"map"|"gallery">("map");const [modal,setModal]=useState<Modal>(null);
+  const [tab,setTab]=useState<"map"|"gallery"|"app">("map");const [modal,setModal]=useState<Modal>(null);
   const [audit,setAudit]=useState<AuditResult>({done:0,total:0,failures:[],running:false});
   const alive=useRef(true);const hydrated=useRef(false);const auditAbort=useRef<AbortController|null>(null);
   const stage=getPreviewStage(day);const index=PREVIEW_STAGES.indexOf(stage);
@@ -86,14 +89,14 @@ export default function RewardPreview(){
     if(!modal)return;const previous=document.activeElement as HTMLElement|null;
     const handler=(event:KeyboardEvent)=>{if(event.key==="Escape")setModal(null);};
     document.addEventListener("keydown",handler);
-    requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>(".rp-modal-close")?.focus());
+    requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>(".rp-production-popup button")?.focus());
     return()=>{document.removeEventListener("keydown",handler);previous?.focus();};
   },[modal]);
 
   const activeMotion=useMemo(()=>getPreviewMotion(stage,avatar,mode,override),[stage,avatar,mode,override]);
   const actionSegment=activeMotion.segments.find(s=>!["등장","퇴장"].includes(s.label))??activeMotion.segments[0];
   const currentSheet=actionSegment.sprite;
-  const availableItems=HEART_SHOP_MAP_CATALOG.filter(i=>i.mapKinds.includes(stage.map==="galilee"?"garden":stage.map));
+  const availableItems=HEART_SHOP_MAP_CATALOG.filter(i=>i.mapKinds.includes(stage.map));
   const flood=stage.map==="peaceArk"&&stage.number==="9";
   const visibleCount=flood?0:availableItems.filter(i=>items.includes(i.id)).length;
 
@@ -101,16 +104,7 @@ export default function RewardPreview(){
   function replay(){setFixedFrame(null);setPlaying(true);setDayZeroAction(true);setRunToken(n=>n+1);}
   function stepFrame(delta:number){setPlaying(false);setDayZeroAction(true);setFixedFrame(n=>((n??0)+delta+currentSheet.frames)%currentSheet.frames);}
   function toggleItem(id:HeartShopMapItemId){setItems(old=>old.includes(id)?old.filter(x=>x!==id):[...old,id]);}
-  function rewardPopup(kind:"stage"|"badge"|"journey"){
-    if(kind==="stage")setModal({title:stage.title,body:`${stage.start}–${stage.end}일에 만나는 ${MAP_TITLES[stage.map]}의 장면입니다.`,image:getPreviewBackground(stage,night,avatar),tag:"단계 안내 미리보기"});
-    else if(kind==="badge"){
-      const count=Math.max(1,Math.min(5,Math.floor(day/100)));const fruit=PREVIEW_FRUIT_BADGES[count-1];
-      setModal({title:`${count*100}일의 말씀동행`,body:`성령의 열매 ‘${fruit.name}’ 배지 보상 화면을 확인해보세요.`,image:fruit.image,tag:"100일 단위 배지 미리보기"});
-    }else{
-      const complete=day===(stage.map==="garden"?100:stage.map==="peaceArk"?200:stage.map==="nehemiahWall"?300:500);
-      setModal({title:complete?`${MAP_TITLES[stage.map]}을 완성했어요!`:`${MAP_TITLES[stage.map]}으로 떠나요`,body:stage.map==="galilee"?"301일부터 500일까지 예수님의 이야기를 따라 걸어갑니다. 400일에는 배지를 받고 여정은 계속됩니다.":"말씀을 따라 한 걸음씩 함께 걸어가요.",image:complete?getPreviewBackground(stage,night,avatar):`/${avatar}.webp`,tag:"여정 시작·완료 미리보기"});
-    }
-  }
+  function rewardPopup(kind:"stage"|"badge"|"journey"){setModal(kind);}
   async function auditAssets(){
     if(audit.running)return;const abort=new AbortController();auditAbort.current?.abort();auditAbort.current=abort;
     const sources=new Map(getPreviewAssetList().map(a=>[a.src,a]));
@@ -158,9 +152,9 @@ export default function RewardPreview(){
           })}</div>{flood&&<p className="rp-note">홍수 장면에서는 지면이 없어 아이템이 잠시 숨겨집니다. 다음 장면에서 다시 나타납니다.</p>}</section>
         </aside>
         <div className="rp-workspace">
-          <section className="rp-current"><div><p>{MAP_TITLES[stage.map]}</p><h2>{stage.title}</h2><span>{stage.start}–{stage.end}일 · {stage.actions.map(a=>ACTION_TITLES[a]??a).join(" 다음 ")}</span></div><div className="rp-tabs"><button className={tab==="map"?"selected":""} onClick={()=>setTab("map")}><Maximize2 size={16}/>맵 보기</button><button className={tab==="gallery"?"selected":""} onClick={()=>setTab("gallery")}><Layers size={16}/>전체 장면</button></div></section>
+          <section className="rp-current"><div><p>{MAP_TITLES[stage.map]}</p><h2>{stage.title}</h2><span>{stage.start}–{stage.end}일 · {stage.actions.map(a=>ACTION_TITLES[a]??a).join(" 다음 ")}</span></div><div className="rp-tabs"><button className={tab==="map"?"selected":""} onClick={()=>setTab("map")}><Maximize2 size={16}/>맵 보기</button><button className={tab==="gallery"?"selected":""} onClick={()=>setTab("gallery")}><Layers size={16}/>전체 장면</button><button className={tab==="app"?"selected":""} onClick={()=>setTab("app")}>실제 앱 화면</button></div></section>
           {tab==="map"?<>
-            <div className="rp-stage-progress"><div role="progressbar" aria-label="현재 장면 진행" aria-valuemin={0} aria-valuemax={stageTotal} aria-valuenow={stageCurrent}><span style={{width:`${stageCurrent/stageTotal*100}%`}}/></div><span>{stageCurrent} / {stageTotal}</span></div>
+            <div className="rp-stage-progress"><div role="progressbar" aria-label="현재 장면 진행" aria-valuemin={0} aria-valuemax={stageTotal} aria-valuenow={stageCurrent}><span style={{width:`${stageCurrent/stageTotal*100}%`}}/></div><span>{stageCurrent}/{stageTotal}<span aria-hidden="true"> · </span><RewardMapDayBadge value={day} label={`${day}일째`} /></span></div>
             <div className={`rp-maps ${compare?"compare":""}`}><MapScene {...sceneProps} avatar={compare?"rootsman":avatar} onStatus={onStatus}/>{compare&&<MapScene {...sceneProps} avatar="rootswoman"/>}</div>
             <section className="rp-playback"><div className="rp-play-buttons"><button className="rp-primary" onClick={()=>{if(fixedFrame!==null){replay();return;}setPlaying(p=>!p);}}>{playing?<Pause size={17}/>:<Play size={17}/>} {playing?"일시정지":"재생"}</button><button onClick={replay}><RotateCcw size={16}/>처음부터</button><span className="rp-status">{!showAction?"0일 · 여정 시작 전":fixedFrame!==null?`${fixedFrame+1}/${currentSheet.frames}컷 확인 중`:status}</span></div><div className="rp-play-options"><label>캐릭터 속도<select aria-label="재생 속도" value={speed} onChange={e=>setSpeed(Number(e.target.value))}><option value="0.5">0.5배</option><option value="1">1배</option><option value="2">2배</option></select></label><label className="rp-check"><input type="checkbox" checked={repeat} onChange={e=>setRepeat(e.target.checked)}/>반복</label></div></section>
             <section className="rp-panel rp-motion-panel"><div className="rp-motion-fields"><label className="rp-field">재생 범위<select aria-label="재생 범위" value={mode} onChange={e=>setMode(e.target.value as PreviewMode)}><option value="sequence">걷기 등장 · 동작 · 걷기 퇴장</option><option value="action">장면 동작만</option><option value="walk">걷기만</option></select></label><label className="rp-field">동작 선택<select aria-label="동작 선택" value={override} onChange={e=>setOverride(e.target.value)}><option value="auto">날짜에 맞는 동작</option>{NEW_ACTIONS.map(a=><option value={a} key={a}>{ACTION_TITLES[a]}</option>)}<optgroup label="기존 동작"><option value="kneel">무릎 기도</option><option value="listen">경청·끄덕임</option><option value="carryWood">나무 운반</option><option value="hammer">망치질</option><option value="sealedLetter">왕의 명령 편지</option><option value="lanternWalkThrough">등불 들고 이동</option><option value="carryStone">돌 운반</option><option value="placeStone">돌 내려놓기</option><option value="tambourine">탬버린 찬양</option></optgroup></select></label></div>
@@ -168,13 +162,27 @@ export default function RewardPreview(){
             </section>
             <section className="rp-panel rp-reward-panel"><div><h2>보상 안내 화면 확인</h2><p>팝업 모양을 확인하는 테스트입니다. 배지나 기록은 저장되지 않습니다.</p></div><div><button onClick={()=>rewardPopup("stage")}>단계 안내</button><button onClick={()=>rewardPopup("badge")}>100일 배지</button><button onClick={()=>rewardPopup("journey")}>여정 안내</button></div></section>
             {stage.inferred&&<p className="rp-subtle-note">401–424일은 첨부 연결표의 미리보기 배분을 사용합니다.</p>}
-          </>:<section className="rp-gallery">{MAPS.map(map=><div key={map}><h3>{MAP_TITLES[map]}</h3><div className="rp-gallery-grid">{PREVIEW_STAGES.filter(s=>s.map===map).map(s=><button key={s.id} className={s.id===stage.id?"selected":""} onClick={()=>{chooseDay(s.start);setTab("map");}}><img src={getPreviewBackground(s,night,avatar)} alt="" loading="lazy"/><span>{s.title}</span><small>{s.start}–{s.end}일</small></button>)}</div></div>)}</section>}
+          </>:tab==="app"?<section className="rp-panel"><p className="rp-note">실제 앱과 같은 맵·진행바·팝업입니다. 기록과 보상은 저장하지 않습니다.</p><ProductionMapCheck day={day} avatar={avatar} night={night} items={items} width={width} runToken={runToken}/><button onClick={replay}>동작 다시 보기</button><div className="rp-item-actions"><button onClick={()=>rewardPopup("stage")}>단계 안내</button><button onClick={()=>rewardPopup("badge")}>100일 배지</button><button onClick={()=>rewardPopup("journey")}>여정 안내</button></div></section>:<section className="rp-gallery">{MAPS.map(map=><div key={map}><h3>{MAP_TITLES[map]}</h3><div className="rp-gallery-grid">{PREVIEW_STAGES.filter(s=>s.map===map).map(s=><button key={s.id} className={s.id===stage.id?"selected":""} onClick={()=>{chooseDay(s.start);setTab("map");}}><img src={getPreviewBackground(s,night,avatar)} alt="" loading="lazy"/><span>{s.title}</span><small>{s.start}–{s.end}일</small></button>)}</div></div>)}</section>}
           <section className="rp-panel rp-audit"><div><h2>이미지·시트 전체 점검</h2><p>모든 날짜의 배경과 남녀 동작 시트, 맵 아이템 파일을 확인합니다.</p></div><button disabled={audit.running} onClick={()=>void auditAssets()}>{audit.running?`${audit.done} / ${audit.total} 확인 중`:<><Check size={16}/>전체 자산 점검</>}</button>{audit.total>0&&<div className={`rp-audit-result ${audit.failures.length?"failed":""}`} role="status">{audit.running?`${audit.done}/${audit.total}개 확인 중`:audit.failures.length?`${audit.failures.length}개 파일 확인 필요`:`${audit.total}개 파일 정상 · 0–500일 연결 확인`}{audit.failures.map(f=><p key={f}>{f}</p>)}</div>}</section>
           <details className="rp-panel rp-details rp-all-items"><summary>모든 맵 아이템 개별 확인</summary><div className="rp-item-gallery">{HEART_SHOP_MAP_CATALOG.map(item=><div key={item.id}><HeartShopFriendSprite itemId={item.id} renderWidth={item.frameCount===1?80:60} animate={playing}/><span>{ITEM_NAMES[item.id]}</span></div>)}</div></details>
         </div>
       </div>
       <footer className="rp-bottom"><Sprout size={17}/><span>말씀과 함께, 하루 한 걸음.</span><small>65개 단계 · 501개 날짜 · 아침·저녁 · 두 캐릭터</small></footer>
     </main>
-    {modal&&<div className="rp-modal-backdrop" onClick={()=>setModal(null)}><div className="rp-modal" role="dialog" aria-modal="true" aria-labelledby="rp-modal-title" onClick={e=>e.stopPropagation()}><button className="rp-modal-close" aria-label="닫기" onClick={()=>setModal(null)}><X size={20}/></button><p className="rp-eyebrow">{modal.tag}</p>{modal.image&&<img className={modal.tag?.includes("배지")?"badge":""} src={modal.image} alt=""/>}<h2 id="rp-modal-title">{modal.title}</h2><p>{modal.body}</p><button className="rp-primary" onClick={()=>setModal(null)}>확인</button></div></div>}
+    {modal&&<div className="rp-production-popup" role="dialog" aria-modal="true" aria-label="보상 안내 미리보기">
+      {modal==="journey"?<RewardMapNoticePopupView notice={{kind:getCurrentRewardMapCycle(day).kind,days:day,type:[100,200,300,400,500].includes(day)?"complete":"start"}} avatarType={avatar} lang="ko" onClose={()=>setModal(null)}/>:<GardenUpdatePopupView show type={modal==="badge"?"badge":"garden"} streakDays={day} badgeIndex={Math.max(0,Math.floor(day/100)-1)} lang="ko" onClose={()=>setModal(null)}/>}
+    </div>}
   </div>;
+}
+
+
+function ProductionMapCheck({day,avatar,night,items,width,runToken}:{day:number;avatar:RootsAvatarType;night:boolean;items:HeartShopMapItemId[];width:number;runToken:number}){
+  useEffect(()=>{
+    const root=document.documentElement;
+    const previous=root.getAttribute("data-roots-desktop");
+    const resize=()=>{if(window.innerWidth>=960)root.setAttribute("data-roots-desktop","wide");else root.removeAttribute("data-roots-desktop");};
+    resize();window.addEventListener("resize",resize);
+    return()=>{window.removeEventListener("resize",resize);if(previous===null)root.removeAttribute("data-roots-desktop");else root.setAttribute("data-roots-desktop",previous);};
+  },[]);
+  return <div className="rp-production-check"><div style={{width:width?width+32:"100%",maxWidth:"none"}}><RewardMapView key={`${day}:${avatar}:${night}:${runToken}`} days={day} lastCheckin={null} showRootsMan={day>0} ownerName="루츠" avatarType={avatar} heartShopItemIds={items} lang="ko" night={night}/></div></div>;
 }

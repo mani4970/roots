@@ -73,15 +73,16 @@ import {
 } from "@/lib/activityBadgePresentations";
 import {
   acknowledgeRewardPresentations,
+  getRewardPresentationStageStorageKey,
   migrateLegacyRewardPresentations,
   readLocalPendingRewardPresentations,
   readPendingRewardPresentations,
   REWARD_PRESENTATIONS_EVENT,
   type RewardPresentationReceipt,
 } from "@/lib/rewardPresentationReceipts";
-import { getCurrentRewardMapCycle, getRewardMapKeywordKey, getRewardMapStartSubKey, type RewardMapKind } from "@/lib/rewardMaps";
-import { getNehemiahWallCopy } from "@/lib/nehemiahWallText";
-import { getRootsAvatarImageSrc, getRootsAvatarLabel, normalizeRootsAvatarType, type RootsAvatarType } from "@/lib/avatar";
+import { getCurrentRewardMapCycle, type RewardMapKind } from "@/lib/rewardMaps";
+import RewardMapNoticePopup from "@/components/RewardMapNoticePopup";
+import { getRootsAvatarLabel, normalizeRootsAvatarType, type RootsAvatarType } from "@/lib/avatar";
 import { loadQTDraftBackup, removeQTDraftBackup } from "@/lib/qtDraftBackup";
 import { getQtDraftSessionUser, withQtDraftTimeout } from "@/lib/qtDraftSync";
 import { recordCompanionChallengeReflectionCompletedBestEffort } from "@/lib/companionChallenges";
@@ -187,43 +188,6 @@ type RewardMapNoticeState = {
   receipt?: RewardPresentationReceipt;
 };
 
-function RewardMapNoticePopup({ notice, onClose, avatarType }: { notice: RewardMapNoticeState | null; onClose: () => void; avatarType: RootsAvatarType }) {
-  const lang = useLang();
-  if (!notice) return null;
-
-  const isNehemiah = notice.kind === "nehemiahWall";
-  const nehemiahCopy = isNehemiah ? getNehemiahWallCopy(lang) : null;
-  const mapKeyword = nehemiahCopy?.keyword ?? t(getRewardMapKeywordKey(notice.kind), lang);
-  const isComplete = notice.type === "complete";
-  const title = isComplete ? t("reward_map_completion_title", lang) : t("reward_map_start_title", lang);
-  const message = isComplete
-    ? nehemiahCopy?.completionNotice ?? t("reward_map_completion_sub", lang, { map: mapKeyword })
-    : nehemiahCopy?.startNotice ?? t(getRewardMapStartSubKey(notice.kind), lang);
-  const button = isComplete
-    ? nehemiahCopy?.completionButton ?? t("reward_map_completion_btn", lang, { map: mapKeyword })
-    : t("reward_map_start_btn", lang);
-
-  return (
-    <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 198, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(26,28,30,0.86)", backdropFilter: "blur(8px)", padding: "0 28px" }}>
-      <div onClick={(e) => e.stopPropagation()} style={{ background: "var(--bg2)", borderRadius: 28, border: "1px solid var(--border)", width: "100%", maxWidth: 350, padding: "30px 24px 24px", textAlign: "center", boxShadow: "0 18px 60px rgba(0,0,0,0.28)" }}>
-        <div style={{ width: 70, height: 70, borderRadius: 24, background: "var(--sage-light)", color: "var(--sage-dark)", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 14px", overflow: "hidden" }}>
-          <img src={isComplete ? "/roots-logo-transparent-160.png" : getRootsAvatarImageSrc(avatarType)} alt="Roots" width={52} height={52} style={{ objectFit: "contain", imageRendering: "pixelated" }} />
-        </div>
-        <h2 style={{ fontSize: 20, fontWeight: 850, color: "var(--text)", lineHeight: 1.35, marginBottom: 12, whiteSpace: "pre-line" }}>
-          {title}
-        </h2>
-        <div style={{ padding: "13px 15px", background: "var(--sage-light)", borderRadius: 16, border: "1px solid rgba(122,157,122,0.28)", marginBottom: 18 }}>
-          <p style={{ fontSize: 13, color: "var(--sage-dark)", lineHeight: 1.75, whiteSpace: "pre-line" }}>
-            {message}
-          </p>
-        </div>
-        <button onClick={onClose} style={{ width: "100%", padding: "13px", background: "var(--sage)", color: "var(--bg)", border: "none", borderRadius: 14, fontSize: 14, fontWeight: 800, cursor: "pointer" }}>
-          {button}
-        </button>
-      </div>
-    </div>
-  );
-}
 
 type CompanionAcceptanceNoticeState = {
   ids: string[];
@@ -1585,8 +1549,7 @@ export default function HomePage() {
     }
     const stage = takeRewardReceipt(candidate => candidate.itemKey === "stage");
     if (stage) {
-      const kind = getCurrentRewardMapCycle(stage.days).kind;
-      const stageKey = `${kind === "nehemiahWall" ? "nehemiah_stage_shown" : "garden_shown"}_${stage.days}`;
+      const stageKey = getRewardPresentationStageStorageKey(stage.days);
       setGardenPopup({ show: true, type: "garden", badgeIndex: 0, stageKey, receipt: stage });
       return true;
     }
@@ -1629,8 +1592,8 @@ export default function HomePage() {
     acknowledgeRewardReceipt(notice?.receipt);
     setRewardMapNotice(null);
 
-    if (notice?.type === "complete" && notice.kind === "nehemiahWall") {
-      // Day 300 uses the approved longer tambourine praise directly on the map.
+    if (notice?.type === "complete" && (notice.kind === "nehemiahWall" || (notice.kind === "galilee" && notice.days === 500))) {
+      // Completed journeys play their final approved action directly on the map.
       setActiveActionReceipt(notice.receipt ?? null);
       setShowRootsMan(true);
       requestAnimationFrame(() => {

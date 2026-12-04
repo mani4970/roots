@@ -1,9 +1,11 @@
 "use client";
 import ConfettiBurst from "@/components/ConfettiBurst";
 import { useLang } from "@/lib/useLang";
-import { t, type TKey } from "@/lib/i18n";
+import { t, type TKey, type Lang } from "@/lib/i18n";
 import { getCurrentRewardMapCycle, getRewardMapStage } from "@/lib/rewardMaps";
 import { getNehemiahWallStageDescription, getNehemiahWallStageLabel } from "@/lib/nehemiahWallText";
+import { getGalileeStage } from "@/lib/galileeJourney";
+import { getGalileeStageLabel, getGalileeStageDescription } from "@/lib/galileeJourneyText";
 
 /**
  * 9가지 성령의 열매 — 번역은 i18n 키에서 관리
@@ -50,21 +52,24 @@ interface GardenUpdatePopupProps {
   onClose: () => void;
 }
 
-export default function GardenUpdatePopup({ show, type, streakDays, badgeIndex = 0, onClose }: GardenUpdatePopupProps) {
-  const lang = useLang();
+export function GardenUpdatePopupView({ show, type, streakDays, badgeIndex = 0, onClose, lang }: GardenUpdatePopupProps & { lang: Lang }) {
   if (!show) return null;
   const badge = BADGES[badgeIndex % BADGES.length];
   const isBadge = type === "badge";
   const currentRewardMap = getCurrentRewardMapCycle(streakDays);
   const rewardStage = getRewardMapStage(currentRewardMap);
   const stage = getStage(streakDays);
-  const stageTitle = currentRewardMap.kind === "garden"
-    ? t(STAGE_TITLE_KEYS[stage - 1], lang)
+  const stageTitle = currentRewardMap.kind === "galilee"
+    ? getGalileeStageLabel(lang, getGalileeStage(streakDays).number)
+    : currentRewardMap.kind === "garden"
+      ? t(STAGE_TITLE_KEYS[stage - 1], lang)
     : currentRewardMap.kind === "nehemiahWall"
       ? getNehemiahWallStageLabel(lang, rewardStage.stageNumber)
       : t(rewardStage.labelKey, lang);
-  const stageDesc = currentRewardMap.kind === "garden"
-    ? t(STAGE_DESC_KEYS[stage - 1], lang)
+  const stageDesc = currentRewardMap.kind === "galilee"
+    ? getGalileeStageDescription(lang, getGalileeStage(streakDays).number)
+    : currentRewardMap.kind === "garden"
+      ? t(STAGE_DESC_KEYS[stage - 1], lang)
     : currentRewardMap.kind === "nehemiahWall"
       ? getNehemiahWallStageDescription(lang, rewardStage.stageNumber)
       : t(rewardStage.descKey, lang);
@@ -112,4 +117,9 @@ export default function GardenUpdatePopup({ show, type, streakDays, badgeIndex =
       </div>
     </div>
   );
+}
+
+export default function GardenUpdatePopup(props: GardenUpdatePopupProps) {
+  const lang = useLang();
+  return <GardenUpdatePopupView {...props} lang={lang} />;
 }

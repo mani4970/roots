@@ -12,7 +12,7 @@ import styles from "./HeartShopModal.module.css";
 import { isDesktopLayout } from "@/lib/desktopLayout";
 import HeartShopToggleSwitch from "@/components/HeartShopToggleSwitch";
 import ProfileCharacterPreview from "@/components/ProfileCharacterPreview";
-import type { Lang } from "@/lib/i18n";
+import { isLang, type Lang } from "@/lib/i18n";
 import { getRootsAvatarLabel, type RootsAvatarType } from "@/lib/avatar";
 import { createClient } from "@/lib/supabase";
 import {
@@ -56,6 +56,7 @@ import {
   type ProfileCharacterCategory,
 } from "@/lib/profileCharacterText";
 import { getVisibleRewardMapCycles } from "@/lib/rewardMaps";
+import { getGalileeJourneyCopy } from "@/lib/galileeJourneyText";
 import { useAndroidBackHandler } from "@/lib/androidBackNavigation";
 
 type HeartShopModalProps = {
@@ -72,7 +73,7 @@ type HeartShopModalProps = {
 };
 
 type HeartShopHistoryKind = "shop" | "preview" | "purchase" | "complete" | "gift";
-type HeartShopMapSection = "garden" | "peaceArk" | "nehemiahWall";
+type HeartShopMapSection = "garden" | "peaceArk" | "nehemiahWall" | "galilee";
 type HeartShopOwnedSection = "map" | "character";
 type HeartShopOwnedCharacterCategory =
   | "tops"
@@ -111,9 +112,11 @@ const MAP_OPTIONS: readonly {
   { id: "garden", unlockDay: 1 },
   { id: "peaceArk", unlockDay: 101 },
   { id: "nehemiahWall", unlockDay: 201 },
+  { id: "galilee", unlockDay: 301 },
 ] as const;
 
 function getDefaultMapSection(totalDays: number): HeartShopMapSection {
+  if (totalDays >= 301) return "galilee";
   if (totalDays >= 201) return "nehemiahWall";
   if (totalDays >= 101) return "peaceArk";
   return "garden";
@@ -182,6 +185,12 @@ export default function HeartShopModal({
   onClose,
 }: HeartShopModalProps) {
   const text = useMemo(() => getHeartShopText(lang), [lang]);
+  const mapLabels: Record<HeartShopMapSection, string> = {
+    garden: text.gardenMapLabel,
+    peaceArk: text.peaceArkMapLabel,
+    nehemiahWall: text.nehemiahMapLabel,
+    galilee: getGalileeJourneyCopy(isLang(lang) ? lang : "ko").keyword,
+  };
   const giftText = getGiftText(lang);
   const profileText = useMemo(() => getProfileCharacterText(lang), [lang]);
   const [activeTab, setActiveTab] = useState<HeartShopTab>("character");
@@ -1269,11 +1278,7 @@ export default function HeartShopModal({
                 {MAP_OPTIONS.map(option => {
                   const active = activeMapSection === option.id;
                   const unlocked = unlockedMapSections.has(option.id);
-                  const label = option.id === "garden"
-                    ? text.gardenMapLabel
-                    : option.id === "peaceArk"
-                      ? text.peaceArkMapLabel
-                      : text.nehemiahMapLabel;
+                  const label = mapLabels[option.id];
                   return (
                     <button
                       key={option.id}
@@ -1334,11 +1339,7 @@ export default function HeartShopModal({
                   <HeartShopMapPreview
                     cycle={activeMapCycle}
                     mapKind={activeMapSection}
-                    label={activeMapSection === "garden"
-                      ? text.gardenMapLabel
-                      : activeMapSection === "peaceArk"
-                        ? text.peaceArkMapLabel
-                        : text.nehemiahMapLabel}
+                    label={mapLabels[activeMapSection]}
                     avatarType={avatarType}
                     enabledItemIds={displayedMapItemIds}
                   />

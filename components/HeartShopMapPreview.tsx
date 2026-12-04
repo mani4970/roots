@@ -13,7 +13,7 @@ import {
 
 type HeartShopMapPreviewKind = Extract<
   RewardMapKind,
-  "garden" | "peaceArk" | "nehemiahWall"
+  "garden" | "peaceArk" | "nehemiahWall" | "galilee"
 >;
 
 type HeartShopMapPreviewProps = {

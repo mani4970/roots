@@ -1,34 +1,8 @@
 {
   "nehemiah": {
     "rootsman": {
-      "walk": {
-        "src": "/images/reward-maps/peace-ark/sprites/rootsman_walk_sheet.png",
-        "frames": 6,
-        "sheetWidth": 2172,
-        "sheetHeight": 724,
-        "renderWidth": 38,
-        "intervalMs": 135
-      },
-      "pray": {
-        "src": "/images/reward-maps/peace-ark/sprites/rootsman_pray_kneel_sheet.png",
-        "frames": 4,
-        "sheetWidth": 1881,
-        "sheetHeight": 836,
-        "renderWidth": 34,
-        "intervalMs": 450,
-        "bottomOffsetPx": 4
-      },
-      "hammer": {
-        "src": "/images/reward-maps/peace-ark/sprites/rootsman_hammer_sheet.png",
-        "frames": 6,
-        "sheetWidth": 2172,
-        "sheetHeight": 724,
-        "renderWidth": 40,
-        "intervalMs": 340,
-        "bottomOffsetPx": -4
-      },
       "letter": {
-        "src": "/images/reward-maps/nehemiah-wall/sprites/rootsman_sealed_letter_sheet.png",
+        "src": "/images/reward-maps/nehemiah-wall/sprites/rootsman_sealed_letter_sheet.webp",
         "frames": 6,
         "sheetWidth": 3600,
         "sheetHeight": 724,
@@ -37,7 +11,7 @@
         "bottomOffsetPx": -12
       },
       "lanternWalk": {
-        "src": "/images/reward-maps/nehemiah-wall/sprites/rootsman_lantern_walk_sheet.png",
+        "src": "/images/reward-maps/nehemiah-wall/sprites/rootsman_lantern_walk_sheet.webp",
         "frames": 6,
         "sheetWidth": 3600,
         "sheetHeight": 724,
@@ -46,7 +20,7 @@
         "bottomOffsetPx": -12
       },
       "carryStone": {
-        "src": "/images/reward-maps/nehemiah-wall/sprites/rootsman_carry_stone_sheet.png",
+        "src": "/images/reward-maps/nehemiah-wall/sprites/rootsman_carry_stone_sheet.webp",
         "frames": 8,
         "sheetWidth": 2048,
         "sheetHeight": 411,
@@ -55,22 +29,13 @@
         "bottomOffsetPx": -5
       },
       "placeStone": {
-        "src": "/images/reward-maps/nehemiah-wall/sprites/rootsman_place_stone_sheet.png",
+        "src": "/images/reward-maps/nehemiah-wall/sprites/rootsman_place_stone_sheet.webp",
         "frames": 6,
         "sheetWidth": 2048,
         "sheetHeight": 411,
         "renderWidth": 85,
         "intervalMs": 320,
         "bottomOffsetPx": -5
-      },
-      "wave": {
-        "src": "/images/reward-maps/nehemiah-wall/sprites/rootsman_wave_sheet.png",
-        "frames": 4,
-        "sheetWidth": 800,
-        "sheetHeight": 180,
-        "renderWidth": 71,
-        "intervalMs": 360,
-        "bottomOffsetPx": 6
       },
       "listenNod": {
         "src": "/images/reward-maps/nehemiah-wall/sprites/rootsman_listen_nod_sheet.webp",
@@ -82,7 +47,7 @@
         "bottomOffsetPx": 6
       },
       "tambourine": {
-        "src": "/images/reward-maps/nehemiah-wall/sprites/rootsman_tambourine_sheet.png",
+        "src": "/images/reward-maps/nehemiah-wall/sprites/rootsman_tambourine_sheet.webp",
         "frames": 6,
         "sheetWidth": 1200,
         "sheetHeight": 180,
@@ -92,34 +57,8 @@
       }
     },
     "rootswoman": {
-      "walk": {
-        "src": "/images/reward-maps/peace-ark/sprites/rootswoman_walk_sheet.webp",
-        "frames": 6,
-        "sheetWidth": 2172,
-        "sheetHeight": 724,
-        "renderWidth": 38,
-        "intervalMs": 135
-      },
-      "pray": {
-        "src": "/images/reward-maps/peace-ark/sprites/rootswoman_pray_kneel_sheet.webp",
-        "frames": 4,
-        "sheetWidth": 1881,
-        "sheetHeight": 836,
-        "renderWidth": 34,
-        "intervalMs": 450,
-        "bottomOffsetPx": 7
-      },
-      "hammer": {
-        "src": "/images/reward-maps/peace-ark/sprites/rootswoman_hammer_sheet.webp",
-        "frames": 6,
-        "sheetWidth": 2172,
-        "sheetHeight": 724,
-        "renderWidth": 40,
-        "intervalMs": 340,
-        "bottomOffsetPx": -2
-      },
       "letter": {
-        "src": "/images/reward-maps/nehemiah-wall/sprites/rootswoman_sealed_letter_sheet.png",
+        "src": "/images/reward-maps/nehemiah-wall/sprites/rootswoman_sealed_letter_sheet.webp",
         "frames": 6,
         "sheetWidth": 3600,
         "sheetHeight": 724,
@@ -128,7 +67,7 @@
         "bottomOffsetPx": -14
       },
       "lanternWalk": {
-        "src": "/images/reward-maps/nehemiah-wall/sprites/rootswoman_lantern_walk_sheet.png",
+        "src": "/images/reward-maps/nehemiah-wall/sprites/rootswoman_lantern_walk_sheet.webp",
         "frames": 6,
         "sheetWidth": 3600,
         "sheetHeight": 724,
@@ -137,7 +76,7 @@
         "bottomOffsetPx": -14
       },
       "carryStone": {
-        "src": "/images/reward-maps/nehemiah-wall/sprites/rootswoman_carry_stone_sheet.png",
+        "src": "/images/reward-maps/nehemiah-wall/sprites/rootswoman_carry_stone_sheet.webp",
         "frames": 8,
         "sheetWidth": 2048,
         "sheetHeight": 411,
@@ -146,22 +85,13 @@
         "bottomOffsetPx": -1
       },
       "placeStone": {
-        "src": "/images/reward-maps/nehemiah-wall/sprites/rootswoman_place_stone_sheet.png",
+        "src": "/images/reward-maps/nehemiah-wall/sprites/rootswoman_place_stone_sheet.webp",
         "frames": 6,
         "sheetWidth": 3600,
         "sheetHeight": 724,
         "renderWidth": 75,
         "intervalMs": 320,
         "bottomOffsetPx": -1
-      },
-      "wave": {
-        "src": "/images/reward-maps/nehemiah-wall/sprites/rootswoman_wave_sheet.png",
-        "frames": 4,
-        "sheetWidth": 800,
-        "sheetHeight": 180,
-        "renderWidth": 62,
-        "intervalMs": 360,
-        "bottomOffsetPx": 9
       },
       "listenNod": {
         "src": "/images/reward-maps/nehemiah-wall/sprites/rootswoman_listen_nod_sheet.webp",
@@ -173,7 +103,7 @@
         "bottomOffsetPx": 9
       },
       "tambourine": {
-        "src": "/images/reward-maps/nehemiah-wall/sprites/rootswoman_tambourine_sheet.png",
+        "src": "/images/reward-maps/nehemiah-wall/sprites/rootswoman_tambourine_sheet.webp",
         "frames": 6,
         "sheetWidth": 1200,
         "sheetHeight": 180,
@@ -185,16 +115,8 @@
   },
   "ark": {
     "rootsman": {
-      "walk": {
-        "src": "/images/reward-maps/peace-ark/sprites/rootsman_walk_sheet.png",
-        "frames": 6,
-        "sheetWidth": 2172,
-        "sheetHeight": 724,
-        "renderWidth": 38,
-        "intervalMs": 135
-      },
       "carryWood": {
-        "src": "/images/reward-maps/peace-ark/sprites/rootsman_carry_wood_walk_sheet_clean.png",
+        "src": "/images/reward-maps/peace-ark/sprites/rootsman_carry_wood_walk_sheet_clean.webp",
         "frames": 6,
         "sheetWidth": 2160,
         "sheetHeight": 821,
@@ -203,24 +125,15 @@
         "intervalMs": 310
       },
       "hammer": {
-        "src": "/images/reward-maps/peace-ark/sprites/rootsman_hammer_sheet.png",
+        "src": "/images/reward-maps/peace-ark/sprites/rootsman_hammer_sheet.webp",
         "frames": 6,
         "sheetWidth": 2172,
         "sheetHeight": 724,
         "renderWidth": 40,
         "intervalMs": 340
       },
-      "waveBird": {
-        "src": "/images/reward-maps/peace-ark/sprites/rootsman_wave_bird_sheet.png",
-        "frames": 4,
-        "sheetWidth": 1802,
-        "sheetHeight": 872,
-        "frameWidthPx": 450.5,
-        "renderWidth": 34,
-        "intervalMs": 420
-      },
       "pray": {
-        "src": "/images/reward-maps/peace-ark/sprites/rootsman_pray_kneel_sheet.png",
+        "src": "/images/reward-maps/peace-ark/sprites/rootsman_pray_kneel_sheet.webp",
         "frames": 4,
         "sheetWidth": 1881,
         "sheetHeight": 836,
@@ -230,14 +143,6 @@
       }
     },
     "rootswoman": {
-      "walk": {
-        "src": "/images/reward-maps/peace-ark/sprites/rootswoman_walk_sheet.webp",
-        "frames": 6,
-        "sheetWidth": 2172,
-        "sheetHeight": 724,
-        "renderWidth": 38,
-        "intervalMs": 135
-      },
       "carryWood": {
         "src": "/images/reward-maps/peace-ark/sprites/rootswoman_carry_wood_walk_sheet_clean.webp",
         "frames": 6,
@@ -254,15 +159,6 @@
         "sheetHeight": 724,
         "renderWidth": 40,
         "intervalMs": 340
-      },
-      "waveBird": {
-        "src": "/images/reward-maps/peace-ark/sprites/rootswoman_wave_bird_sheet.webp",
-        "frames": 4,
-        "sheetWidth": 1802,
-        "sheetHeight": 872,
-        "frameWidthPx": 450.5,
-        "renderWidth": 34,
-        "intervalMs": 420
       },
       "pray": {
         "src": "/images/reward-maps/peace-ark/sprites/rootswoman_pray_kneel_sheet.webp",

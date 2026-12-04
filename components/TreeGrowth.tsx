@@ -2,16 +2,19 @@
 import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import Image from "next/image";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import RewardMapDayBadge from "./RewardMapDayBadge";
 import RewardMapAction from "./RewardMapAction";
 import HeartShopMapFriends from "./HeartShopMapFriends";
 import PeaceArkStaticItems from "./PeaceArkStaticItems";
 import styles from "./TreeGrowth.module.css";
 import { useLang } from "@/lib/useLang";
-import { t } from "@/lib/i18n";
+import { t, type Lang } from "@/lib/i18n";
 import { parseLocalDateString } from "@/lib/date";
 import { normalizeRootsAvatarType, type RootsAvatarType } from "@/lib/avatar";
-import { getNehemiahStageProgress, getNehemiahWallStage } from "@/lib/nehemiahWall";
-import { getNehemiahWallCopy, getNehemiahWallStageLabel } from "@/lib/nehemiahWallText";
+import { getNehemiahStageProgress } from "@/lib/nehemiahWall";
+import { getNehemiahWallCopy } from "@/lib/nehemiahWallText";
+import { getGalileeProgress } from "@/lib/galileeJourney";
+import { getGalileeJourneyCopy } from "@/lib/galileeJourneyText";
 import type { HeartShopMapItemId } from "@/lib/heartShopItems";
 import {
   getRewardMapBackground,
@@ -52,8 +55,13 @@ function getDaysSinceLastCheckin(lastCheckin: string | null) {
   return Math.floor((today.getTime() - last.getTime()) / 86400000);
 }
 
-export default function TreeGrowth({ days, lastCheckin, showRootsMan = false, ownerName, avatarType, heartShopItemIds = [] }: TreeGrowthProps) {
+export default function TreeGrowth(props: TreeGrowthProps) {
   const lang = useLang();
+  return <RewardMapView {...props} lang={lang} />;
+}
+
+/** The same map view is available to local QA without account or language syncing. */
+export function RewardMapView({ days, lastCheckin, showRootsMan = false, ownerName, avatarType, heartShopItemIds = [], lang, night }: TreeGrowthProps & { lang: Lang; night?: boolean }) {
   const cycles = useMemo(() => getVisibleRewardMapCycles(days), [days]);
   const [selectedIndex, setSelectedIndex] = useState(() => Math.max(cycles.length - 1, 0));
   const scrollerRef = useRef<HTMLDivElement | null>(null);
@@ -62,7 +70,7 @@ export default function TreeGrowth({ days, lastCheckin, showRootsMan = false, ow
   const railWidth = useRef(0);
   const mouseDrag = useRef<{ id: number; x: number; y: number; startLeft: number; scale: number; moved: boolean } | null>(null);
   const owner = ownerName?.trim() || t("profile_default_name", lang);
-  const isNight = isNightTime();
+  const isNight = night ?? isNightTime();
   const daysSince = getDaysSinceLastCheckin(lastCheckin);
   const isAway = daysSince >= 3;
   const normalizedAvatarType = normalizeRootsAvatarType(avatarType);
@@ -161,13 +169,25 @@ export default function TreeGrowth({ days, lastCheckin, showRootsMan = false, ow
   const progressInTen = selectedCycle ? getRewardMapProgressInTen(selectedCycle) : 0;
   const periodProgress = selectedCycle ? getRewardMapProgressPercent(selectedCycle) : 0;
   const selectedProgressLabel = selectedCycle
-    ? selectedCycle.kind === "nehemiahWall"
+    ? selectedCycle.kind === "galilee"
+      ? (() => {
+          const progress = getGalileeProgress(selectedCycle.isComplete ? 500 : 300 + selectedCycle.progressDay);
+          return `${progress.current} / ${progress.total}`;
+        })()
+      : selectedCycle.kind === "nehemiahWall"
       ? (() => {
           const progress = getNehemiahStageProgress(selectedCycle.isComplete ? 100 : selectedCycle.progressDay);
           return `${progress.current} / ${progress.total}`;
         })()
       : t("tree_progress", lang, { n: progressInTen })
     : "";
+
+  const selectedDayLabel = selectedCycle?.isCurrent
+    ? String(days)
+    : selectedCycle ? `${selectedCycle.startDay}–${selectedCycle.endDay}` : "";
+  const selectedDayDescription = selectedCycle?.isCurrent
+    ? t("tree_day_count", lang, { n: days })
+    : selectedCycle ? t("reward_map_day_range", lang, { start: selectedCycle.startDay, end: selectedCycle.endDay }) : "";
 
   return (
     <div style={{ margin: "0 16px 14px" }}>
@@ -185,8 +205,9 @@ export default function TreeGrowth({ days, lastCheckin, showRootsMan = false, ow
           <div className="progress-bar" style={{ flex: "1 1 auto", width: "auto" }}>
             <div className="progress-fill" style={{ width: `${periodProgress}%` }} />
           </div>
-          <span style={{ fontSize: 11, color: "var(--text3)", flex: "0 0 auto", lineHeight: 1 }}>
-            {selectedProgressLabel}
+          <span data-reward-map-progress="" style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11, color: "var(--text3)", flex: "0 0 auto", lineHeight: 1, whiteSpace: "nowrap" }}>
+            <span>{selectedProgressLabel.replace(/\s+/g, "")}</span><span aria-hidden="true">·</span>
+            <RewardMapDayBadge value={selectedDayLabel} label={selectedDayDescription} />
           </span>
         </div>
       )}
@@ -195,6 +216,7 @@ export default function TreeGrowth({ days, lastCheckin, showRootsMan = false, ow
         <div
           ref={scrollerRef}
           className={styles.rail}
+          data-reward-map-rail=""
           data-paged={cycles.length > 1 || undefined}
           onScroll={handleScroll}
           onWheel={() => { userScrolling.current = true; }}
@@ -209,6 +231,7 @@ export default function TreeGrowth({ days, lastCheckin, showRootsMan = false, ow
           {cycles.map((cycle) => (
             <RewardMapCard
               key={cycle.cycleIndex}
+              lang={lang}
               cycle={cycle}
               days={days}
               isNight={isNight}
@@ -261,36 +284,28 @@ export default function TreeGrowth({ days, lastCheckin, showRootsMan = false, ow
   );
 }
 
-function RewardMapCard({ cycle, days, isNight, owner, showAction, avatarType, heartShopItemIds }: { cycle: RewardMapCycle; days: number; isNight: boolean; owner: string; showAction: boolean; avatarType: RootsAvatarType; heartShopItemIds: HeartShopMapItemId[] }) {
-  const lang = useLang();
+function RewardMapCard({ cycle, days, isNight, owner, showAction, avatarType, heartShopItemIds, lang }: { cycle: RewardMapCycle; days: number; isNight: boolean; owner: string; showAction: boolean; avatarType: RootsAvatarType; heartShopItemIds: HeartShopMapItemId[]; lang: Lang }) {
   const stage = getRewardMapStage(cycle);
   const isNehemiah = cycle.kind === "nehemiahWall";
   const isFuture = cycle.kind === "futureJourney" || cycle.kind === "futureMap";
   const nehemiahCopy = isNehemiah ? getNehemiahWallCopy(lang) : null;
+  const galileeCopy = cycle.kind === "galilee" ? getGalileeJourneyCopy(lang) : null;
+  const actionDay = cycle.isComplete ? cycle.endDay : Math.max(0, cycle.startDay + cycle.progressDay - 1);
   const titleKey = getRewardMapTitleKey(cycle.kind);
   const fallbackTitleKey = getRewardMapFallbackTitleKey(cycle.kind);
-  const title = nehemiahCopy ? nehemiahCopy.title(owner) : t(titleKey, lang, { name: owner });
-  const fallbackTitle = nehemiahCopy?.fallbackTitle ?? t(fallbackTitleKey, lang);
+  const title = galileeCopy ? galileeCopy.title(owner) : nehemiahCopy ? nehemiahCopy.title(owner) : t(titleKey, lang, { name: owner });
+  const fallbackTitle = galileeCopy?.fallbackTitle ?? nehemiahCopy?.fallbackTitle ?? t(fallbackTitleKey, lang);
   const defaultImgSrc = isFuture ? null : getRewardMapBackground(cycle, isNight);
   const imgSrc = cycle.kind === "garden" && stage.stageNumber === 0
     ? `/images/reward-maps/garden/avatar-variants/${avatarType}/day0_${isNight ? "evening" : "morning"}.webp`
     : defaultImgSrc;
-  const stageLabel = isNehemiah
-    ? getNehemiahWallStageLabel(lang, stage.stageNumber)
-    : t(stage.labelKey, lang);
-  const nehemiahAction = isNehemiah
-    ? getNehemiahWallStage(cycle.isComplete ? 100 : cycle.progressDay).action
-    : undefined;
-  const rangeLabel = cycle.isCurrent
-    ? t("tree_day_count", lang, { n: days })
-    : t("reward_map_day_range", lang, { start: cycle.startDay, end: cycle.endDay });
 
   return (
-    <div style={{ flex: "0 0 100%", scrollSnapAlign: "center" }}>
+    <div data-reward-map-kind={cycle.kind} data-reward-map-day={actionDay} data-current={cycle.isCurrent || undefined} style={{ flex: "0 0 100%", scrollSnapAlign: "center" }}>
       <div style={{ position: "relative", borderRadius: 20, overflow: "hidden", aspectRatio: "16/9", background: "var(--bg2)" }}>
-        <div className={styles.scene}>
+        <div className={styles.scene} data-reward-map-scene="">
           {imgSrc ? (
-            <Image src={imgSrc} alt={title || fallbackTitle} fill style={{ objectFit: "cover" }} priority={cycle.isCurrent} />
+            <Image src={imgSrc} alt={title || fallbackTitle} fill style={{ objectFit: "cover", imageRendering: "pixelated" }} priority={cycle.isCurrent} />
           ) : (
             <div
               aria-label={title || fallbackTitle}
@@ -312,19 +327,10 @@ function RewardMapCard({ cycle, days, isNight, owner, showAction, avatarType, he
           )}
           <HeartShopMapFriends itemIds={heartShopItemIds} mapKind={cycle.kind} stageNumber={stage.stageNumber} />
           <div style={{ position: "absolute", inset: 0, zIndex: 4, pointerEvents: "none" }}>
-            <RewardMapAction trigger={showAction} action={stage.action} avatarType={avatarType} nehemiahAction={nehemiahAction} />
+            <RewardMapAction trigger={showAction} day={actionDay} action={stage.action} avatarType={avatarType} />
           </div>
         </div>
 
-        <div style={{ position: "absolute", top: 10, left: 10, display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 5, zIndex: 6 }}>
-          <div style={{ background: "rgba(26,28,30,0.68)", color: "#F8F5EA", fontSize: 9, fontWeight: 750, padding: "3px 10px", borderRadius: 20, backdropFilter: "blur(4px)" }}>
-            {stageLabel}
-          </div>
-        </div>
-
-        <div style={{ position: "absolute", top: 10, right: 10, background: "rgba(26,28,30,0.8)", color: "#EAEAEA", fontSize: 10, fontWeight: 650, padding: "4px 12px", borderRadius: 20, backdropFilter: "blur(4px)", zIndex: 6 }}>
-          {rangeLabel}
-        </div>
 
       </div>
     </div>
