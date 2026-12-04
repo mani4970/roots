@@ -116,7 +116,6 @@ function checkProductionImports() {
   }
   assert.ok(files.has(path.join(root,"components/RewardMapActor.tsx")),"Production must use the shared reward actor");
   assert.ok(files.has(path.join(root,"lib/rewardMapVisuals.ts")),"Production must use the shared visual model");
-  assert.equal(files.has(path.join(root,"lib/rewardPreviewModel.ts")),false,"Production must not depend on the preview-only entry");
 }
 
 function runRewardIntegrationAudit() {
@@ -126,7 +125,6 @@ function runRewardIntegrationAudit() {
   const galilee = load(path.join(root,"lib/galileeJourney.ts"));
   const nehemiah = load(path.join(root,"lib/nehemiahWall.ts"));
   const visual = load(path.join(root,"lib/rewardMapVisuals.ts"));
-  const preview = load(path.join(root,"lib/rewardPreviewModel.ts"));
   const catalog = load(path.join(root,"lib/heartShopCatalog.ts"));
   const fileAt = src => path.join(root,"public",src.split("?")[0]);
   const assets = new Map();
@@ -137,8 +135,6 @@ function runRewardIntegrationAudit() {
     if (!assets.has(file)) assets.set(file,readWebpSize(file));
     if (width !== undefined) assert.deepEqual(assets.get(file),[width,height],`Sprite metadata differs from WebP: ${src}`);
   }
-  assert.equal(preview.getPreviewMotion,visual.getRewardMapMotion,"App and preview must share the same motion model");
-  assert.equal(preview.getPreviewStage,visual.getRewardVisualStage);
   assert.equal(maps.REWARD_MAP_CYCLE_DAYS,100,"Hundred-day award unit changed");
   for (let day = 0; day <= 1500; day++) {
     const index = day === 0 ? 0 : Math.floor((day - 1) / 100);

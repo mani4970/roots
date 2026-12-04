@@ -1,4 +1,4 @@
-/* Visual-preview contracts: full day coverage, source compatibility and playback boundaries. */
+/* Production reward-map visual contracts: day coverage, artwork compatibility and playback boundaries. */
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
@@ -20,20 +20,32 @@ function load(file){
   new Function("require","module","exports",code)(localRequire,module,module.exports);
   return module.exports;
 }
-const m=load(path.join(root,"lib/rewardPreviewModel.ts"));
+const m=load(path.join(root,"lib/rewardMapVisuals.ts"));
 const existing=load(path.join(root,"lib/rewardMaps.ts"));
 const catalog=load(path.join(root,"lib/heartShopCatalog.ts"));
 const fileAt=src=>path.join(root,"public",src.split("?")[0]);
+// Inventory the live visual model directly; the removed local UI is not required.
+function getRewardMapAssetList(){
+  const assets=new Set();
+  for(const stage of m.REWARD_VISUAL_STAGES)for(const night of [false,true])for(const avatar of ["rootsman","rootswoman"]){
+    assets.add(m.getRewardVisualBackground(stage,night,avatar));
+    for(const mode of ["sequence","walk"])for(const segment of m.getRewardMapMotion(stage,avatar,mode).segments)assets.add(segment.sprite.src);
+  }
+  for(const avatar of ["rootsman","rootswoman"])for(const action of m.NEW_ACTIONS)assets.add(m.getNewSheet(avatar,action).src);
+  for(const src of ["/rootsman.webp","/rootswoman.webp",... ["love","peace","joy","goodness","kindness"].map(name=>`/badge_${name}.webp`)])assets.add(src);
+  return [...assets];
+}
+const mapAssets=getRewardMapAssetList();
 let stateChecks=0;let actionChecks=0;
-assert.equal(m.PREVIEW_STAGES.length,65);
+assert.equal(m.REWARD_VISUAL_STAGES.length,65);
 for(let day=0;day<=500;day++){
-  const matches=m.PREVIEW_STAGES.filter(s=>day>=s.start&&day<=s.end);assert.equal(matches.length,1,`Day ${day} must belong to exactly one scene`);
-  const stage=m.getPreviewStage(day);
+  const matches=m.REWARD_VISUAL_STAGES.filter(s=>day>=s.start&&day<=s.end);assert.equal(matches.length,1,`Day ${day} must belong to exactly one scene`);
+  const stage=m.getRewardVisualStage(day);
   assert.equal(stage.map,day<=100?"garden":day<=200?"peaceArk":day<=300?"nehemiahWall":"galilee");
   for(const night of [false,true])for(const avatar of ["rootsman","rootswoman"]){
-    const src=m.getPreviewBackground(stage,night,avatar);assert.ok(fs.existsSync(fileAt(src)),`Missing background: ${day}, ${src}`);
+    const src=m.getRewardVisualBackground(stage,night,avatar);assert.ok(fs.existsSync(fileAt(src)),`Missing background: ${day}, ${src}`);
     if(day>0&&day<=300){const before=existing.getRewardMapBackground(existing.getCurrentRewardMapCycle(day),night).split("?")[0];assert.equal(src,before,`Existing background changed at day ${day}`);}
-    const motion=m.getPreviewMotion(stage,avatar,"sequence");assert.ok(motion.duration>0);
+    const motion=m.getRewardMapMotion(stage,avatar,"sequence");assert.ok(motion.duration>0);
     for(const segment of motion.segments){
       assert.ok(fs.existsSync(fileAt(segment.sprite.src)),`Missing sprite: ${segment.sprite.src}`);
       assert.ok(segment.duration>0);assert.ok(Number.isFinite(segment.from)&&Number.isFinite(segment.to));
@@ -81,12 +93,12 @@ for(const avatar of ["rootsman","rootswoman"]){
     for(const segment of walks)assert.ok(Math.abs(visibleBodyHeight(segment.sprite)-height)<0.002,`Walk/action size mismatch: ${avatar}, ${segment.label}`);
   };
   for(const [action,height] of Object.entries(expectedWalkHeights[avatar]))
-    checkWalks(m.getPreviewMotion(m.getPreviewStage(111),avatar,"sequence",action),height);
-  checkWalks(m.getPreviewMotion(m.getPreviewStage(111),avatar,"sequence","walk"),expectedWalkHeights[avatar].hammer);
-  checkWalks(m.getPreviewMotion(m.getPreviewStage(101),avatar,"sequence"),expectedWalkHeights[avatar].carryWood);
-  checkWalks(m.getPreviewMotion(m.getPreviewStage(1),avatar,"sequence"),76);
-  checkWalks(m.getPreviewMotion(m.getPreviewStage(181),avatar,"walk"),45);
-  assert.equal(m.getPreviewMotion(m.getPreviewStage(463),avatar,"walk").segments[0].sprite.intervalMs,190);
+    checkWalks(m.getRewardMapMotion(m.getRewardVisualStage(111),avatar,"sequence",action),height);
+  checkWalks(m.getRewardMapMotion(m.getRewardVisualStage(111),avatar,"sequence","walk"),expectedWalkHeights[avatar].hammer);
+  checkWalks(m.getRewardMapMotion(m.getRewardVisualStage(101),avatar,"sequence"),expectedWalkHeights[avatar].carryWood);
+  checkWalks(m.getRewardMapMotion(m.getRewardVisualStage(1),avatar,"sequence"),76);
+  checkWalks(m.getRewardMapMotion(m.getRewardVisualStage(181),avatar,"walk"),45);
+  assert.equal(m.getRewardMapMotion(m.getRewardVisualStage(463),avatar,"walk").segments[0].sprite.intervalMs,190);
 }
 // Every manual action keeps its approved duration across every scene. Only
 // watering on Garden scenes repeats twice, matching the date-selected action.
@@ -96,8 +108,8 @@ const actionTimings={
   carryWood:1860,carryStone:960,tambourine:1800,tambourineLong:1800,sealedLetter:2170,placeStone:2170,
 };
 for(const avatar of ["rootsman","rootswoman"]){
-  for(const stage of m.PREVIEW_STAGES)for(const [action,duration] of Object.entries(actionTimings)){
-    const motion=m.getPreviewMotion(stage,avatar,"action",action);
+  for(const stage of m.REWARD_VISUAL_STAGES)for(const [action,duration] of Object.entries(actionTimings)){
+    const motion=m.getRewardMapMotion(stage,avatar,"action",action);
     assert.equal(motion.segments.length,1,`Manual ${action} must keep one complete action`);
     const expectedDuration=stage.map==="garden"&&action==="water"?3360:duration;
     const segment=motion.segments[0];assert.equal(segment.duration,expectedDuration,`Unexpected ${action} duration: ${stage.id}, ${avatar}`);
@@ -112,7 +124,7 @@ for(const avatar of ["rootsman","rootswoman"]){
     }
     assert.equal(m.getMotionPosition(motion,expectedDuration,false),null);
   }
-  const twoActions=m.getPreviewMotion(m.getPreviewStage(425),avatar,"action");
+  const twoActions=m.getRewardMapMotion(m.getRewardVisualStage(425),avatar,"action");
   assert.deepEqual(twoActions.segments.map(s=>s.duration),[1940,1680],"Both actions must retain their own full cycle");
 
   // Approved walking paths, entry/exit times and pose cadence are unchanged.
@@ -123,7 +135,7 @@ for(const avatar of ["rootsman","rootswoman"]){
     [301,4300,112,57,4000,116],[463,6500,112,57,6000,116],
   ];
   for(const [day,enterMs,from,point,exitMs,to] of travelCases){
-    const motion=m.getPreviewMotion(m.getPreviewStage(day),avatar,"sequence");
+    const motion=m.getRewardMapMotion(m.getRewardVisualStage(day),avatar,"sequence");
     const travel=motion.segments.filter(s=>["등장","퇴장"].includes(s.label));
     assert.deepEqual(travel.map(s=>[s.duration,s.from,s.to,Boolean(s.flip)]),[[enterMs,from,point,false],[exitMs,point,to,true]],`Travel changed at day ${day}`);
     for(const segment of motion.segments.filter(s=>s.sprite.src===m.getNewSheet(avatar,"walk").src)){
@@ -132,34 +144,32 @@ for(const avatar of ["rootsman","rootswoman"]){
     }
   }
   for(const [day,duration] of [[111,1620],[181,4050],[463,2280]])
-    assert.equal(m.getPreviewMotion(m.getPreviewStage(day),avatar,"action","walk").duration,duration,"Manual walking stop timing changed");
-  assert.equal(m.getPreviewMotion(m.getPreviewStage(101),avatar,"sequence").segments[1].duration,520,"Carry-wood walking stop changed");
+    assert.equal(m.getRewardMapMotion(m.getRewardVisualStage(day),avatar,"action","walk").duration,duration,"Manual walking stop timing changed");
+  assert.equal(m.getRewardMapMotion(m.getRewardVisualStage(101),avatar,"sequence").segments[1].duration,520,"Carry-wood walking stop changed");
   for(const [day,duration] of [[1,9000],[211,9000],[463,11000]]){
-    const motion=m.getPreviewMotion(m.getPreviewStage(day),avatar,"walk");
+    const motion=m.getRewardMapMotion(m.getRewardVisualStage(day),avatar,"walk");
     assert.deepEqual(motion.segments.map(s=>[s.duration,s.from,s.to]),[[duration,112,-14]],"Walk-only travel changed");
   }
-  const lanternStage=m.PREVIEW_STAGES.find(s=>s.actions[0]==="lanternWalkThrough");
-  const lantern=m.getPreviewMotion(lanternStage,avatar,"sequence");
+  const lanternStage=m.REWARD_VISUAL_STAGES.find(s=>s.actions[0]==="lanternWalkThrough");
+  const lantern=m.getRewardMapMotion(lanternStage,avatar,"sequence");
   assert.deepEqual(lantern.segments.map(s=>[s.duration,s.from,s.to,s.sprite.intervalMs]),[[9000,104,-12,300]],"Lantern walking changed");
 }
-for(const day of [356,393,493])assert.deepEqual(m.getPreviewStage(day).actions,["confess"]);
-assert.equal(m.getPreviewStage(324).number,"04");assert.equal(m.getPreviewStage(325).number,"04b");
-assert.equal(m.getPreviewStage(400).number,"15");assert.equal(m.getPreviewStage(401).number,"16");assert.equal(m.getPreviewStage(500).number,"29");
-assert.deepEqual(m.getPreviewStage(425).actions,["awe","smallWave"]);
-const flood=m.getPreviewMotion(m.getPreviewStage(181),"rootsman","sequence");
+for(const day of [356,393,493])assert.deepEqual(m.getRewardVisualStage(day).actions,["confess"]);
+assert.equal(m.getRewardVisualStage(324).number,"04");assert.equal(m.getRewardVisualStage(325).number,"04b");
+assert.equal(m.getRewardVisualStage(400).number,"15");assert.equal(m.getRewardVisualStage(401).number,"16");assert.equal(m.getRewardVisualStage(500).number,"29");
+assert.deepEqual(m.getRewardVisualStage(425).actions,["awe","smallWave"]);
+const flood=m.getRewardMapMotion(m.getRewardVisualStage(181),"rootsman","sequence");
 assert.equal(flood.segments[0].from,76);assert.equal(flood.segments.at(-1).to,76);assert.ok(flood.bottom.includes("39%"));
-const floodWalk=m.getPreviewMotion(m.getPreviewStage(181),"rootswoman","walk");
-for(const s of floodWalk.segments)assert.ok(s.from>=66&&s.from<=76&&s.to>=66&&s.to<=76,"Walking preview must stay on the ark deck");
+const floodWalk=m.getRewardMapMotion(m.getRewardVisualStage(181),"rootswoman","walk");
+for(const s of floodWalk.segments)assert.ok(s.from>=66&&s.from<=76&&s.to>=66&&s.to<=76,"Walking must stay on the ark deck");
 for(const avatar of ["rootsman","rootswoman"])for(const action of [...m.NEW_ACTIONS,"kneel","listen","carryWood","hammer","sealedLetter","lanternWalkThrough","carryStone","placeStone","tambourine"]){
   const sheet=m.getActionSheet(avatar,action);assert.ok(fs.existsSync(fileAt(sheet.src)));assert.ok(m.getSheetDuration(sheet)>0);
 }
 for(const item of catalog.HEART_SHOP_MAP_CATALOG)assert.ok(fs.existsSync(fileAt(item.sourceSpriteSheetPath)),`Missing map item: ${item.id}`);
 for(const badge of ["love","peace","joy","goodness","kindness"])assert.ok(fs.existsSync(path.join(root,"public",`badge_${badge}.webp`)));
-for(const asset of m.getPreviewAssetList())assert.ok(fs.existsSync(fileAt(asset.src)),`Missing asset ${asset.src}`);
-// Ensure this local entry never mounts the app's auth bridges or service worker.
-const layout=fs.readFileSync(path.join(root,"preview/rewards/app/layout.tsx"),"utf8");
-assert.ok(!/supabase|useLang|serviceWorker|AuthBridge/.test(layout));
+for(const src of mapAssets)assert.ok(fs.existsSync(fileAt(src)),`Missing asset ${src}`);
+// The visual model and asset inventory must stay independent of progress/auth writes.
 assert.ok(![...cache.keys()].some(p=>/supabase|reflectionProgress|rewardPresentationReceipts|heartShop\.ts$/.test(p)));
 console.log(`PASS: ${stateChecks} day/time/avatar states; 65 non-overlapping scenes; 16 updated sheets; 12 map items; variable frame timing; 300/301, 324/325, 400/401 and 499/500 boundaries.`);
-console.log(`PASS: ${m.getPreviewAssetList().length} map/actor assets exist; original 1–300 day backgrounds preserved; flood motion stays on the ark; no progress/auth dependencies.`);
+console.log(`PASS: ${mapAssets.length} map/actor assets exist; original 1–300 day backgrounds preserved; flood motion stays on the ark; no progress/auth dependencies.`);
 console.log(`PASS: ${actionChecks} stationary action checks; Garden watering plays two full cycles (3360ms); all other actions keep their approved duration; one-shot holds remain 250ms; v3 walking cadence, anchors and travel timing preserved.`);

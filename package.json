@@ -4,8 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "preview:rewards": "node scripts/preview-rewards.mjs",
-    "map:audit:preview": "node scripts/audit-reward-preview.cjs",
+    "map:audit:rewards": "node scripts/audit-reward-maps.cjs",
     "build": "next build",
     "i18n:audit:es": "node scripts/audit-spanish-localization.mjs",
     "i18n:audit:reflection-terms": "node scripts/audit-reflection-terminology.mjs",
