@@ -1,0 +1,1464 @@
+{
+  "/images/reward-maps/shared/sprites/rootsman_awe_sheet.webp": {
+    "width": 1152,
+    "height": 192,
+    "frames": 6,
+    "boxes": [
+      [
+        54,
+        26,
+        137,
+        176
+      ],
+      [
+        54,
+        26,
+        137,
+        176
+      ],
+      [
+        54,
+        26,
+        137,
+        176
+      ],
+      [
+        55,
+        26,
+        139,
+        176
+      ],
+      [
+        54,
+        26,
+        138,
+        176
+      ],
+      [
+        53,
+        26,
+        136,
+        176
+      ]
+    ]
+  },
+  "/images/reward-maps/shared/sprites/rootsman_clap_sheet.webp": {
+    "width": 1152,
+    "height": 192,
+    "frames": 6,
+    "boxes": [
+      [
+        53,
+        26,
+        138,
+        176
+      ],
+      [
+        52,
+        26,
+        138,
+        176
+      ],
+      [
+        52,
+        26,
+        138,
+        176
+      ],
+      [
+        53,
+        26,
+        139,
+        176
+      ],
+      [
+        52,
+        26,
+        138,
+        176
+      ],
+      [
+        52,
+        26,
+        138,
+        176
+      ]
+    ]
+  },
+  "/images/reward-maps/shared/sprites/rootsman_confess_sheet.webp": {
+    "width": 1152,
+    "height": 192,
+    "frames": 6,
+    "boxes": [
+      [
+        49,
+        26,
+        143,
+        176
+      ],
+      [
+        49,
+        26,
+        143,
+        176
+      ],
+      [
+        49,
+        26,
+        143,
+        176
+      ],
+      [
+        49,
+        26,
+        143,
+        176
+      ],
+      [
+        49,
+        26,
+        143,
+        176
+      ],
+      [
+        49,
+        26,
+        143,
+        176
+      ]
+    ]
+  },
+  "/images/reward-maps/shared/sprites/rootsman_serve_sheet.webp": {
+    "width": 1152,
+    "height": 192,
+    "frames": 6,
+    "boxes": [
+      [
+        53,
+        26,
+        139,
+        176
+      ],
+      [
+        54,
+        26,
+        140,
+        176
+      ],
+      [
+        52,
+        26,
+        138,
+        176
+      ],
+      [
+        53,
+        26,
+        139,
+        176
+      ],
+      [
+        53,
+        26,
+        139,
+        176
+      ],
+      [
+        53,
+        26,
+        139,
+        176
+      ]
+    ]
+  },
+  "/images/reward-maps/shared/sprites/rootsman_walk_sheet.webp": {
+    "width": 2172,
+    "height": 724,
+    "frames": 6,
+    "boxes": [
+      [
+        64,
+        104,
+        336,
+        582
+      ],
+      [
+        63,
+        104,
+        334,
+        582
+      ],
+      [
+        36,
+        104,
+        332,
+        582
+      ],
+      [
+        35,
+        104,
+        333,
+        582
+      ],
+      [
+        58,
+        104,
+        328,
+        582
+      ],
+      [
+        50,
+        104,
+        330,
+        582
+      ]
+    ]
+  },
+  "/images/reward-maps/shared/sprites/rootsman_water_sheet.webp": {
+    "width": 1152,
+    "height": 192,
+    "frames": 6,
+    "boxes": [
+      [
+        19,
+        26,
+        142,
+        176
+      ],
+      [
+        20,
+        26,
+        142,
+        176
+      ],
+      [
+        19,
+        26,
+        142,
+        176
+      ],
+      [
+        19,
+        26,
+        142,
+        176
+      ],
+      [
+        20,
+        26,
+        142,
+        176
+      ],
+      [
+        19,
+        26,
+        142,
+        176
+      ]
+    ]
+  },
+  "/images/reward-maps/shared/sprites/rootsman_wave_bird_sheet.webp": {
+    "width": 1152,
+    "height": 192,
+    "frames": 6,
+    "boxes": [
+      [
+        49,
+        26,
+        142,
+        176
+      ],
+      [
+        46,
+        26,
+        142,
+        176
+      ],
+      [
+        43,
+        26,
+        142,
+        176
+      ],
+      [
+        49,
+        26,
+        142,
+        176
+      ],
+      [
+        49,
+        26,
+        142,
+        176
+      ],
+      [
+        49,
+        26,
+        142,
+        176
+      ]
+    ]
+  },
+  "/images/reward-maps/shared/sprites/rootsman_wave_sheet.webp": {
+    "width": 1152,
+    "height": 192,
+    "frames": 6,
+    "boxes": [
+      [
+        50,
+        26,
+        154,
+        176
+      ],
+      [
+        50,
+        26,
+        156,
+        176
+      ],
+      [
+        50,
+        26,
+        154,
+        176
+      ],
+      [
+        50,
+        26,
+        151,
+        176
+      ],
+      [
+        50,
+        26,
+        156,
+        176
+      ],
+      [
+        50,
+        26,
+        154,
+        176
+      ]
+    ]
+  },
+  "/images/reward-maps/shared/sprites/rootswoman_awe_sheet.webp": {
+    "width": 1152,
+    "height": 192,
+    "frames": 6,
+    "boxes": [
+      [
+        53,
+        26,
+        139,
+        176
+      ],
+      [
+        54,
+        26,
+        139,
+        176
+      ],
+      [
+        53,
+        26,
+        139,
+        176
+      ],
+      [
+        53,
+        26,
+        139,
+        176
+      ],
+      [
+        54,
+        27,
+        139,
+        176
+      ],
+      [
+        53,
+        26,
+        139,
+        176
+      ]
+    ]
+  },
+  "/images/reward-maps/shared/sprites/rootswoman_clap_sheet.webp": {
+    "width": 1152,
+    "height": 192,
+    "frames": 6,
+    "boxes": [
+      [
+        52,
+        26,
+        141,
+        176
+      ],
+      [
+        53,
+        26,
+        141,
+        176
+      ],
+      [
+        53,
+        26,
+        141,
+        176
+      ],
+      [
+        52,
+        26,
+        141,
+        176
+      ],
+      [
+        52,
+        26,
+        141,
+        176
+      ],
+      [
+        52,
+        26,
+        141,
+        176
+      ]
+    ]
+  },
+  "/images/reward-maps/shared/sprites/rootswoman_confess_sheet.webp": {
+    "width": 1152,
+    "height": 192,
+    "frames": 6,
+    "boxes": [
+      [
+        48,
+        26,
+        144,
+        176
+      ],
+      [
+        48,
+        26,
+        144,
+        176
+      ],
+      [
+        48,
+        26,
+        144,
+        176
+      ],
+      [
+        48,
+        26,
+        144,
+        176
+      ],
+      [
+        48,
+        26,
+        144,
+        176
+      ],
+      [
+        48,
+        26,
+        144,
+        176
+      ]
+    ]
+  },
+  "/images/reward-maps/shared/sprites/rootswoman_serve_sheet.webp": {
+    "width": 1152,
+    "height": 192,
+    "frames": 6,
+    "boxes": [
+      [
+        53,
+        26,
+        139,
+        176
+      ],
+      [
+        53,
+        26,
+        140,
+        176
+      ],
+      [
+        53,
+        26,
+        139,
+        176
+      ],
+      [
+        53,
+        26,
+        139,
+        176
+      ],
+      [
+        54,
+        26,
+        139,
+        176
+      ],
+      [
+        53,
+        26,
+        140,
+        176
+      ]
+    ]
+  },
+  "/images/reward-maps/shared/sprites/rootswoman_walk_sheet.webp": {
+    "width": 2172,
+    "height": 724,
+    "frames": 6,
+    "boxes": [
+      [
+        58,
+        131,
+        342,
+        582
+      ],
+      [
+        58,
+        131,
+        341,
+        582
+      ],
+      [
+        44,
+        131,
+        342,
+        582
+      ],
+      [
+        45,
+        131,
+        342,
+        582
+      ],
+      [
+        59,
+        131,
+        342,
+        582
+      ],
+      [
+        51,
+        131,
+        343,
+        582
+      ]
+    ]
+  },
+  "/images/reward-maps/shared/sprites/rootswoman_water_sheet.webp": {
+    "width": 1152,
+    "height": 192,
+    "frames": 6,
+    "boxes": [
+      [
+        21,
+        26,
+        143,
+        176
+      ],
+      [
+        22,
+        26,
+        143,
+        176
+      ],
+      [
+        21,
+        26,
+        143,
+        180
+      ],
+      [
+        21,
+        26,
+        142,
+        180
+      ],
+      [
+        22,
+        26,
+        143,
+        176
+      ],
+      [
+        21,
+        26,
+        143,
+        176
+      ]
+    ]
+  },
+  "/images/reward-maps/shared/sprites/rootswoman_wave_bird_sheet.webp": {
+    "width": 1152,
+    "height": 192,
+    "frames": 6,
+    "boxes": [
+      [
+        50,
+        26,
+        145,
+        176
+      ],
+      [
+        49,
+        26,
+        145,
+        176
+      ],
+      [
+        45,
+        26,
+        145,
+        176
+      ],
+      [
+        50,
+        26,
+        145,
+        176
+      ],
+      [
+        50,
+        26,
+        145,
+        176
+      ],
+      [
+        50,
+        26,
+        145,
+        176
+      ]
+    ]
+  },
+  "/images/reward-maps/shared/sprites/rootswoman_wave_sheet.webp": {
+    "width": 1152,
+    "height": 192,
+    "frames": 6,
+    "boxes": [
+      [
+        47,
+        26,
+        155,
+        176
+      ],
+      [
+        47,
+        26,
+        158,
+        176
+      ],
+      [
+        47,
+        26,
+        157,
+        176
+      ],
+      [
+        47,
+        26,
+        144,
+        176
+      ],
+      [
+        47,
+        26,
+        158,
+        176
+      ],
+      [
+        47,
+        26,
+        156,
+        176
+      ]
+    ]
+  },
+  "/images/reward-maps/peace-ark/sprites/rootsman_hammer_sheet.webp": {
+    "width": 2172,
+    "height": 724,
+    "frames": 6,
+    "boxes": [
+      [
+        35,
+        150,
+        346,
+        578
+      ],
+      [
+        62,
+        150,
+        347,
+        578
+      ],
+      [
+        8,
+        158,
+        338,
+        578
+      ],
+      [
+        25,
+        165,
+        339,
+        578
+      ],
+      [
+        20,
+        158,
+        351,
+        578
+      ],
+      [
+        16,
+        150,
+        328,
+        578
+      ]
+    ]
+  },
+  "/images/reward-maps/peace-ark/sprites/rootsman_pray_kneel_sheet.webp": {
+    "width": 1881,
+    "height": 836,
+    "frames": 4,
+    "boxes": [
+      [
+        63,
+        122,
+        428,
+        733
+      ],
+      [
+        59,
+        122,
+        420,
+        733
+      ],
+      [
+        54,
+        122,
+        413,
+        733
+      ],
+      [
+        55,
+        140,
+        417,
+        733
+      ]
+    ]
+  },
+  "/images/reward-maps/peace-ark/sprites/rootswoman_hammer_sheet.webp": {
+    "width": 2172,
+    "height": 724,
+    "frames": 6,
+    "boxes": [
+      [
+        17,
+        154,
+        345,
+        579
+      ],
+      [
+        32,
+        154,
+        329,
+        579
+      ],
+      [
+        12,
+        160,
+        349,
+        579
+      ],
+      [
+        12,
+        163,
+        349,
+        579
+      ],
+      [
+        12,
+        156,
+        349,
+        579
+      ],
+      [
+        16,
+        154,
+        346,
+        579
+      ]
+    ]
+  },
+  "/images/reward-maps/peace-ark/sprites/rootswoman_pray_kneel_sheet.webp": {
+    "width": 1881,
+    "height": 836,
+    "frames": 4,
+    "boxes": [
+      [
+        28,
+        126,
+        442,
+        734
+      ],
+      [
+        30,
+        126,
+        441,
+        734
+      ],
+      [
+        31,
+        126,
+        441,
+        734
+      ],
+      [
+        31,
+        126,
+        439,
+        734
+      ]
+    ]
+  },
+  "/images/reward-maps/nehemiah-wall/sprites/rootsman_carry_stone_sheet.webp": {
+    "width": 2048,
+    "height": 411,
+    "frames": 8,
+    "boxes": [
+      [
+        63,
+        125,
+        193,
+        342
+      ],
+      [
+        62,
+        124,
+        193,
+        342
+      ],
+      [
+        63,
+        124,
+        192,
+        342
+      ],
+      [
+        63,
+        125,
+        192,
+        342
+      ],
+      [
+        63,
+        126,
+        192,
+        342
+      ],
+      [
+        62,
+        124,
+        193,
+        342
+      ],
+      [
+        63,
+        127,
+        192,
+        342
+      ],
+      [
+        63,
+        127,
+        192,
+        342
+      ]
+    ]
+  },
+  "/images/reward-maps/nehemiah-wall/sprites/rootsman_listen_nod_sheet.webp": {
+    "width": 2172,
+    "height": 724,
+    "frames": 6,
+    "boxes": [
+      [
+        113,
+        221,
+        256,
+        499
+      ],
+      [
+        114,
+        221,
+        257,
+        499
+      ],
+      [
+        114,
+        225,
+        256,
+        499
+      ],
+      [
+        114,
+        229,
+        257,
+        499
+      ],
+      [
+        114,
+        221,
+        256,
+        499
+      ],
+      [
+        115,
+        221,
+        256,
+        499
+      ]
+    ]
+  },
+  "/images/reward-maps/nehemiah-wall/sprites/rootsman_place_stone_sheet.webp": {
+    "width": 2048,
+    "height": 411,
+    "frames": 6,
+    "boxes": [
+      [
+        123,
+        125,
+        250,
+        342
+      ],
+      [
+        99,
+        161,
+        218,
+        342
+      ],
+      [
+        95,
+        182,
+        227,
+        342
+      ],
+      [
+        98,
+        185,
+        217,
+        342
+      ],
+      [
+        93,
+        138,
+        240,
+        342
+      ],
+      [
+        97,
+        124,
+        253,
+        342
+      ]
+    ]
+  },
+  "/images/reward-maps/nehemiah-wall/sprites/rootsman_sealed_letter_sheet.webp": {
+    "width": 3600,
+    "height": 724,
+    "frames": 6,
+    "boxes": [
+      [
+        199,
+        150,
+        401,
+        552
+      ],
+      [
+        191,
+        151,
+        409,
+        551
+      ],
+      [
+        187,
+        151,
+        411,
+        551
+      ],
+      [
+        192,
+        150,
+        407,
+        551
+      ],
+      [
+        192,
+        151,
+        409,
+        551
+      ],
+      [
+        201,
+        151,
+        399,
+        551
+      ]
+    ]
+  },
+  "/images/reward-maps/nehemiah-wall/sprites/rootsman_tambourine_sheet.webp": {
+    "width": 1200,
+    "height": 180,
+    "frames": 6,
+    "boxes": [
+      [
+        62,
+        13,
+        142,
+        165
+      ],
+      [
+        58,
+        13,
+        155,
+        165
+      ],
+      [
+        59,
+        13,
+        140,
+        165
+      ],
+      [
+        51,
+        12,
+        168,
+        165
+      ],
+      [
+        48,
+        14,
+        137,
+        165
+      ],
+      [
+        62,
+        13,
+        143,
+        165
+      ]
+    ]
+  },
+  "/images/reward-maps/nehemiah-wall/sprites/rootswoman_carry_stone_sheet.webp": {
+    "width": 2048,
+    "height": 411,
+    "frames": 8,
+    "boxes": [
+      [
+        59,
+        127,
+        196,
+        342
+      ],
+      [
+        61,
+        125,
+        195,
+        342
+      ],
+      [
+        61,
+        124,
+        195,
+        342
+      ],
+      [
+        60,
+        123,
+        195,
+        342
+      ],
+      [
+        61,
+        125,
+        195,
+        342
+      ],
+      [
+        59,
+        125,
+        196,
+        342
+      ],
+      [
+        60,
+        124,
+        196,
+        342
+      ],
+      [
+        61,
+        127,
+        195,
+        342
+      ]
+    ]
+  },
+  "/images/reward-maps/nehemiah-wall/sprites/rootswoman_listen_nod_sheet.webp": {
+    "width": 2172,
+    "height": 724,
+    "frames": 6,
+    "boxes": [
+      [
+        100,
+        218,
+        265,
+        502
+      ],
+      [
+        100,
+        218,
+        265,
+        502
+      ],
+      [
+        102,
+        225,
+        266,
+        502
+      ],
+      [
+        101,
+        230,
+        267,
+        502
+      ],
+      [
+        102,
+        222,
+        266,
+        502
+      ],
+      [
+        101,
+        218,
+        265,
+        502
+      ]
+    ]
+  },
+  "/images/reward-maps/nehemiah-wall/sprites/rootswoman_place_stone_sheet.webp": {
+    "width": 3600,
+    "height": 724,
+    "frames": 6,
+    "boxes": [
+      [
+        206,
+        220,
+        449,
+        600
+      ],
+      [
+        157,
+        284,
+        402,
+        600
+      ],
+      [
+        163,
+        321,
+        406,
+        600
+      ],
+      [
+        156,
+        325,
+        399,
+        600
+      ],
+      [
+        169,
+        243,
+        416,
+        600
+      ],
+      [
+        169,
+        218,
+        447,
+        600
+      ]
+    ]
+  },
+  "/images/reward-maps/nehemiah-wall/sprites/rootswoman_sealed_letter_sheet.webp": {
+    "width": 3600,
+    "height": 724,
+    "frames": 6,
+    "boxes": [
+      [
+        209,
+        197,
+        392,
+        527
+      ],
+      [
+        199,
+        197,
+        402,
+        527
+      ],
+      [
+        201,
+        197,
+        399,
+        527
+      ],
+      [
+        200,
+        197,
+        400,
+        527
+      ],
+      [
+        200,
+        197,
+        401,
+        528
+      ],
+      [
+        212,
+        199,
+        387,
+        528
+      ]
+    ]
+  },
+  "/images/reward-maps/nehemiah-wall/sprites/rootswoman_tambourine_sheet.webp": {
+    "width": 1200,
+    "height": 180,
+    "frames": 6,
+    "boxes": [
+      [
+        55,
+        12,
+        145,
+        165
+      ],
+      [
+        56,
+        14,
+        164,
+        166
+      ],
+      [
+        57,
+        18,
+        145,
+        165
+      ],
+      [
+        55,
+        12,
+        167,
+        165
+      ],
+      [
+        48,
+        17,
+        158,
+        165
+      ],
+      [
+        56,
+        16,
+        145,
+        166
+      ]
+    ]
+  },
+  "/images/reward-maps/peace-ark/sprites/rootsman_carry_wood_walk_sheet_clean.webp": {
+    "width": 2160,
+    "height": 821,
+    "frames": 6,
+    "boxes": [
+      [
+        52,
+        277,
+        308,
+        713
+      ],
+      [
+        50,
+        277,
+        309,
+        713
+      ],
+      [
+        51,
+        276,
+        308,
+        713
+      ],
+      [
+        52,
+        276,
+        307,
+        713
+      ],
+      [
+        52,
+        276,
+        309,
+        713
+      ],
+      [
+        52,
+        276,
+        309,
+        713
+      ]
+    ]
+  },
+  "/images/reward-maps/peace-ark/sprites/rootswoman_carry_wood_walk_sheet_clean.webp": {
+    "width": 2160,
+    "height": 821,
+    "frames": 6,
+    "boxes": [
+      [
+        33,
+        184,
+        327,
+        622
+      ],
+      [
+        36,
+        184,
+        323,
+        622
+      ],
+      [
+        38,
+        184,
+        322,
+        622
+      ],
+      [
+        38,
+        184,
+        321,
+        622
+      ],
+      [
+        36,
+        184,
+        323,
+        622
+      ],
+      [
+        37,
+        184,
+        323,
+        622
+      ]
+    ]
+  },
+  "/images/reward-maps/nehemiah-wall/sprites/rootsman_lantern_walk_sheet.webp": {
+    "width": 3600,
+    "height": 724,
+    "frames": 6,
+    "boxes": [
+      [
+        177,
+        150,
+        425,
+        552
+      ],
+      [
+        177,
+        155,
+        424,
+        552
+      ],
+      [
+        175,
+        151,
+        424,
+        552
+      ],
+      [
+        176,
+        155,
+        423,
+        552
+      ],
+      [
+        177,
+        150,
+        425,
+        551
+      ],
+      [
+        177,
+        155,
+        425,
+        552
+      ]
+    ]
+  },
+  "/images/reward-maps/nehemiah-wall/sprites/rootswoman_lantern_walk_sheet.webp": {
+    "width": 3600,
+    "height": 724,
+    "frames": 6,
+    "boxes": [
+      [
+        188,
+        196,
+        411,
+        527
+      ],
+      [
+        188,
+        201,
+        412,
+        528
+      ],
+      [
+        187,
+        197,
+        412,
+        528
+      ],
+      [
+        186,
+        202,
+        413,
+        528
+      ],
+      [
+        186,
+        196,
+        413,
+        528
+      ],
+      [
+        187,
+        201,
+        412,
+        528
+      ]
+    ]
+  }
+}
