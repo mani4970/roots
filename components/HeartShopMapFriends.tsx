@@ -1,5 +1,7 @@
 "use client";
 
+import type { CSSProperties } from "react";
+
 import HeartShopFriendSprite from "@/components/HeartShopFriendSprite";
 import { isHeartShopItemAvailableOnMap } from "@/lib/heartShopCatalog";
 import {
@@ -12,6 +14,7 @@ type HeartShopMapFriendsProps = {
   itemIds: HeartShopMapItemId[];
   mapKind: RewardMapKind;
   stageNumber: number;
+  animate?: boolean;
 };
 
 type FriendPlacement = {
@@ -82,7 +85,7 @@ function getFriendZIndex(itemId: HeartShopMapItemId) {
   return itemId === "hindungi" || itemId === "choko" || itemId === "kkangchongi" ? 5 : 3;
 }
 
-export default function HeartShopMapFriends({ itemIds, mapKind, stageNumber }: HeartShopMapFriendsProps) {
+export default function HeartShopMapFriends({ itemIds, mapKind, stageNumber, animate = true }: HeartShopMapFriendsProps) {
   // Ark stage 9 is the flood stage. Ownership and ON/OFF state remain unchanged;
   // the friends are only hidden until stage 10 has safe ground again.
   if (mapKind === "peaceArk" && stageNumber === 9) return null;
@@ -112,13 +115,20 @@ export default function HeartShopMapFriends({ itemIds, mapKind, stageNumber }: H
     <div
       aria-hidden="true"
       style={{
+        "--roots-friend-play-state": animate ? "running" : "paused",
         position: "absolute",
         inset: 0,
         overflow: "hidden",
         pointerEvents: "none",
-      }}
+      } as CSSProperties}
     >
       <style>{`
+        .roots-heart-shop-bird-travel, .roots-heart-shop-butterfly-travel,
+        .roots-heart-shop-rabbit-travel, .roots-heart-shop-rabbit-travel-nehemiah,
+        .roots-heart-shop-snail-travel, .roots-heart-shop-snail-travel-nehemiah,
+        .roots-heart-shop-dog-drift, .roots-heart-shop-cat-drift {
+          animation-play-state: var(--roots-friend-play-state, running) !important;
+        }
         @keyframes roots-heart-shop-bird-travel {
           0%   { left: -22%; top: 7%; transform: scaleX(1) rotate(-2deg); }
           23%  { top: 14%; }
@@ -269,7 +279,7 @@ export default function HeartShopMapFriends({ itemIds, mapKind, stageNumber }: H
           className="roots-heart-shop-bird-travel"
           style={{ position: "absolute", width: birdRenderWidth, height: birdRenderWidth, zIndex: getFriendZIndex("jjaekjjaek") }}
         >
-          <HeartShopFriendSprite itemId="jjaekjjaek" renderWidth={birdRenderWidth} />
+          <HeartShopFriendSprite itemId="jjaekjjaek" renderWidth={birdRenderWidth} animate={animate} />
         </div>
       )}
 
@@ -278,7 +288,7 @@ export default function HeartShopMapFriends({ itemIds, mapKind, stageNumber }: H
           className="roots-heart-shop-butterfly-travel"
           style={{ position: "absolute", width: butterflyRenderWidth, height: butterflyRenderWidth, zIndex: getFriendZIndex("nabi") }}
         >
-          <HeartShopFriendSprite itemId="nabi" renderWidth={butterflyRenderWidth} />
+          <HeartShopFriendSprite itemId="nabi" renderWidth={butterflyRenderWidth} animate={animate} />
         </div>
       )}
 
@@ -287,7 +297,7 @@ export default function HeartShopMapFriends({ itemIds, mapKind, stageNumber }: H
           className={mapKind === "nehemiahWall" ? "roots-heart-shop-rabbit-travel-nehemiah" : "roots-heart-shop-rabbit-travel"}
           style={{ position: "absolute", bottom: rabbitBottom, zIndex: getFriendZIndex("kkangchongi") }}
         >
-          <HeartShopFriendSprite itemId="kkangchongi" renderWidth={rabbitRenderWidth} />
+          <HeartShopFriendSprite itemId="kkangchongi" renderWidth={rabbitRenderWidth} animate={animate} />
         </div>
       )}
 
@@ -296,7 +306,7 @@ export default function HeartShopMapFriends({ itemIds, mapKind, stageNumber }: H
           className={mapKind === "nehemiahWall" ? "roots-heart-shop-snail-travel-nehemiah" : "roots-heart-shop-snail-travel"}
           style={{ position: "absolute", bottom: snailBottom, zIndex: getFriendZIndex("salgeumi") }}
         >
-          <HeartShopFriendSprite itemId="salgeumi" renderWidth={snailRenderWidth} />
+          <HeartShopFriendSprite itemId="salgeumi" renderWidth={snailRenderWidth} animate={animate} />
         </div>
       )}
 
@@ -314,7 +324,7 @@ export default function HeartShopMapFriends({ itemIds, mapKind, stageNumber }: H
               zIndex: mapKind === "nehemiahWall" && itemId === "choko" ? 3 : getFriendZIndex(itemId),
             }}
           >
-            <HeartShopFriendSprite itemId={itemId} renderWidth={renderWidth} />
+            <HeartShopFriendSprite itemId={itemId} renderWidth={renderWidth} animate={animate} />
           </div>
         );
       })}

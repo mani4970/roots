@@ -27,6 +27,9 @@ export default function HeartShopFriendSprite({
 
   useEffect(() => {
     setFrame(0);
+  }, [item.id]);
+
+  useEffect(() => {
     if (!animate || item.frameCount <= 1) return;
 
     const timer = window.setInterval(() => {
