@@ -1,5 +1,5 @@
 // Original removal manifest: roots_safe_current_20261204_0916.zip
-// Integration guards updated for the watering patch against roots_safe_current_20261204_1129.zip.
+// Integration guards updated for the day-marker link against roots_safe_current_20261204_1359.zip.
 // Base SHA256: 0211ed834808cde1f5754d2a935f57953e30cc4b5e1467d8ed1100debc94d9ab
 // Only the approved obsolete assets and actors below can be removed.
 import { createHash } from "node:crypto";
@@ -58,7 +58,7 @@ const guards = [
   },
   {
     "path": "components/RewardMapDayBadge.tsx",
-    "sha256": "385fdd18a39e89ff6a8dba9a6fa7969318330d1a1a887bd97e0f69dc165f2f01"
+    "sha256": "cf4ca05c27bac0a2ca0daa656ca9b17ad1febd9b21dcecbe5a9af9ce58cb109e"
   }
 ];
 const obsolete = [
