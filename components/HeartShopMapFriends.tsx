@@ -35,11 +35,11 @@ const GARDEN_GROUND_PLACEMENTS: GroundFriendPlacements = {
   choko: { left: "28%", bottom: "8%", renderWidth: 58 },
   kkumdeuli: { left: "37%", bottom: "9%", renderWidth: 40 },
 
-  // Bamtoli and Mongsili sit on the right, farther-back ground row. Their
-  // visible character heights are normalized to roughly Hindungi's size. The
-  // pixel offsets compensate for transparent space below their actual feet.
-  bamtoli: { right: "13%", bottom: "calc(23% - 14px)", renderWidth: 30 },
-  mongsili: { right: "2%", bottom: "calc(23% - 12px)", renderWidth: 28 },
+  // Rear companions keep the same visible foot line at source y=520/541 in
+  // the 682px sheets. Sheep's right edge follows the squirrel's 13% anchor,
+  // placing its frame 2px to the squirrel's right at every scene width.
+  bamtoli: { right: "13%", bottom: "calc(23% - 7.35px)", renderWidth: 16 },
+  mongsili: { right: "calc(13% - 32px)", bottom: "calc(23% - 12.83px)", renderWidth: 30 },
 };
 
 function getArkGroundPlacements(stageNumber: number): GroundFriendPlacements {
@@ -53,8 +53,8 @@ function getArkGroundPlacements(stageNumber: number): GroundFriendPlacements {
     // The ark action character uses the lower-right foreground. These two
     // friends stay on the higher rear ground line, so the character can pass
     // in front of them without a foot/ground collision.
-    bamtoli: { right: "13%", bottom: "calc(20% - 14px)", renderWidth: 30 },
-    mongsili: { right: "5.5%", bottom: "calc(20% - 12px)", renderWidth: 28 },
+    bamtoli: { right: "13%", bottom: "calc(20% - 7.35px)", renderWidth: 16 },
+    mongsili: { right: "calc(13% - 32px)", bottom: "calc(20% - 12.83px)", renderWidth: 30 },
   };
 }
 
@@ -64,8 +64,8 @@ const NEHEMIAH_GROUND_PLACEMENTS: GroundFriendPlacements = {
   hindungi: { left: "3%", bottom: "1%", renderWidth: 48 },
   choko: { left: "19%", bottom: "calc(7% + 28px)", renderWidth: 50 },
   kkumdeuli: { left: "36%", bottom: "10%", renderWidth: 33 },
-  bamtoli: { right: "13%", bottom: "calc(23% - 14px)", renderWidth: 29 },
-  mongsili: { right: "2%", bottom: "calc(23% - 12px)", renderWidth: 27 },
+  bamtoli: { right: "13%", bottom: "calc(23% - 7.35px)", renderWidth: 15 },
+  mongsili: { right: "calc(13% - 31px)", bottom: "calc(23% - 12.83px)", renderWidth: 29 },
 };
 
 function getGroundPlacements(mapKind: RewardMapKind, stageNumber: number) {
@@ -101,7 +101,7 @@ export default function HeartShopMapFriends({ itemIds, mapKind, stageNumber, ani
 
   const placements = getGroundPlacements(mapKind, stageNumber);
   const compactMap = mapKind === "peaceArk" || mapKind === "nehemiahWall";
-  const birdRenderWidth = compactMap ? 43 : 46;
+  const birdRenderWidth = compactMap ? 32 : 34;
   const butterflyRenderWidth = compactMap ? 17 : 18;
   const rabbitRenderWidth = compactMap ? 30 : 33;
   const snailRenderWidth = compactMap ? 28 : 30;
