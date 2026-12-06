@@ -295,10 +295,7 @@ function RewardMapCard({ cycle, days, isNight, owner, showAction, avatarType, he
   const fallbackTitleKey = getRewardMapFallbackTitleKey(cycle.kind);
   const title = galileeCopy ? galileeCopy.title(owner) : nehemiahCopy ? nehemiahCopy.title(owner) : t(titleKey, lang, { name: owner });
   const fallbackTitle = galileeCopy?.fallbackTitle ?? nehemiahCopy?.fallbackTitle ?? t(fallbackTitleKey, lang);
-  const defaultImgSrc = isFuture ? null : getRewardMapBackground(cycle, isNight);
-  const imgSrc = cycle.kind === "garden" && stage.stageNumber === 0
-    ? `/images/reward-maps/garden/avatar-variants/${avatarType}/day0_${isNight ? "evening" : "morning"}.webp`
-    : defaultImgSrc;
+  const imgSrc = isFuture ? null : getRewardMapBackground(cycle, isNight, avatarType);
 
   return (
     <div data-reward-map-kind={cycle.kind} data-reward-map-day={actionDay} data-current={cycle.isCurrent || undefined} style={{ flex: "0 0 100%", scrollSnapAlign: "center" }}>

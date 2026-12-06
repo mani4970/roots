@@ -5,6 +5,7 @@ import Image from "next/image";
 import { saveLangLocally } from "@/lib/useLang";
 import { storageGet } from "@/lib/clientStorage";
 import { useAndroidBackHandler } from "@/lib/androidBackNavigation";
+import { getGardenBackground } from "@/lib/rewardMaps";
 import styles from "./page.module.css";
 
 // ── Types & constants ──────────────────────────────────────────────
@@ -425,7 +426,7 @@ export default function WelcomePage() {
             <div className={styles.growthTreeCard}>
               <div className={styles.growthTreeImage}>
                 <Image
-                  src="/tree1.webp"
+                  src={getGardenBackground(0, false)}
                   alt={tx.growthStart}
                   fill
                   className={styles.treeFrameImg}
@@ -441,7 +442,7 @@ export default function WelcomePage() {
             <div className={styles.growthTreeCard}>
               <div className={styles.growthTreeImage}>
                 <Image
-                  src="/tree11.webp"
+                  src={getGardenBackground(10, false)}
                   alt={tx.growthEnd}
                   fill
                   className={styles.treeFrameImg}

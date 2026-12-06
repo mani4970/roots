@@ -44,7 +44,7 @@ for(let day=0;day<=500;day++){
   assert.equal(stage.map,day<=100?"garden":day<=200?"peaceArk":day<=300?"nehemiahWall":"galilee");
   for(const night of [false,true])for(const avatar of ["rootsman","rootswoman"]){
     const src=m.getRewardVisualBackground(stage,night,avatar);assert.ok(fs.existsSync(fileAt(src)),`Missing background: ${day}, ${src}`);
-    if(day>0&&day<=300){const before=existing.getRewardMapBackground(existing.getCurrentRewardMapCycle(day),night).split("?")[0];assert.equal(src,before,`Existing background changed at day ${day}`);}
+    if(day>0&&day<=300){const before=existing.getRewardMapBackground(existing.getCurrentRewardMapCycle(day),night).split("?")[0];assert.equal(src.split("?")[0],before,`Existing background changed at day ${day}`);}
     const motion=m.getRewardMapMotion(stage,avatar,"sequence");assert.ok(motion.duration>0);
     for(const segment of motion.segments){
       assert.ok(fs.existsSync(fileAt(segment.sprite.src)),`Missing sprite: ${segment.sprite.src}`);

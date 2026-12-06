@@ -1,4 +1,5 @@
 import type { TKey } from "@/lib/i18n";
+import type { RootsAvatarType } from "@/lib/avatar";
 import { getNehemiahStageProgress, getNehemiahWallBackground, getNehemiahWallStage } from "@/lib/nehemiahWall";
 import { GALILEE_END_DAY, GALILEE_JOURNEY_DAYS, GALILEE_START_DAY, getGalileeBackground, getGalileeProgress, getGalileeStageForCycle } from "@/lib/galileeJourney";
 
@@ -244,7 +245,16 @@ export function getRewardMapProgressPercent(cycle: RewardMapCycle): number {
   return (getRewardMapProgressInTen(cycle) / 10) * 100;
 }
 
-export function getRewardMapBackground(cycle: RewardMapCycle, isNight: boolean): string {
+const GARDEN_BACKGROUND_ASSET_VERSION = "20261206_v1";
+
+export function getGardenBackground(stageNumber: number, isNight: boolean, avatarType?: RootsAvatarType): string {
+  const src = stageNumber === 0 && avatarType
+    ? `/images/reward-maps/garden/avatar-variants/${avatarType}/day0_${isNight ? "evening" : "morning"}.webp`
+    : `/${isNight ? "dark" : "tree"}${stageNumber + 1}.webp`;
+  return `${src}?v=${GARDEN_BACKGROUND_ASSET_VERSION}`;
+}
+
+export function getRewardMapBackground(cycle: RewardMapCycle, isNight: boolean, avatarType?: RootsAvatarType): string {
   if (cycle.kind === "galilee") {
     return getGalileeBackground(cycle.isComplete ? GALILEE_END_DAY : GALILEE_START_DAY - 1 + cycle.progressDay, isNight);
   }
@@ -259,8 +269,7 @@ export function getRewardMapBackground(cycle: RewardMapCycle, isNight: boolean):
     return `/images/reward-maps/peace-ark/backgrounds/ark_stage${padded}_${time}.webp`;
   }
 
-  const img = getGardenImageIndex(cycle.progressDay, cycle.isComplete);
-  return isNight ? `/dark${img}.webp` : `/tree${img}.webp`;
+  return getGardenBackground(getGardenStageIndex(cycle.progressDay, cycle.isComplete), isNight, avatarType);
 }
 
 export function getArkActionForStage(stageNumber: number): RewardMapActionKind {

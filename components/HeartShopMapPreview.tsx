@@ -38,9 +38,7 @@ export default function HeartShopMapPreview({
 }: HeartShopMapPreviewProps) {
   const isNight = isNightTime();
   const stage = getRewardMapStage(cycle);
-  const background = mapKind === "garden" && stage.stageNumber === 0
-    ? `/images/reward-maps/garden/avatar-variants/${avatarType}/day0_${isNight ? "evening" : "morning"}.webp`
-    : getRewardMapBackground(cycle, isNight);
+  const background = getRewardMapBackground(cycle, isNight, avatarType);
 
   return (
     <div
