@@ -36,7 +36,7 @@ export const NEHEMIAH_WALL_STAGES: readonly NehemiahWallStage[] = [
 ] as const;
 
 // Bump when replacing the artwork under the same public filenames.
-const NEHEMIAH_BACKGROUND_ASSET_VERSION = "20261124_v1";
+const NEHEMIAH_BACKGROUND_ASSET_VERSION = "20261206_v1";
 
 export function normalizeNehemiahDay(day: number) {
   const safeDay = Number.isFinite(day) ? Math.floor(day) : 1;
