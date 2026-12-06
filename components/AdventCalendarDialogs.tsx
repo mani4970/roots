@@ -5,7 +5,8 @@ import { ADVENT_ASSETS, ADVENT_TILE_DAYS, getAdventItemName, type AdventItemRewa
 import type { RootsAvatarType } from "@/lib/avatar";
 import { translateBibleRef } from "@/lib/bibleBooks";
 import { t, type Lang } from "@/lib/i18n";
-import { downloadWordCard, supportsWordCardShare } from "@/lib/wordCardImage";
+import { supportsWordCardShare } from "@/lib/wordCardImage";
+import { saveAdventWordCard } from "@/lib/adventWordCardSave";
 import { getHeartShopCatalogItem } from "@/lib/heartShopCatalog";
 import { getAdventHeartShopItemId } from "@/lib/heartShopItems";
 import HeartShopItemArt from "@/components/HeartShopItemArt";
@@ -82,6 +83,13 @@ const GIFT_COPY = {
     viewItem: "보러 가기",
     viewBadge: "배지 보기",
     sharing: "공유",
+    saving: "저장 중…",
+    savedPhotos: "사진에 저장했어요.",
+    savedFiles: "파일을 저장했어요.",
+    downloadStarted: "다운로드를 시작했어요.",
+    photoPermission: "사진 저장 권한이 꺼져 있어요. 기기 설정에서 루츠의 사진 추가 권한을 허용해주세요.",
+    saveUpdate: "앱을 업데이트하거나 공유 버튼에서 저장해주세요.",
+    saveBusy: "다른 저장이 진행 중이에요. 잠시 후 다시 시도해주세요.",
     saveError: "말씀 카드를 저장하지 못했어요.",
     shareError: "말씀 카드를 공유하지 못했어요.",
     completedArt: "완성된 성탄 달력",
@@ -94,6 +102,13 @@ const GIFT_COPY = {
     viewItem: "View Item",
     viewBadge: "View Badge",
     sharing: "Share",
+    saving: "Saving…",
+    savedPhotos: "Saved to Photos.",
+    savedFiles: "File saved.",
+    downloadStarted: "Download started.",
+    photoPermission: "Photo saving is not allowed. Allow Roots to add photos in your device settings.",
+    saveUpdate: "Update the app, or use Share to save the card.",
+    saveBusy: "Another save is in progress. Please try again shortly.",
     saveError: "Couldn’t save the Scripture card.",
     shareError: "Couldn’t share the Scripture card.",
     completedArt: "Completed Advent Calendar",
@@ -106,6 +121,13 @@ const GIFT_COPY = {
     viewItem: "Ansehen",
     viewBadge: "Abzeichen ansehen",
     sharing: "Teilen",
+    saving: "Wird gespeichert…",
+    savedPhotos: "In Fotos gespeichert.",
+    savedFiles: "Datei gespeichert.",
+    downloadStarted: "Download gestartet.",
+    photoPermission: "Das Speichern von Fotos ist nicht erlaubt. Erlaube Roots in den Geräteeinstellungen, Fotos hinzuzufügen.",
+    saveUpdate: "Aktualisiere die App oder speichere die Karte über Teilen.",
+    saveBusy: "Ein Speichervorgang läuft bereits. Versuche es gleich noch einmal.",
     saveError: "Die Bibelverskarte konnte nicht gespeichert werden.",
     shareError: "Die Bibelverskarte konnte nicht geteilt werden.",
     completedArt: "Vollständiger Adventskalender",
@@ -118,6 +140,13 @@ const GIFT_COPY = {
     viewItem: "Voir l’objet",
     viewBadge: "Voir le badge",
     sharing: "Partager",
+    saving: "Enregistrement…",
+    savedPhotos: "Enregistrée dans Photos.",
+    savedFiles: "Fichier enregistré.",
+    downloadStarted: "Téléchargement lancé.",
+    photoPermission: "L’enregistrement des photos n’est pas autorisé. Autorisez Roots à ajouter des photos dans les réglages de votre appareil.",
+    saveUpdate: "Mettez l’application à jour ou utilisez Partager pour enregistrer la carte.",
+    saveBusy: "Un enregistrement est déjà en cours. Réessayez dans un instant.",
     saveError: "Impossible d’enregistrer la carte biblique.",
     shareError: "Impossible de partager la carte biblique.",
     completedArt: "Calendrier de l’Avent terminé",
@@ -130,6 +159,13 @@ const GIFT_COPY = {
     viewItem: "Ver artículo",
     viewBadge: "Ver insignia",
     sharing: "Compartir",
+    saving: "Guardando…",
+    savedPhotos: "Guardada en Fotos.",
+    savedFiles: "Archivo guardado.",
+    downloadStarted: "Descarga iniciada.",
+    photoPermission: "No se permite guardar fotos. Permite que Roots añada fotos en los ajustes del dispositivo.",
+    saveUpdate: "Actualiza la app o usa Compartir para guardar la tarjeta.",
+    saveBusy: "Ya hay un guardado en curso. Inténtalo de nuevo en un momento.",
     saveError: "No pudimos guardar la tarjeta bíblica.",
     shareError: "No pudimos compartir la tarjeta bíblica.",
     completedArt: "Calendario de Adviento completado",
@@ -303,7 +339,9 @@ export function AdventGiftDialog({
   open, day, lang, reward, celebrate, avatarType = "rootsman", onClose, onViewBadge, onViewItem, onViewHearts,
 }: GiftProps) {
   const copy = GIFT_COPY[lang];
-  const [feedback, setFeedback] = useState<"saveError" | "shareError" | null>(null);
+  const [feedback, setFeedback] = useState<"saveError" | "shareError" | "savedPhotos" | "savedFiles" | "downloadStarted" | "photoPermission" | "saveUpdate" | "saveBusy" | null>(null);
+  const [saving, setSaving] = useState(false);
+  const saveLock = useRef(false);
   const [verseFile, setVerseFile] = useState<File | null>(null);
   const verseFilename = reward?.type === "verse" ? reward.file.replace("_ko.webp", `_${lang}.webp`) : null;
   const verseUrl = verseFilename ? `${ADVENT_ASSETS}/${verseFilename}` : null;
@@ -332,22 +370,37 @@ export function AdventGiftDialog({
     return () => controller.abort();
   }, [open, day, verseUrl, verseFilename]);
 
-  function save() {
-    if (!verseUrl || !verseFilename) return;
+  async function save() {
+    if (!verseUrl || !verseFilename || saveLock.current) return;
+    saveLock.current = true;
+    setSaving(true);
     setFeedback(null);
     try {
-      if (verseFile) {
-        downloadWordCard(verseFile);
-      } else {
-        const link = document.createElement("a");
-        link.href = verseUrl;
-        link.download = verseFilename;
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
+      let file = verseFile;
+      if (!file) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 15_000);
+        try {
+          const response = await fetch(verseUrl, { signal: controller.signal });
+          if (!response.ok) throw new Error("Advent verse card could not be loaded.");
+          file = new File([await response.blob()], verseFilename, { type: "image/webp" });
+        } finally {
+          clearTimeout(timer);
+        }
       }
+      const result = await saveAdventWordCard(file, day, lang);
+      if (result === "photos") setFeedback("savedPhotos");
+      else if (result === "files") setFeedback("savedFiles");
+      else if (result === "download-started") setFeedback("downloadStarted");
+      else if (result === "permission-denied") setFeedback("photoPermission");
+      else if (result === "update-required") setFeedback("saveUpdate");
+      else if (result === "busy") setFeedback("saveBusy");
+      else if (result !== "cancelled") setFeedback("saveError");
     } catch {
       setFeedback("saveError");
+    } finally {
+      saveLock.current = false;
+      setSaving(false);
     }
   }
 
@@ -370,7 +423,7 @@ export function AdventGiftDialog({
     .format(Date.UTC(2026, 11, day));
   const title = copy.title.replace("{date}", date);
   return (
-    <HomeHubDialog open={open && reward != null} title={title} closeLabel={t("close", lang)} hideTitle onClose={onClose}
+    <HomeHubDialog open={open && reward != null} title={title} closeLabel={t("close", lang)} hideTitle onClose={onClose} busy={saving}
       backdropDecoration={celebrate && <div className={styles.celebration}><AdventGiftFireworks key={day} /></div>}>
       <div lang={lang}>
         <p aria-hidden="true" className={styles.giftTitle}>{title}</p>
@@ -387,8 +440,8 @@ export function AdventGiftDialog({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img className={styles.verse} src={verseUrl} width={1176} height={1806} alt={verseName} />
               <div className={styles.actions}>
-                <button type="button" className="btn-sage" onClick={save}>{t("save", lang)}</button>
-                <button type="button" className="btn-outline" onClick={share}>{copy.sharing}</button>
+                <button type="button" className="btn-sage" onClick={save} disabled={saving} aria-busy={saving}>{saving ? copy.saving : t("save", lang)}</button>
+                <button type="button" className="btn-outline" onClick={share} disabled={saving}>{copy.sharing}</button>
               </div>
               {feedback && <p className={styles.notice} role="status">{copy[feedback]}</p>}
             </>

@@ -1,14 +1,13 @@
-import { Capacitor, registerPlugin } from "@capacitor/core";
+import { Capacitor } from "@capacitor/core";
 import { Share } from "@capacitor/share";
 import { copyText } from "@/lib/nativeShare";
 import { downloadWordCard, supportsWordCardShare } from "@/lib/wordCardImage";
-import { hasNativeWordCardExport, wordCardExportErrorCode, wordCardImagePayload } from "@/lib/wordCardNativeExport";
+import { hasNativeWordCardExport, nativeWordCardExport as NativePhotoExport, wordCardExportErrorCode, wordCardImagePayload } from "@/lib/wordCardNativeExport";
 import { formatQtPhotoShareText, formatQtShareText, isQtPhotoRecord, type QtShareRecord } from "@/lib/qtShareText";
 import type { Lang } from "@/lib/i18n";
 
 export { formatQtPhotoShareText, formatQtShareText, isQtPhotoRecord, type QtShareRecord } from "@/lib/qtShareText";
 
-const NativePhotoExport = registerPlugin<{ prepareImage(options: { base64: string; filename: string }): Promise<{ uri: string }> }>("RootsWordCardExport");
 const MAX_IMAGE_BYTES = 16 * 1024 * 1024;
 export type QtShareResult = "shared" | "copied" | "photo-downloaded-and-copied" | "photo-downloaded" | "native-update-required" | "cancelled" | "failed";
 

@@ -1,7 +1,14 @@
-import { Capacitor } from "@capacitor/core";
+import { Capacitor, registerPlugin } from "@capacitor/core";
 
 type ImagePayload = { base64: string; filename: string };
 const MAX_IMAGE_BYTES = 16 * 1024 * 1024;
+
+// One official bridge proxy for image preparation and saving. Sharing retains
+// its existing prepareImage/Share flow; saving uses the separate saveImage API.
+export const nativeWordCardExport = registerPlugin<{
+  prepareImage(options: ImagePayload): Promise<{ uri: string }>;
+  saveImage(options: ImagePayload): Promise<{ destination: string }>;
+}>("RootsWordCardExport");
 
 export function hasNativeWordCardExport(): boolean {
   return Capacitor.isNativePlatform() && Capacitor.isPluginAvailable("RootsWordCardExport");
