@@ -35,11 +35,10 @@ const GARDEN_GROUND_PLACEMENTS: GroundFriendPlacements = {
   choko: { left: "28%", bottom: "8%", renderWidth: 58 },
   kkumdeuli: { left: "37%", bottom: "9%", renderWidth: 40 },
 
-  // Rear companions keep the same visible foot line at source y=520/541 in
-  // the 682px sheets. Sheep's right edge follows the squirrel's 13% anchor,
-  // placing its frame 2px to the squirrel's right at every scene width.
-  bamtoli: { right: "13%", bottom: "calc(23% - 7.35px)", renderWidth: 16 },
-  mongsili: { right: "calc(13% - 32px)", bottom: "calc(23% - 12.83px)", renderWidth: 30 },
+  // Keep the approved foot line and spacing while moving both rear companions
+  // 16px inward. The squirrel stays to the left of the sheep on every stage.
+  bamtoli: { right: "calc(13% + 16px)", bottom: "calc(23% - 7.35px)", renderWidth: 16 },
+  mongsili: { right: "calc(13% - 16px)", bottom: "calc(23% - 12.83px)", renderWidth: 30 },
 };
 
 function getArkGroundPlacements(stageNumber: number): GroundFriendPlacements {
@@ -53,8 +52,8 @@ function getArkGroundPlacements(stageNumber: number): GroundFriendPlacements {
     // The ark action character uses the lower-right foreground. These two
     // friends stay on the higher rear ground line, so the character can pass
     // in front of them without a foot/ground collision.
-    bamtoli: { right: "13%", bottom: "calc(20% - 7.35px)", renderWidth: 16 },
-    mongsili: { right: stageNumber === 10 ? "calc(13% - 26px)" : "calc(13% - 32px)", bottom: "calc(20% - 12.83px)", renderWidth: 30 },
+    bamtoli: { right: "calc(13% + 16px)", bottom: "calc(20% - 7.35px)", renderWidth: 16 },
+    mongsili: { right: stageNumber === 10 ? "calc(13% - 10px)" : "calc(13% - 16px)", bottom: "calc(20% - 12.83px)", renderWidth: 30 },
   };
 }
 
@@ -64,8 +63,8 @@ const NEHEMIAH_GROUND_PLACEMENTS: GroundFriendPlacements = {
   hindungi: { left: "3%", bottom: "1%", renderWidth: 48 },
   choko: { left: "19%", bottom: "calc(7% + 28px)", renderWidth: 50 },
   kkumdeuli: { left: "36%", bottom: "10%", renderWidth: 33 },
-  bamtoli: { right: "13%", bottom: "calc(23% - 7.35px)", renderWidth: 15 },
-  mongsili: { right: "calc(13% - 31px)", bottom: "calc(23% - 12.83px)", renderWidth: 29 },
+  bamtoli: { right: "calc(13% + 16px)", bottom: "calc(23% - 7.35px)", renderWidth: 15 },
+  mongsili: { right: "calc(13% - 15px)", bottom: "calc(23% - 12.83px)", renderWidth: 29 },
 };
 
 function getGroundPlacements(mapKind: RewardMapKind, stageNumber: number) {
