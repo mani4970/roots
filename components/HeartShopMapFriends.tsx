@@ -54,7 +54,7 @@ function getArkGroundPlacements(stageNumber: number): GroundFriendPlacements {
     // friends stay on the higher rear ground line, so the character can pass
     // in front of them without a foot/ground collision.
     bamtoli: { right: "13%", bottom: "calc(20% - 7.35px)", renderWidth: 16 },
-    mongsili: { right: "calc(13% - 32px)", bottom: "calc(20% - 12.83px)", renderWidth: 30 },
+    mongsili: { right: stageNumber === 10 ? "calc(13% - 26px)" : "calc(13% - 32px)", bottom: "calc(20% - 12.83px)", renderWidth: 30 },
   };
 }
 

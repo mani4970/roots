@@ -1,7 +1,7 @@
 import type { RootsAvatarType } from "./avatar";
 import { NEHEMIAH_WALL_STAGES } from "./nehemiahWall";
 import { GALILEE_STAGES } from "./galileeJourney";
-import { getGardenBackground } from "./rewardMaps";
+import { getArkBackground, getGardenBackground } from "./rewardMaps";
 import legacyData from "./rewardPreviewLegacySprites.json";
 import boundsData from "./rewardPreviewSpriteBounds.json";
 import { t, type TKey } from "./i18n";
@@ -59,7 +59,7 @@ export function getRewardVisualStage(day: number) { const d=normalizeRewardVisua
 export function getRewardVisualBackground(stage: RewardVisualStage, night: boolean, avatar: RootsAvatarType) {
   const time=night?"evening":"morning";
   if(stage.map==="garden") return getGardenBackground(Number(stage.number),night,avatar);
-  if(stage.map==="peaceArk") return `/images/reward-maps/peace-ark/backgrounds/ark_stage${stage.number.padStart(2,"0")}_${time}.webp`;
+  if(stage.map==="peaceArk") return getArkBackground(Number(stage.number),night);
   if(stage.map==="nehemiahWall") return `/images/reward-maps/nehemiah-wall/backgrounds/nehemiah_stage${stage.number.padStart(2,"0")}_${time}.webp`;
   return `/images/reward-maps/galilee/backgrounds/galilee_stage${stage.number}_${time}.webp`;
 }

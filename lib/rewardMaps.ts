@@ -246,12 +246,19 @@ export function getRewardMapProgressPercent(cycle: RewardMapCycle): number {
 }
 
 const GARDEN_BACKGROUND_ASSET_VERSION = "20261206_v1";
+const ARK_BACKGROUND_ASSET_VERSION = "20261207_v1";
 
 export function getGardenBackground(stageNumber: number, isNight: boolean, avatarType?: RootsAvatarType): string {
   const src = stageNumber === 0 && avatarType
     ? `/images/reward-maps/garden/avatar-variants/${avatarType}/day0_${isNight ? "evening" : "morning"}.webp`
     : `/${isNight ? "dark" : "tree"}${stageNumber + 1}.webp`;
   return `${src}?v=${GARDEN_BACKGROUND_ASSET_VERSION}`;
+}
+
+export function getArkBackground(stageNumber: number, isNight: boolean): string {
+  const padded = String(stageNumber).padStart(2, "0");
+  const time = isNight ? "evening" : "morning";
+  return `/images/reward-maps/peace-ark/backgrounds/ark_stage${padded}_${time}.webp?v=${ARK_BACKGROUND_ASSET_VERSION}`;
 }
 
 export function getRewardMapBackground(cycle: RewardMapCycle, isNight: boolean, avatarType?: RootsAvatarType): string {
@@ -263,10 +270,7 @@ export function getRewardMapBackground(cycle: RewardMapCycle, isNight: boolean, 
   }
 
   if (cycle.kind === "peaceArk") {
-    const stage = getArkStageNumber(cycle.progressDay, cycle.isComplete);
-    const time = isNight ? "evening" : "morning";
-    const padded = String(stage).padStart(2, "0");
-    return `/images/reward-maps/peace-ark/backgrounds/ark_stage${padded}_${time}.webp`;
+    return getArkBackground(getArkStageNumber(cycle.progressDay, cycle.isComplete), isNight);
   }
 
   return getGardenBackground(getGardenStageIndex(cycle.progressDay, cycle.isComplete), isNight, avatarType);
