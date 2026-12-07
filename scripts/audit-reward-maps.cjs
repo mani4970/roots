@@ -170,6 +170,6 @@ for(const badge of ["love","peace","joy","goodness","kindness"])assert.ok(fs.exi
 for(const src of mapAssets)assert.ok(fs.existsSync(fileAt(src)),`Missing asset ${src}`);
 // The visual model and asset inventory must stay independent of progress/auth writes.
 assert.ok(![...cache.keys()].some(p=>/supabase|reflectionProgress|rewardPresentationReceipts|heartShop\.ts$/.test(p)));
-console.log(`PASS: ${stateChecks} day/time/avatar states; 65 non-overlapping scenes; 16 updated sheets; 12 map items; variable frame timing; 300/301, 324/325, 400/401 and 499/500 boundaries.`);
+console.log(`PASS: ${stateChecks} day/time/avatar states; 65 non-overlapping scenes; 16 updated sheets; ${catalog.HEART_SHOP_MAP_CATALOG.length} map items; variable frame timing; 300/301, 324/325, 400/401 and 499/500 boundaries.`);
 console.log(`PASS: ${mapAssets.length} map/actor assets exist; original 1–300 day backgrounds preserved; flood motion stays on the ark; no progress/auth dependencies.`);
 console.log(`PASS: ${actionChecks} stationary action checks; Garden watering plays two full cycles (3360ms); all other actions keep their approved duration; one-shot holds remain 250ms; v3 walking cadence, anchors and travel timing preserved.`);

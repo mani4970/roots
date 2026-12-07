@@ -3,6 +3,7 @@
 import type { CSSProperties } from "react";
 
 import HeartShopFriendSprite from "@/components/HeartShopFriendSprite";
+import HeartShopSmallMapFriends from "@/components/HeartShopSmallMapFriends";
 import { isHeartShopItemAvailableOnMap } from "@/lib/heartShopCatalog";
 import {
   isHeartShopPeaceArkStaticItemId,
@@ -25,7 +26,7 @@ type FriendPlacement = {
 };
 
 type AnimatedMapItemId = Exclude<HeartShopMapItemId, "ark_supplies" | "ark_workbench" | "ark_lantern">;
-type MovingFriendId = "jjaekjjaek" | "nabi" | "kkangchongi" | "salgeumi";
+type MovingFriendId = "jjaekjjaek" | "nabi" | "kkangchongi" | "salgeumi" | "honeybee" | "ttochi";
 type FixedGroundFriendId = Exclude<AnimatedMapItemId, MovingFriendId>;
 type GroundFriendPlacements = Record<FixedGroundFriendId, FriendPlacement>;
 
@@ -272,6 +273,16 @@ export default function HeartShopMapFriends({ itemIds, mapKind, stageNumber, ani
           }
         }
       `}</style>
+
+      {(visible.has("honeybee") || visible.has("ttochi")) && (
+        <HeartShopSmallMapFriends
+          bee={visible.has("honeybee")}
+          hedgehog={visible.has("ttochi")}
+          mapKind={mapKind}
+          stageNumber={stageNumber}
+          animate={animate}
+        />
+      )}
 
       {visible.has("jjaekjjaek") && (
         <div

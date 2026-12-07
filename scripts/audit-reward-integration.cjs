@@ -251,7 +251,7 @@ function runRewardIntegrationAudit() {
       motions++;
     }
   }
-  const animals = ["jjaekjjaek","hindungi","choko","kkumdeuli","bamtoli","mongsili","nabi","kkangchongi","salgeumi"];
+  const animals = ["jjaekjjaek","hindungi","choko","kkumdeuli","bamtoli","mongsili","nabi","kkangchongi","salgeumi","honeybee","ttochi"];
   const arkItems = ["ark_supplies","ark_workbench","ark_lantern"];
   assert.deepEqual(catalog.HEART_SHOP_MAP_CATALOG.filter(item => catalog.isHeartShopItemAvailableOnMap(item.id,"galilee")).map(item => item.id).sort(),[...animals].sort());
   for (const id of arkItems) {
@@ -264,7 +264,7 @@ function runRewardIntegrationAudit() {
   }
   console.log("PASS: 0–1500 hundred-day award helpers; contiguous visual cards; original 0–300 stages, backgrounds and irregular Nehemiah progress.");
   console.log("PASS: 30 Galilee scenes; 04/04b; one 301–500 card; no 400 reset; 500 awe/completion; 501+ future with completed Galilee retained.");
-  console.log(`PASS: ${motions} production motion plans; ${assets.size} active WebP assets and sprite dimensions; 9 Galilee animals and 3 Ark-only items.`);
+  console.log(`PASS: ${motions} production motion plans; ${assets.size} active WebP assets and sprite dimensions; ${animals.length} Galilee animals and 3 Ark-only items.`);
   return {motions,assets:assets.size};
 }
 
