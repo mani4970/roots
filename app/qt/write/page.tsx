@@ -44,7 +44,7 @@ import { useAndroidBackHandler } from "@/lib/androidBackNavigation";
 import { recordCompanionChallengeReflectionCompletedBestEffort } from "@/lib/companionChallenges";
 import { capturePersonalChallengeCompletion, recordPersonalChallengeReflectionCompletedBestEffort, type PersonalChallengeCompletionContext } from "@/lib/personalReflectionChallenges";
 import { beginDailyReflectionHeartWrite, captureDailyReflectionHeart, recordDailyReflectionHeart } from "@/lib/dailyReflectionHearts";
-import { captureAdventCompletion, recordAdventCompletion, type AdventCompletionContext } from "@/lib/adventCalendar";
+import { beginAdventCompletionWrite, recordAdventCompletion, type AdventCompletionContext } from "@/lib/adventCalendar";
 import { getBibleCopyrightInfo } from "@/lib/bibleCopyright";
 import { ESV_ATTRIBUTION_URL, ESV_TRANSLATION_ID } from "@/lib/esvBible";
 import { hasMeaningfulQTWriteDraftContent } from "@/lib/qtDraftContent";
@@ -3060,7 +3060,7 @@ function QTWriteContent() {
         return;
       }
 
-      const adventCompletion = captureAdventCompletion(user.id, selectedDate);
+      const adventCompletion = beginAdventCompletionWrite(user.id, selectedDate);
       const { data: rows, error: rowsError } = await supabase.from("qt_records")
         .select("id,is_draft,created_at")
         .eq("user_id", user.id)

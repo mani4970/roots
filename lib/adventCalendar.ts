@@ -213,9 +213,11 @@ export async function loadAdventCalendar(supabase: AdventClient, userId: string)
     const claim = normalizeClaim(row);
     claimedRewards.set(claim.day, claim.reward);
   }
+  const studiedDays = new Set<number>(value.completed_days.filter(isAdventDay));
+  for (const day of studiedDays) confirmCompletionDay(userId, adventDate(day));
   return {
     localDate: value.local_date,
-    studiedDays: new Set(value.completed_days.filter(isAdventDay)),
+    studiedDays,
     claimedRewards,
   };
 }
@@ -226,7 +228,7 @@ export async function claimAdventGift(supabase: AdventClient, userId: string, da
   // A transient failure with the reflection ledger must not irrevocably
   // exchange a complete calendar's badge for the fallback hearts.
   const prerequisiteDays = day === 24 ? ADVENT_TILE_DAYS : [day];
-  if (prerequisiteDays.some(value => queuedCompletion(userId, value))) {
+  if (prerequisiteDays.some(value => queuedCompletion(userId, value) || unresolvedCompletionIntent(userId, value))) {
     throw new Error("Advent Calendar completion is awaiting confirmation");
   }
   const claim = normalizeClaim(await adventRpc(supabase, "claim_advent_gift", {
@@ -253,6 +255,11 @@ export function captureAdventCompletion(userId: string, completionDate: string):
 
 type CompletionProof = { completionDate: string; qtRecordId: string; utcOffsetMinutes: number };
 const proofMemory = new Map<string, CompletionProof>();
+const intentMemory = new Map<string, AdventCompletionContext>();
+const intentGenerations = new Map<string, number>();
+const checkedEmptyIntents = new Map<string, string>();
+const confirmedCompletionDays = new Set<string>();
+const rejectedProofs = new Set<string>();
 const completionFlushes = new Map<string, Promise<ReadonlySet<string>>>();
 const invalidProofReasons = new Set([
   "outside_event", "invalid_proof", "reflection_not_found", "not_completed", "not_same_local_day",
@@ -263,25 +270,152 @@ function proofKey(userId: string, completionDate: string) {
   return `roots_campaign_seen_${userId}_advent_2026_${completionDate}`;
 }
 
+function adventDate(day: number) {
+  return `2026-12-${String(day).padStart(2, "0")}`;
+}
+
+function intentKey(userId: string, completionDate: string) {
+  return `roots_campaign_seen_${userId}_advent_2026_intent_${completionDate}`;
+}
+
+function proofSignature(key: string, proof: CompletionProof) {
+  return JSON.stringify([key, proof.qtRecordId, proof.utcOffsetMinutes]);
+}
+
+function intentSignature(key: string, intent: AdventCompletionContext) {
+  return JSON.stringify([key, intent.utcOffsetMinutes]);
+}
+
+function readIntent(userId: string, completionDate: string): AdventCompletionContext | null {
+  if (confirmedCompletionDays.has(proofKey(userId, completionDate))) return null;
+  const key = intentKey(userId, completionDate);
+  const stored = storageGet(key);
+  if (stored && stored.length < 512) {
+    try {
+      const intent = asObject(JSON.parse(stored));
+      if (intent.completionDate === completionDate && isUtcOffset(intent.utcOffsetMinutes)) {
+        const candidate = { completionDate, utcOffsetMinutes: intent.utcOffsetMinutes };
+        intentMemory.set(key, candidate);
+        return candidate;
+      }
+    } catch { /* Retain the in-memory intent if device storage is unavailable. */ }
+  }
+  return intentMemory.get(key) ?? null;
+}
+
+/** Remember an actual same-day save attempt before its database write starts. */
+export function beginAdventCompletionWrite(userId: string, completionDate: string): AdventCompletionContext | null {
+  const captured = captureAdventCompletion(userId, completionDate);
+  if (!captured) return null;
+  const key = proofKey(userId, completionDate);
+  if (confirmedCompletionDays.has(key)) return captured;
+  const existingProof = readProof(key, completionDate);
+  const intent = readIntent(userId, completionDate) ?? (existingProof ? {
+    completionDate, utcOffsetMinutes: existingProof.utcOffsetMinutes,
+  } : captured);
+  // A new attempt invalidates an earlier empty lookup, including one still in flight.
+  intentGenerations.set(key, (intentGenerations.get(key) ?? 0) + 1);
+  checkedEmptyIntents.delete(key);
+  intentMemory.set(intentKey(userId, completionDate), intent);
+  storageSet(intentKey(userId, completionDate), JSON.stringify(intent));
+  return intent;
+}
+
+function confirmCompletionDay(userId: string, completionDate: string) {
+  const key = proofKey(userId, completionDate);
+  confirmedCompletionDays.add(key);
+  proofMemory.delete(key);
+  intentMemory.delete(intentKey(userId, completionDate));
+  checkedEmptyIntents.delete(key);
+  storageRemove(key);
+  storageRemove(intentKey(userId, completionDate));
+}
+
 function readProof(key: string, completionDate: string): CompletionProof | null {
+  if (confirmedCompletionDays.has(key)) return null;
   const stored = storageGet(key);
   if (stored && stored.length < 512) {
     try {
       const proof = asObject(JSON.parse(stored));
       if (proof.completionDate === completionDate && typeof proof.qtRecordId === "string" && UUID.test(proof.qtRecordId)
         && isUtcOffset(proof.utcOffsetMinutes)) {
-        return { completionDate, qtRecordId: proof.qtRecordId, utcOffsetMinutes: proof.utcOffsetMinutes };
+        const candidate = { completionDate, qtRecordId: proof.qtRecordId, utcOffsetMinutes: proof.utcOffsetMinutes };
+        if (!rejectedProofs.has(proofSignature(key, candidate))) {
+          proofMemory.set(key, candidate);
+          return candidate;
+        }
       }
     } catch { /* The browser may contain stale or corrupt local data. */ }
   }
-  return proofMemory.get(key) ?? null;
+  const memory = proofMemory.get(key);
+  return memory && !rejectedProofs.has(proofSignature(key, memory)) ? memory : null;
 }
 
 function queuedCompletion(userId: string, day: number) {
-  const completionDate = `2026-12-${String(day).padStart(2, "0")}`;
+  const completionDate = adventDate(day);
   const key = proofKey(userId, completionDate);
   const proof = readProof(key, completionDate);
   return proof && { key, proof };
+}
+
+function unresolvedCompletionIntent(userId: string, day: number) {
+  const completionDate = adventDate(day);
+  const intent = readIntent(userId, completionDate);
+  if (!intent) return false;
+  const key = proofKey(userId, completionDate);
+  return checkedEmptyIntents.get(key) !== intentSignature(key, intent);
+}
+
+async function recoverCompletionIntent(
+  supabase: AdventClient, userId: string, completionDate: string, intent: AdventCompletionContext,
+): Promise<boolean> {
+  const key = proofKey(userId, completionDate);
+  const generation = intentGenerations.get(key) ?? 0;
+  const signature = intentSignature(key, intent);
+  const utcStart = Date.parse(`${completionDate}T00:00:00Z`) + intent.utcOffsetMinutes * 60_000;
+  if (!Number.isFinite(utcStart)) { checkedEmptyIntents.delete(key); return false; }
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), RPC_TIMEOUT_MS);
+  try {
+    const { data, error } = await supabase.from("qt_records").select("id")
+      .eq("user_id", userId).eq("date", completionDate).eq("is_draft", false)
+      .gte("completed_at", new Date(utcStart).toISOString())
+      .lt("completed_at", new Date(utcStart + 86_400_000).toISOString())
+      .order("completed_at").order("id").limit(1).abortSignal(controller.signal).maybeSingle();
+    if (error) throw error;
+    if (confirmedCompletionDays.has(key)) return true;
+    if (data === null) {
+      const current = readIntent(userId, completionDate);
+      if (current && (intentGenerations.get(key) ?? 0) === generation
+        && intentSignature(key, current) === signature) {
+        checkedEmptyIntents.set(key, signature);
+        // Expire only an old attempt whose successful lookup found no eligible row.
+        if (Date.now() > utcStart + 2 * 86_400_000) {
+          intentMemory.delete(intentKey(userId, completionDate));
+          storageRemove(intentKey(userId, completionDate));
+        }
+      }
+      return true;
+    }
+    const row = asObject(data);
+    if (typeof row.id !== "string" || !UUID.test(row.id)) throw new Error("Invalid Advent completion lookup");
+    const proof: CompletionProof = { ...intent, qtRecordId: row.id };
+    if (rejectedProofs.has(proofSignature(key, proof))) {
+      // This exact candidate already received a terminal server rejection.
+      // A replacement row or offset has a different signature and remains retryable.
+      checkedEmptyIntents.set(key, signature);
+      return true;
+    }
+    checkedEmptyIntents.delete(key);
+    proofMemory.set(key, proof);
+    storageSet(key, JSON.stringify(proof));
+    return true;
+  } catch {
+    checkedEmptyIntents.delete(key);
+    return false;
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 export function flushAdventCompletions(supabase: AdventClient, userId: string): Promise<ReadonlySet<string>> {
@@ -290,8 +424,23 @@ export function flushAdventCompletions(supabase: AdventClient, userId: string): 
 
   const confirmed = new Set<string>();
   const operation = (async () => {
+    let lookupUnavailable = false;
     for (let day = 1; day <= ADVENT_TILE_DAYS.length; day += 1) {
-      const queued = queuedCompletion(userId, day);
+      const completionDate = adventDate(day);
+      let queued = queuedCompletion(userId, day);
+      if (!queued) {
+        const intent = readIntent(userId, completionDate);
+        if (intent) {
+          if (lookupUnavailable) {
+            checkedEmptyIntents.delete(proofKey(userId, completionDate));
+          } else if (!await recoverCompletionIntent(supabase, userId, completionDate, intent)) {
+            // Bound a failed lookup to one timeout per flush. Known record IDs
+            // can still use their existing RPC path; unexamined intents stay pending.
+            lookupUnavailable = true;
+          }
+        }
+        queued = queuedCompletion(userId, day);
+      }
       if (!queued) continue;
       const { key, proof } = queued;
       try {
@@ -303,12 +452,16 @@ export function flushAdventCompletions(supabase: AdventClient, userId: string): 
         }));
         if (result.recorded === true) {
           confirmed.add(key);
+          confirmCompletionDay(userId, proof.completionDate);
         } else if (!invalidProofReasons.has(String(result.reason))) {
           break;
-        }
-        if (readProof(key, proof.completionDate)?.qtRecordId === proof.qtRecordId) {
-          proofMemory.delete(key);
-          storageRemove(key);
+        } else {
+          const current = readProof(key, proof.completionDate);
+          const signature = proofSignature(key, proof);
+          rejectedProofs.add(signature);
+          const memory = proofMemory.get(key);
+          if (memory && proofSignature(key, memory) === signature) proofMemory.delete(key);
+          if (current && proofSignature(key, current) === signature) storageRemove(key);
         }
       } catch {
         // The successful Reflection can return Home immediately. Retry on
@@ -334,10 +487,12 @@ export async function recordAdventCompletion(
 ): Promise<boolean> {
   if (!userId || !qtRecordId || !UUID.test(qtRecordId) || getAdventDay(completionDate) === null) return false;
   const key = proofKey(userId, completionDate);
+  if (confirmedCompletionDays.has(key)) return true;
   if (!readProof(key, completionDate)) {
     const utcOffsetMinutes = capturedUtcOffsetMinutes ?? captureAdventCompletion(userId, completionDate)?.utcOffsetMinutes;
     if (!isUtcOffset(utcOffsetMinutes)) return false;
     const proof = { completionDate, qtRecordId, utcOffsetMinutes };
+    checkedEmptyIntents.delete(key);
     proofMemory.set(key, proof);
     storageSet(key, JSON.stringify(proof));
   }

@@ -143,7 +143,7 @@ function createContext(options = {}) {
     recordDailyReflectionHeart: (_client, context, recordId) => {
       if (context) state.dailyHeartProofs.push({ ...context, recordId });
     },
-    captureAdventCompletion: (userId, completionDate) => {
+    beginAdventCompletionWrite: (userId, completionDate) => {
       const proof = completionDate === today ? options.adventCompletion ?? null : null;
       state.adventCaptures.push({ userId, completionDate, proof });
       return proof;

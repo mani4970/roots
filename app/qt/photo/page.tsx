@@ -40,7 +40,7 @@ import { useAndroidBackHandler } from "@/lib/androidBackNavigation";
 import { recordCompanionChallengeReflectionCompletedBestEffort } from "@/lib/companionChallenges";
 import { capturePersonalChallengeCompletion, recordPersonalChallengeReflectionCompletedBestEffort, type PersonalChallengeCompletionContext } from "@/lib/personalReflectionChallenges";
 import { beginDailyReflectionHeartWrite, captureDailyReflectionHeart, recordDailyReflectionHeart } from "@/lib/dailyReflectionHearts";
-import { captureAdventCompletion, recordAdventCompletion, type AdventCompletionContext } from "@/lib/adventCalendar";
+import { beginAdventCompletionWrite, recordAdventCompletion, type AdventCompletionContext } from "@/lib/adventCalendar";
 import { prepareQTPhoto, QTPhotoPreparationError, type PreparedQTPhoto } from "@/lib/qtPhotoProcessing";
 import { removeQTPhotoBestEffort, uploadQTPhotoDurably } from "@/lib/qtPhotoStorage";
 import {
@@ -1151,7 +1151,7 @@ function PhotoReflectionContent() {
     userId: string,
     qtRecordId?: string | null,
     personalChallengeContext?: PersonalChallengeCompletionContext | null,
-    adventCompletion = captureAdventCompletion(userId, targetDate),
+    adventCompletion = beginAdventCompletionWrite(userId, targetDate),
   ) {
     const personalContext = personalChallengeContext ?? capturePersonalChallengeCompletion(userId, targetDate);
     observe(observationRef.current, "progress_requested", undefined, qtRecordId);
@@ -1298,7 +1298,7 @@ function PhotoReflectionContent() {
 
       stage = "record";
       const personalChallengeContext = capturePersonalChallengeCompletion(user.id, targetDate);
-      const adventCompletion = captureAdventCompletion(user.id, targetDate);
+      const adventCompletion = beginAdventCompletionWrite(user.id, targetDate);
       const dailyHeart = beginDailyReflectionHeartWrite(user.id, targetDate);
       const insertedRecord = await insertQTPhotoRecordDurably(supabase, {
         id: attemptId,
