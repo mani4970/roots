@@ -800,10 +800,13 @@ function QTWriteContent() {
       .filter(Boolean);
   }
 
-  function buildStandardBibleRef(primaryRef: string, extraRefs: string[]) {
+  function buildStandardBibleRef(primaryRef: string, extraRefs: string[], preferSelectedRefs = false) {
     const seen = new Set<string>();
     const refs: string[] = [];
-    for (const rawRef of [primaryRef, ...extraRefs]) {
+    // The selected list includes the first passage. A translation change can
+    // point bibleRef at another active passage, so preserve the list's order.
+    const firstRef = preferSelectedRefs && extraRefs.some(ref => ref.trim()) ? "" : primaryRef;
+    for (const rawRef of [firstRef, ...extraRefs]) {
       const ref = String(rawRef ?? "").replace(/\s+/g, " ").trim();
       if (!ref || seen.has(ref)) continue;
       seen.add(ref);
@@ -859,7 +862,7 @@ function QTWriteContent() {
     return { book: bookName, chapter: chap, startV: sv, endV: finalEndVerse, endChapter: finalEndChapter, cross: false, verses: data.verses ?? [], ref: data.reference || ref };
   }
 
-  async function restoreStandardPassages(rawRef: string | null, translationId: number, signal: AbortSignal) {
+  async function restoreStandardPassages(rawRef: string | null, translationId: number, signal: AbortSignal, keepUnavailableRefs = false) {
     const refs = splitStandardBibleRefs(rawRef);
     if (refs.length === 0) return false;
 
@@ -870,23 +873,29 @@ function QTWriteContent() {
         return null;
       }
     }));
-    if (signal.aborted || loaded.every(item => item == null)) return false;
+    if (signal.aborted || (!keepUnavailableRefs && loaded.every(item => item == null))) return false;
     if (loaded.some(item => item == null)) {
       setBibleError(trQT("본문을 불러오지 못했어요.", lang));
     }
 
-    const items = loaded.map((item, idx) => item ?? {
-      book: "",
-      chapter: "",
-      startV: "",
-      endV: "",
-      endChapter: "",
-      cross: false,
-      verses: [],
-      ref: refs[idx],
+    const items = loaded.map((item, idx) => {
+      if (item) return item;
+      // Keep free-form selections even when the Bible request is offline. The
+      // parsed coordinates also let a later translation reload retry the text.
+      const parts = keepUnavailableRefs ? parseBibleRefParts(refs[idx]) : null;
+      return {
+        book: parts?.bookName ?? "",
+        chapter: parts?.chap ?? "",
+        startV: parts?.sv ?? "",
+        endV: parts?.finalEndVerse ?? "",
+        endChapter: parts?.finalEndChapter ?? "",
+        cross: parts?.cross ?? false,
+        verses: [],
+        ref: refs[idx],
+      };
     });
     const firstLoaded = loaded[0] ?? loaded.find((item): item is PassageItem => Boolean(item));
-    const first = firstLoaded ?? items[0];
+    const first = keepUnavailableRefs ? items[0] : (firstLoaded ?? items[0]);
     if (!first) return false;
 
     setBibleRef(refs[0]);
@@ -897,7 +906,7 @@ function QTWriteContent() {
     setEndV(first.endV || endV);
     setCrossChapter(Boolean(first.cross));
     setPassageVerses(loaded[0]?.verses ?? first.verses ?? []);
-    setPassages(items.length > 1 ? items : []);
+    setPassages(items.length > 1 || (keepUnavailableRefs && !loaded[0]) ? items : []);
     setActivePassageIndex(0);
     setBibleStep("done");
     return true;
@@ -1153,8 +1162,8 @@ function QTWriteContent() {
         const restoredSermonPassages = (record.qt_mode === "sunday" || isLegacyFreeSermonRef)
           ? await restoreSermonPassages(record.bible_ref, { restoreTitle: record.qt_mode === "sunday", translationId: recordTranslationId }, signal)
           : false;
-        const restoredStandardPassages = record.qt_mode === "6step" && record.bible_ref && !isSermonRef
-          ? await restoreStandardPassages(record.bible_ref, recordTranslationId, signal)
+        const restoredStandardPassages = (record.qt_mode === "6step" || record.qt_mode === "free") && record.bible_ref && !isSermonRef
+          ? await restoreStandardPassages(record.bible_ref, recordTranslationId, signal, record.qt_mode === "free")
           : false;
         if (signal.aborted) return;
         if (record.qt_mode === "6step") setSixStepPassageReselectEnabled(true);
@@ -1391,8 +1400,8 @@ function QTWriteContent() {
       const restoredDraftSermonPassages = (draft.qt_mode === "sunday" || isLegacyFreeDraftSermonRef)
         ? await restoreSermonPassages(draft.bible_ref, { restoreTitle: draft.qt_mode === "sunday", translationId: restoreTranslationId }, signal)
         : false;
-      const restoredDraftStandardPassages = draft.qt_mode === "6step" && draft.bible_ref && !isDraftSermonRef
-        ? await restoreStandardPassages(draft.bible_ref, restoreTranslationId, signal)
+      const restoredDraftStandardPassages = (draft.qt_mode === "6step" || draft.qt_mode === "free") && draft.bible_ref && !isDraftSermonRef
+        ? await restoreStandardPassages(draft.bible_ref, restoreTranslationId, signal, draft.qt_mode === "free")
         : false;
       if (signal.aborted) return;
       if (draft.qt_mode === "6step") setSixStepPassageReselectEnabled(true);
@@ -2280,9 +2289,7 @@ function QTWriteContent() {
     const sundayRefs = [snapshot.bibleRef, ...snapshot.passageRefs].filter(Boolean);
     const draftBibleRef = snapshot.mode === "sunday"
       ? buildSundayBibleRef(snapshot.sermonTitle, sundayRefs)
-      : snapshot.mode === "6step"
-        ? buildStandardBibleRef(snapshot.bibleRef, snapshot.passageRefs)
-        : snapshot.bibleRef;
+      : buildStandardBibleRef(snapshot.bibleRef, snapshot.passageRefs, snapshot.mode === "free");
 
     return {
       date: snapshot.selectedDate,
@@ -2786,7 +2793,7 @@ function QTWriteContent() {
     if (mode === "free") {
       recordData = {
         ...recordData,
-        bible_ref: bibleRef,
+        bible_ref: buildStandardBibleRef(bibleRef, passages.map(p => p.ref), true),
         key_verse: keyVerse,
         meditation: freeText,
         decision: decisionText,

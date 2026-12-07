@@ -67,7 +67,8 @@ function parseTimestamp(value: unknown) {
 function buildStandardBibleRef(backup: QTDraftBackup) {
   const seen = new Set<string>();
   const refs: string[] = [];
-  for (const rawRef of [backup.bibleRef, ...backup.passageRefs]) {
+  const firstRef = backup.mode === "free" && backup.passageRefs.some(ref => ref.trim()) ? "" : backup.bibleRef;
+  for (const rawRef of [firstRef, ...backup.passageRefs]) {
     const ref = String(rawRef ?? "").replace(/\s+/g, " ").trim();
     if (!ref || seen.has(ref)) continue;
     seen.add(ref);
@@ -167,9 +168,7 @@ export function mergeQtDraftRowWithBackup<T extends Record<string, unknown>>(
   if (backup.translationId) merged.bible_version = String(backup.translationId);
   merged.bible_ref = backup.mode === "sunday"
     ? buildSundayBibleRef(backup)
-    : backup.mode === "6step"
-      ? buildStandardBibleRef(backup)
-      : backup.bibleRef;
+    : buildStandardBibleRef(backup);
   merged.key_verse = backup.keyVerse;
   merged.opening_prayer = isFree ? "" : (backup.answers.opening_prayer ?? "");
   merged.summary = isFree ? "" : (backup.answers.summary ?? "");
