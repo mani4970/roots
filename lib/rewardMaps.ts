@@ -246,7 +246,7 @@ export function getRewardMapProgressPercent(cycle: RewardMapCycle): number {
 }
 
 const GARDEN_BACKGROUND_ASSET_VERSION = "20261206_v1";
-const ARK_BACKGROUND_ASSET_VERSION = "20261207_v1";
+const ARK_BACKGROUND_ASSET_VERSION = "20261208_v2";
 
 export function getGardenBackground(stageNumber: number, isNight: boolean, avatarType?: RootsAvatarType): string {
   const src = stageNumber === 0 && avatarType
