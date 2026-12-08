@@ -4,6 +4,7 @@ import type { CSSProperties } from "react";
 
 import HeartShopFriendSprite from "@/components/HeartShopFriendSprite";
 import HeartShopSmallMapFriends from "@/components/HeartShopSmallMapFriends";
+import HeartShopDuckFriend from "@/components/HeartShopDuckFriend";
 import { isHeartShopItemAvailableOnMap } from "@/lib/heartShopCatalog";
 import {
   isHeartShopPeaceArkStaticItemId,
@@ -26,7 +27,7 @@ type FriendPlacement = {
 };
 
 type AnimatedMapItemId = Exclude<HeartShopMapItemId, "ark_supplies" | "ark_workbench" | "ark_lantern">;
-type MovingFriendId = "jjaekjjaek" | "nabi" | "kkangchongi" | "salgeumi" | "honeybee" | "ttochi";
+type MovingFriendId = "jjaekjjaek" | "nabi" | "kkangchongi" | "salgeumi" | "honeybee" | "ttochi" | "duck";
 type FixedGroundFriendId = Exclude<AnimatedMapItemId, MovingFriendId>;
 type GroundFriendPlacements = Record<FixedGroundFriendId, FriendPlacement>;
 
@@ -86,9 +87,11 @@ function getFriendZIndex(itemId: HeartShopMapItemId) {
 }
 
 export default function HeartShopMapFriends({ itemIds, mapKind, stageNumber, animate = true }: HeartShopMapFriendsProps) {
-  // Ark stage 9 is the flood stage. Ownership and ON/OFF state remain unchanged;
-  // the friends are only hidden until stage 10 has safe ground again.
-  if (mapKind === "peaceArk" && stageNumber === 9) return null;
+  // The duck swims during the flood. Ground companions retain their enabled
+  // state and return when stage 10 has safe ground again.
+  if (mapKind === "peaceArk" && stageNumber === 9) {
+    return <HeartShopDuckFriend enabled={itemIds.includes("duck")} mapKind={mapKind} stageNumber={stageNumber} animate={animate} />;
+  }
 
   const visible = new Set(
     itemIds.filter(
@@ -273,6 +276,8 @@ export default function HeartShopMapFriends({ itemIds, mapKind, stageNumber, ani
           }
         }
       `}</style>
+
+      <HeartShopDuckFriend enabled={visible.has("duck")} mapKind={mapKind} stageNumber={stageNumber} animate={animate} />
 
       {(visible.has("honeybee") || visible.has("ttochi")) && (
         <HeartShopSmallMapFriends

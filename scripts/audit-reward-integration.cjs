@@ -251,16 +251,26 @@ function runRewardIntegrationAudit() {
       motions++;
     }
   }
-  const animals = ["jjaekjjaek","hindungi","choko","kkumdeuli","bamtoli","mongsili","nabi","kkangchongi","salgeumi","honeybee","ttochi"];
+  const animals = ["jjaekjjaek","hindungi","choko","kkumdeuli","bamtoli","mongsili","nabi","kkangchongi","salgeumi","honeybee","ttochi","duck"];
   const arkItems = ["ark_supplies","ark_workbench","ark_lantern"];
   assert.deepEqual(catalog.HEART_SHOP_MAP_CATALOG.filter(item => catalog.isHeartShopItemAvailableOnMap(item.id,"galilee")).map(item => item.id).sort(),[...animals].sort());
   for (const id of arkItems) {
     assert.equal(catalog.isHeartShopItemAvailableOnMap(id,"galilee"),false);
     assert.equal(catalog.isHeartShopItemAvailableOnMap(id,"peaceArk"),true);
   }
+  for (const map of ["garden","peaceArk","nehemiahWall","galilee"]) {
+    assert.equal(catalog.isHeartShopItemAvailableOnMap("duck",map),true);
+  }
   for (const item of catalog.HEART_SHOP_MAP_CATALOG) {
     assert.ok(fs.existsSync(fileAt(item.sourceSpriteSheetPath)),`Missing map item: ${item.id}`);
     assert.ok(fs.existsSync(fileAt(item.previewPath)),`Missing item preview: ${item.id}`);
+    if (item.previewFrameCount !== undefined) {
+      assert.ok(Number.isInteger(item.previewFrameCount) && item.previewFrameCount > 0 && item.previewFrameCount <= item.frameCount,`Invalid preview frame count: ${item.id}`);
+    }
+    if (item.id === "duck") {
+      checkWebp(item.sourceSpriteSheetPath,item.sheetWidth,item.sheetHeight);
+      assert.equal(item.sheetWidth % item.frameCount,0,"Uneven duck sprite cells");
+    }
   }
   console.log("PASS: 0–1500 hundred-day award helpers; contiguous visual cards; original 0–300 stages, backgrounds and irregular Nehemiah progress.");
   console.log("PASS: 30 Galilee scenes; 04/04b; one 301–500 card; no 400 reset; 500 awe/completion; 501+ future with completed Galilee retained.");

@@ -27,6 +27,8 @@ export type HeartShopMapCatalogItem = HeartShopCatalogBase & {
   previewPath: string;
   sourceSpriteSheetPath: string;
   frameCount: number;
+  // Keep the full cell geometry while limiting the shop's walking preview.
+  previewFrameCount?: number;
   sheetWidth: number;
   sheetHeight: number;
   intervalMs: number;
@@ -194,6 +196,21 @@ export const HEART_SHOP_MAP_CATALOG: readonly HeartShopMapCatalogItem[] = [
     sheetHeight: 290,
     intervalMs: 110,
     sortOrder: -10,
+    mapKinds: GENERAL_REWARD_MAPS,
+  },
+  {
+    id: "duck",
+    category: "map",
+    price: 40,
+    isNew: true,
+    previewPath: "/images/heart-shop/previews/duck.webp",
+    sourceSpriteSheetPath: "/images/heart-shop/source-sprites/duck.webp",
+    frameCount: 8,
+    previewFrameCount: 4,
+    sheetWidth: 2640,
+    sheetHeight: 305,
+    intervalMs: 220,
+    sortOrder: -40,
     mapKinds: GENERAL_REWARD_MAPS,
   },
   {

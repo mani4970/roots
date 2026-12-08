@@ -23,6 +23,7 @@ export const HEART_SHOP_MAP_ITEM_IDS = [
   "salgeumi",
   "honeybee",
   "ttochi",
+  "duck",
   ...HEART_SHOP_PEACE_ARK_STATIC_ITEM_IDS,
 ] as const;
 

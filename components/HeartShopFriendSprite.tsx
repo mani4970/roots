@@ -24,20 +24,21 @@ export default function HeartShopFriendSprite({
     [itemId],
   );
   const [frame, setFrame] = useState(0);
+  const playbackFrameCount = item.previewFrameCount ?? item.frameCount;
 
   useEffect(() => {
     setFrame(0);
   }, [item.id]);
 
   useEffect(() => {
-    if (!animate || item.frameCount <= 1) return;
+    if (!animate || playbackFrameCount <= 1) return;
 
     const timer = window.setInterval(() => {
-      setFrame(current => (current + 1) % item.frameCount);
+      setFrame(current => (current + 1) % playbackFrameCount);
     }, item.intervalMs);
 
     return () => window.clearInterval(timer);
-  }, [animate, item.frameCount, item.intervalMs, item.id]);
+  }, [animate, playbackFrameCount, item.intervalMs, item.id]);
 
   const frameWidth = item.sheetWidth / item.frameCount;
   const scale = renderWidth / frameWidth;

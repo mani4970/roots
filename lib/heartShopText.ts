@@ -235,6 +235,14 @@ const TEXT: Record<ShopLang, HeartShopText> = {
         completeTitle: "또치가 말씀동행 여정에 함께하게 되었어요!",
         completeBody: "이제 홈 맵에서 귀엽게 걸으며 함께할 거예요. 내 아이템에서 언제든 켜고 끌 수 있어요.",
       },
+      duck: {
+        name: "도날드덕",
+        description: "천천히 뒤뚱뒤뚱 걷고, 방주 홍수에서는 헤엄쳐요",
+        purchaseTitle: "도날드덕을 당신의 신앙 여정에 초대할까요?",
+        purchaseBody: "하트 40개가 사용되며, 구매 후 홈 맵에서 느릿느릿 걷고 방주 홍수 장면에서는 물 위를 헤엄칩니다.",
+        completeTitle: "도날드덕이 말씀동행 여정에 함께하게 되었어요!",
+        completeBody: "이제 홈 맵에서 도날드덕과 함께해요. 내 아이템에서 언제든 켜고 끌 수 있어요.",
+      },
       ark_supplies: {
         name: "나무통과 곡식",
         description: "나무통과 곡식이 한 세트로 함께 놓여요",
@@ -412,6 +420,14 @@ const TEXT: Record<ShopLang, HeartShopText> = {
         purchaseBody: "This uses 40 Love Hearts. After purchase, Ttochi will take little walks and pause to sniff around your Home map.",
         completeTitle: "Ttochi has joined your Word-walk journey!",
         completeBody: "Ttochi will now stroll around your Home map. You can turn this friend on or off in My Items.",
+      },
+      duck: {
+        name: "Donald Duck",
+        description: "Waddles slowly and swims during the Ark flood",
+        purchaseTitle: "Invite Donald Duck into your faith journey?",
+        purchaseBody: "This uses 40 Love Hearts. After purchase, Donald Duck will stroll around your Home map and swim during the Ark flood.",
+        completeTitle: "Donald Duck has joined your Word-walk journey!",
+        completeBody: "Donald Duck will now accompany you on your Home map. You can turn this friend on or off in My Items.",
       },
       ark_supplies: {
         name: "Barrels & Grain",
@@ -591,6 +607,14 @@ const TEXT: Record<ShopLang, HeartShopText> = {
         completeTitle: "Ttochi begleitet jetzt deinen Weg mit dem Wort!",
         completeBody: "Ttochi spaziert nun auf deiner Startkarte umher. Unter Meine Items kannst du diesen Freund jederzeit ein- oder ausblenden.",
       },
+      duck: {
+        name: "Donald Duck",
+        description: "Watschelt langsam und schwimmt während der Flut der Arche",
+        purchaseTitle: "Möchtest du Donald Duck auf deine Glaubensreise einladen?",
+        purchaseBody: "Dafür werden 40 Liebesherzen verwendet. Danach spaziert Donald Duck auf deiner Startkarte umher und schwimmt während der Flut der Arche.",
+        completeTitle: "Donald Duck begleitet jetzt deinen Weg mit dem Wort!",
+        completeBody: "Donald Duck begleitet dich nun auf deiner Startkarte. Unter Meine Items kannst du diesen Freund jederzeit ein- oder ausblenden.",
+      },
       ark_supplies: {
         name: "Fässer & Getreide",
         description: "Fässer und Getreide erscheinen gemeinsam als ein Set",
@@ -768,6 +792,14 @@ const TEXT: Record<ShopLang, HeartShopText> = {
         purchaseBody: "40 Cœurs d’amour seront utilisés. Après l’achat, Ttochi se promènera et s’arrêtera pour renifler sur votre carte d’accueil.",
         completeTitle: "Ttochi a rejoint votre chemin avec la Parole !",
         completeBody: "Ttochi se promènera désormais sur votre carte d’accueil. Vous pouvez afficher ou masquer cet ami dans Mes objets.",
+      },
+      duck: {
+        name: "Donald Duck",
+        description: "Se dandine lentement et nage pendant le déluge de l’arche",
+        purchaseTitle: "Inviter Donald Duck dans votre chemin de foi ?",
+        purchaseBody: "40 Cœurs d’amour seront utilisés. Après l’achat, Donald Duck se promènera sur votre carte d’accueil et nagera pendant le déluge de l’arche.",
+        completeTitle: "Donald Duck a rejoint votre chemin avec la Parole !",
+        completeBody: "Donald Duck vous accompagnera désormais sur votre carte d’accueil. Vous pouvez afficher ou masquer cet ami dans Mes objets.",
       },
       ark_supplies: {
         name: "Barils & grain",
@@ -947,6 +979,14 @@ const TEXT: Record<ShopLang, HeartShopText> = {
         purchaseBody: "Se usarán 40 corazones. Después de la compra, Ttochi paseará y se detendrá a olfatear por el mapa de Inicio.",
         completeTitle: "¡Ttochi se unió a tu camino con la Palabra!",
         completeBody: "Ahora Ttochi paseará por el mapa de Inicio. Puedes mostrar u ocultar a este amigo en Mis objetos.",
+      },
+      duck: {
+        name: "Donald Duck",
+        description: "Camina despacito y nada durante el diluvio del arca",
+        purchaseTitle: "¿Quieres invitar a Donald Duck a tu camino de fe?",
+        purchaseBody: "Se usarán 40 corazones. Después de la compra, Donald Duck paseará por el mapa de Inicio y nadará durante el diluvio del arca.",
+        completeTitle: "¡Donald Duck se unió a tu camino con la Palabra!",
+        completeBody: "Ahora Donald Duck te acompañará en el mapa de Inicio. Puedes mostrar u ocultar a este amigo en Mis objetos.",
       },
       ark_supplies: {
         name: "Barriles y grano",
