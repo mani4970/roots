@@ -61,7 +61,7 @@ import QTConnectionNotice from "@/components/QTConnectionNotice";
 import QTManualPassageForm from "@/components/QTManualPassageForm";
 import { qtFlowCopy } from "@/lib/qtFlowCopy";
 import { isQTEntryOrigin, markReturningFromQTWriter, resolveQTEntryDate } from "@/lib/qtEntry";
-import { compareKeyVerseIds, toggleKeyVerseText, type KeyVerseSource } from "@/lib/qtKeyVerseSelection";
+import { createKeyVerseSource, getSelectedKeyVerseIds, keyVerseSourceId, toggleKeyVerseText, type KeyVerseSource } from "@/lib/qtKeyVerseSelection";
 import {
   loadYesterdayFreePassageContinuation,
   type YesterdayFreePassageContinuation,
@@ -475,15 +475,32 @@ function QTWriteContent() {
   const [passageVerses, setPassageVerses] = useState<PassageVerse[]>([]);
   const [bibleRef, setBibleRef] = useState("");
   const [keyVerse, setKeyVerse] = useState("");
-  const [selectedVerseNums, setSelectedVerseNums] = useState<string[]>([]);
   const keyVerseSourcesRef = useRef(new Map<string, KeyVerseSource>());
+  const currentKeyVerseSources = useMemo(() => {
+    const selectedPassages = passages.length > 0
+      ? passages
+      : [{ book, chapter, ref: bibleRef, verses: passageVerses }];
+    return selectedPassages.flatMap(passage => passage.verses.map(verse => createKeyVerseSource(passage, verse)));
+  }, [passageVerses, passages, bibleRef, book, chapter]);
+  // Derive highlights from the saved text and its exact sources. This also
+  // restores selections after draft/edit loading without guessing by number.
+  const keyVerseSources = useMemo(() => {
+    const currentIds = new Set(currentKeyVerseSources.map(keyVerseSourceId));
+    return [
+      ...[...keyVerseSourcesRef.current.values()].filter(source => currentIds.has(keyVerseSourceId(source))),
+      ...currentKeyVerseSources,
+    ];
+  }, [currentKeyVerseSources]);
+  const matchedKeyVerseIds = useMemo(() => getSelectedKeyVerseIds(keyVerse, keyVerseSources), [keyVerse, keyVerseSources]);
+  const selectedVerseIdKey = JSON.stringify(matchedKeyVerseIds);
+  // Keep the reading pane stable when typing changes notes but not selections.
+  const selectedVerseNums = useMemo<string[]>(() => JSON.parse(selectedVerseIdKey), [selectedVerseIdKey]);
   useEffect(() => {
     // Retain exact source text across translation changes for safe deselection.
-    for (const verse of [...passageVerses, ...passages.flatMap(item => item.verses)]) {
-      const source = { num: String(verse.num).trim(), text: String(verse.text) };
-      keyVerseSourcesRef.current.set(`${source.num}\u0000${source.text}`, source);
+    for (const source of currentKeyVerseSources) {
+      keyVerseSourcesRef.current.set(`${keyVerseSourceId(source)}\u0000${source.reference}\u0000${source.text}`, source);
     }
-  }, [passageVerses, passages]);
+  }, [currentKeyVerseSources]);
   const [passageExpanded, setPassageExpanded] = useState(false); // 자유형식 더보기
 
   // 큐티 작성
@@ -1113,7 +1130,6 @@ function QTWriteContent() {
       setBibleRef("");
       setKeyVerse("");
       setPassageVerses([]);
-      setSelectedVerseNums([]);
       keyVerseSourcesRef.current.clear();
       setAnswers({});
       setDecisions([""]);
@@ -1175,14 +1191,6 @@ function QTWriteContent() {
         if (record.key_verse) {
           setKeyVerse(record.key_verse);
           setBibleStep("done");
-          const restoredNums = String(record.key_verse)
-            .split("\n")
-            .map((line: string) => {
-              const m = line.match(/^\s*(\d+(?::\d+)?(?:[-–]\d+)?)\s/);
-              return m ? m[1] : null;
-            })
-            .filter((n: string | null): n is string => Boolean(n));
-          if (restoredNums.length > 0) setSelectedVerseNums(restoredNums);
         }
         if (record.opening_prayer) setAnswers(p => ({ ...p, opening_prayer: record.opening_prayer }));
         if (record.summary) setAnswers(p => ({ ...p, summary: record.summary }));
@@ -1411,17 +1419,6 @@ function QTWriteContent() {
       if (draft.key_verse) {
         setKeyVerse(draft.key_verse);
         setBibleStep("done");
-        // keyVerse 형식: "1 본문...\n2 다른본문..." — 각 줄 첫 단어가 절 번호
-        // 본문에서 클릭한 흔적(selectedVerseNums)도 함께 복원해야
-        // 사용자가 다시 클릭했을 때 중복 추가되지 않음
-        const restoredNums = String(draft.key_verse)
-          .split("\n")
-          .map((line: string) => {
-            const m = line.match(/^\s*(\d+(?::\d+)?(?:[-–]\d+)?)\s/);
-            return m ? m[1] : null;
-          })
-          .filter((n: string | null): n is string => Boolean(n));
-        if (restoredNums.length > 0) setSelectedVerseNums(restoredNums);
       }
       if (draft.opening_prayer) setAnswers(p => ({ ...p, opening_prayer: draft.opening_prayer }));
       if (draft.summary) setAnswers(p => ({ ...p, summary: draft.summary }));
@@ -1766,7 +1763,6 @@ function QTWriteContent() {
       setPassageVerses(firstPassage.verses ?? current.verses);
       setBibleRef(firstPassage.ref || current.ref);
       setBibleStep("done");
-      setSelectedVerseNums([]);
       setKeyVerse("");
       setCur(c => Math.min(c + 1, STEPS_SUNDAY.length - 1));
     } catch {
@@ -1820,7 +1816,6 @@ function QTWriteContent() {
       const baselineSelectionKey = passageSelectionBaselineRef.current;
       const passageChanged = !baselineSelectionKey || baselineSelectionKey !== nextSelectionKey;
       if (passageChanged) {
-        setSelectedVerseNums([]);
         setKeyVerse("");
       }
       passageSelectionBaselineRef.current = "";
@@ -2040,11 +2035,12 @@ function QTWriteContent() {
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             {verses.map(v => {
               const verseId = normalizeVerseNum(v.num);
-              const isSelected = showSelectedVerses && selectedVerseNums.includes(verseId);
+              const selectionId = keyVerseSourceId(createKeyVerseSource(activePassage, v));
+              const isSelected = showSelectedVerses && selectedVerseNums.includes(selectionId);
               return (
                 <VerseRow
                   key={`${activePassage.ref}-${verseId}`}
-                  onClick={allowVerseSelection ? () => selectVerse(String(v.text), v.num) : undefined}
+                  onClick={allowVerseSelection ? () => selectVerse(String(v.text), v.num, activePassage) : undefined}
                   aria-pressed={allowVerseSelection ? isSelected : undefined}
                   style={{ textAlign: "left", background: isSelected ? "var(--qt-sage-surface)" : "var(--qt-sage-subtle-surface)", borderRadius: 8, padding: "8px 10px", border: `1px solid ${isSelected ? "var(--qt-sage-border)" : "var(--qt-sage-border-soft)"}`, cursor: allowVerseSelection ? "pointer" : undefined, display: "flex", gap: 8, alignItems: "flex-start", transition: "all 0.15s" }}
                 >
@@ -2110,18 +2106,17 @@ function QTWriteContent() {
     return String(num).trim();
   }
 
-  function selectVerse(verseText: string, num: VerseNum) {
-    const verseId = normalizeVerseNum(num);
+  function selectVerse(verseText: string, num: VerseNum, passage: PassageItem) {
+    if (!normalizeVerseNum(num)) return;
+    const clicked = createKeyVerseSource(passage, { num, text: verseText });
+    const verseId = keyVerseSourceId(clicked);
     if (!verseId) return;
-    const clicked = { num: verseId, text: verseText };
-    keyVerseSourcesRef.current.set(`${verseId}\u0000${verseText}`, clicked);
-    const sources = [...keyVerseSourcesRef.current.values()];
-    const deselecting = selectedVerseNums.includes(verseId);
-    setKeyVerse(prev => toggleKeyVerseText(prev, selectedVerseNums, clicked, sources));
-    setSelectedVerseNums(prev => deselecting
-      ? prev.filter(id => id !== verseId)
-      : [...new Set([...prev, verseId])].sort(compareKeyVerseIds));
-    if (!deselecting && typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(30);
+    keyVerseSourcesRef.current.set(`${verseId}\u0000${clicked.reference}\u0000${verseText}`, clicked);
+    const sources = [...keyVerseSources, clicked];
+    // Use the latest text inside the updater: fast taps can arrive before
+    // React renders the highlight from the previous tap.
+    setKeyVerse(prev => toggleKeyVerseText(prev, getSelectedKeyVerseIds(prev, sources), clicked, sources));
+    if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(30);
   }
 
   function set(key: string, val: string) {
@@ -3840,7 +3835,8 @@ function QTWriteContent() {
                 </p>
                 <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
                   {keyVerse.split("\n").filter(line => line.trim()).map((line, idx) => {
-                    const match = line.trim().match(/^(\d+(?::\d+)?(?:[-–]\d+)?)\s+(.*)$/);
+                    const hasReference = /^.+?\s+\d+:\d+(?:[-–]\d+)?(?:\s|$)/.test(line.trim());
+                    const match = hasReference ? null : line.trim().match(/^(\d+(?::\d+)?(?:[-–]\d+)?)\s+(.*)$/);
                     const num = match?.[1] ?? "";
                     const body = match?.[2] ?? line.trim();
                     return (
