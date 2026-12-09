@@ -442,7 +442,7 @@ function createCharacterCatalogItem(itemId: HeartShopCharacterItemId): HeartShop
     : isAdditionalTravelBackground
     ? 9500 - itemNumber
     : isAdditionalPet
-    ? 9200 - itemNumber
+    ? 14000 - itemNumber
     : isNewestPet
       ? 9100 - itemNumber
     : isNewestTravelBackground
