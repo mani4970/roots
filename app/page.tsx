@@ -29,8 +29,6 @@ import { useAdventCalendar } from "@/lib/useAdventCalendar";
 import { useAdventAnnouncement } from "@/lib/useAdventAnnouncement";
 import CompanionAcceptedPopup from "@/components/CompanionAcceptedPopup";
 import MessengerShareAnnouncementPopup from "@/components/MessengerShareAnnouncementPopup";
-import MaintenanceAnnouncementPopup from "@/components/MaintenanceAnnouncementPopup";
-import { useMaintenanceAnnouncement } from "@/lib/useMaintenanceAnnouncement";
 import MonthlyBadgeAwardPopup from "@/components/MonthlyBadgeAwardPopup";
 import ObservationPopup, { acknowledgeObservedPopup } from "@/components/ObservationPopup";
 import { beginObservation, observe, observationError } from "@/lib/appObservation";
@@ -621,9 +619,6 @@ export default function HomePage() {
     ready: !loading && !homeLoadFailed,
     completedQtRecordId: wordWalkDone && homeDataDateRef.current === challengeLocalDate ? completedQtRecordId : null,
   });
-  const maintenanceAnnouncement = useMaintenanceAnnouncement(
-    !loading && !homeLoadFailed ? profile?.id ?? null : null,
-  );
   const gratitudeCount = useGratitudeCount(!loading && !homeLoadFailed ? profile?.id ?? null : null);
   useGratitudeEntryPrefetch(!loading && !homeLoadFailed ? profile?.id ?? null : null, challengeLocalDate);
   const dashboardText = getHomeDashboardText(lang);
@@ -2005,26 +2000,13 @@ export default function HomePage() {
     && announcementRewardChecksReadyFor === profile?.id && !visibleMessengerShareAnnouncement
     && adventAnnouncement.pending;
 
-  // This notice waits for the existing Home queue. It never consumes a reward
-  // receipt or interrupts a reflection-completion or gift-notification visit.
-  const visibleMaintenanceAnnouncement = generalHomePopupsAllowed && homePopupsReady
-    && maintenanceAnnouncement.pending && !personalCampaignPopupBlocked
-    && personalChallenge.ready && announcementRewardChecksReadyFor === profile?.id
-    && !showHomeQTGuide
-    && !visiblePersonalChallengeReward && !visiblePersonalChallengeAnnouncement
-    && !visibleMessengerShareAnnouncement && !visibleAdventAnnouncement;
-
   const homeShopEntryBlocked = homeDialogBlocked || !!effectiveUpdatePrompt || visibleWelcomeBack
     || visibleCompanionAcceptanceNotice || !!visibleBadgePopup || showGardenUpdatePopup || !!visibleRewardMapNotice
     || visibleRootsManPopup || visibleAvatarChoiceModal || visibleMonthlyBadgeAward
     || !!visibleChallengeReward || !!visiblePersonalChallengeReward || visiblePersonalChallengeAnnouncement
-    || visibleMessengerShareAnnouncement || visibleAdventAnnouncement || visibleMaintenanceAnnouncement;
+    || visibleMessengerShareAnnouncement || visibleAdventAnnouncement;
 
   useAndroidBackHandler(() => {
-    if (visibleMaintenanceAnnouncement) {
-      maintenanceAnnouncement.acknowledge();
-      return true;
-    }
     if (visibleRequiredUpdatePrompt) {
       if (!visibleRequiredUpdatePrompt.mandatory) closeOptionalUpdate();
       return true;
@@ -2429,8 +2411,7 @@ export default function HomePage() {
               : generalHomePopupsAllowed && !personalCampaignPopupBlocked && personalChallenge.ready
               && announcementRewardChecksReadyFor === profile.id
               && !visiblePersonalChallengeReward && !visiblePersonalChallengeAnnouncement
-              && !visibleMessengerShareAnnouncement && !visibleAdventAnnouncement
-              && !visibleMaintenanceAnnouncement} />
+              && !visibleMessengerShareAnnouncement && !visibleAdventAnnouncement} />
         </Suspense>
       )}
 
@@ -2443,11 +2424,6 @@ export default function HomePage() {
       </ObservationPopup>
 
       <AdventAnnouncementPopup open={visibleAdventAnnouncement} lang={lang} onClose={adventAnnouncement.dismiss} />
-      <MaintenanceAnnouncementPopup
-        show={visibleMaintenanceAnnouncement}
-        lang={lang}
-        onClose={maintenanceAnnouncement.acknowledge}
-      />
 
       <ObservationPopup className="home-entry-popup" userId={profile?.id} kind="monthly_badge" queued={!!monthlyBadgeAward} instanceKey={monthlyBadgeAward}>
       <MonthlyBadgeAwardPopup
