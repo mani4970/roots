@@ -419,8 +419,9 @@ function createCharacterCatalogItem(itemId: HeartShopCharacterItemId): HeartShop
   const isAdditionalTravelBackground = avatarType === "shared" && slot === "background" && itemNumber >= 25 && itemNumber <= 28;
   const isLatestPet = avatarType === "shared" && slot === "pet" && itemNumber >= 5 && itemNumber <= 7;
   const isNewestPet = avatarType === "shared" && slot === "pet" && itemNumber >= 8 && itemNumber <= 9;
+  const isAdditionalPet = avatarType === "shared" && slot === "pet" && itemNumber >= 10 && itemNumber <= 14;
   const isLatestClothingAsset = isNewRootsmanClothing || isLatestRootsWomanTop || isLatestRootsWomanBottom || isNewestTop || isNewestRootswomanFwTop || isNewestRootsWomanBottom || isNewestRootswomanFwShoes || isRootsmanFwBottomAsset || isNewestRootsmanBottom || isNewestRootsmanFwTop || isNewestRootsmanTopRefresh || isNewestRootsmanFwShoes;
-  const isNew = isWinterTop || isNewestMuffler || isLatestProfileBackground || isNewestTravelBackground || isAdditionalTravelBackground || isLatestPet || isNewestPet || isNewestTop || isNewestRootswomanFwTop || isNewestRootsWomanBottom || isNewestRootswomanFwShoes || isNewestRootsmanBottom || isNewestRootsmanFwTop || isNewestRootsmanTopRefresh || isNewestRootsmanFwShoes;
+  const isNew = isWinterTop || isNewestMuffler || isLatestProfileBackground || isNewestTravelBackground || isAdditionalTravelBackground || isLatestPet || isNewestPet || isAdditionalPet || isNewestTop || isNewestRootswomanFwTop || isNewestRootsWomanBottom || isNewestRootswomanFwShoes || isNewestRootsmanBottom || isNewestRootsmanFwTop || isNewestRootsmanTopRefresh || isNewestRootsmanFwShoes;
   const latestBackgroundPriority = itemId === "shared_background_15"
     ? 1400
     : itemId === "shared_background_20"
@@ -440,6 +441,8 @@ function createCharacterCatalogItem(itemId: HeartShopCharacterItemId): HeartShop
     ? 10000 - itemNumber
     : isAdditionalTravelBackground
     ? 9500 - itemNumber
+    : isAdditionalPet
+    ? 9200 - itemNumber
     : isNewestPet
       ? 9100 - itemNumber
     : isNewestTravelBackground
@@ -530,7 +533,7 @@ function createCharacterCatalogItem(itemId: HeartShopCharacterItemId): HeartShop
       ? 300
       : itemId === "shared_background_17"
         ? 100
-        : itemId === "shared_pet_07"
+        : itemId === "shared_pet_07" || itemId === "shared_pet_11"
         ? 100
         : isRootsWomanDress
           ? 50
@@ -541,6 +544,8 @@ function createCharacterCatalogItem(itemId: HeartShopCharacterItemId): HeartShop
     zIndex: config.zIndex,
     sortOrder: isAdditionalTravelBackground
       ? 877 + (itemNumber - 25)
+      : isAdditionalPet
+        ? 793 + (itemNumber - 10)
       : isNewestPet
         ? 798 + (itemNumber - 8)
       : avatarType === "rootsman" && slot === "bottom" && rootsmanBottomDisplayIndex >= 0
