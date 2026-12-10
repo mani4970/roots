@@ -78,12 +78,27 @@ export function compareKeyVerseIds(a: string, b: string): number {
   return left[0] - right[0] || left[1] - right[1] || left[2] - right[2] || left[3] - right[3];
 }
 
-function sourceText(source: KeyVerseSource) {
-  return `${source.reference || String(source.num).trim()} ${source.text}`;
+function chapterVerseReference(source: KeyVerseSource): string | null {
+  const parts = keyVerseSourceId(source).match(/^[^|]+\|(\d+)\|(\d+(?:-\d+)?)$/);
+  return source.reference && parts ? `${parts[1]}:${parts[2]}` : null;
+}
+
+function sourceText(source: KeyVerseSource, sources: readonly KeyVerseSource[]) {
+  // Display follows the complete passage selection, while identities always
+  // retain book/chapter/verse coordinates for independent selection.
+  const books = new Set(sources.map(item =>
+    keyVerseSourceId(item).match(/^([^|]+)\|\d+\|\d+(?:-\d+)?$/)?.[1],
+  ).filter(Boolean));
+  const reference = books.size === 1
+    ? chapterVerseReference(source) || source.reference
+    : source.reference;
+  return `${reference || String(source.num).trim()} ${source.text}`;
 }
 
 function referencedSourceTexts(source: KeyVerseSource) {
   const references = new Set([source.reference || String(source.num).trim()]);
+  const chapterVerse = chapterVerseReference(source);
+  if (chapterVerse) references.add(chapterVerse);
   const parts = keyVerseSourceId(source).match(/^(\d+)\|(\d+)\|(\d+(?:-\d+)?)$/);
   if (source.reference && parts) {
     // A book label may change language while the exact quoted text stays the
@@ -184,7 +199,7 @@ export function toggleKeyVerseText(
   }
 
   if (selected.has(clickedId)) automatic.delete(clickedId);
-  else automatic.set(clickedId, sourceText(clicked));
+  else automatic.set(clickedId, sourceText(clicked, [...sources, clicked]));
 
   const manual = lines.filter((_, index) => !ownedIndexes.has(index)).join("\n");
   const ordered = [...automatic.entries()]

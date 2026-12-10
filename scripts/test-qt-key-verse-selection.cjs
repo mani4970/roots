@@ -70,6 +70,8 @@ new Function('require', '__dirname', 'module', harnessSource)(require, path.join
 const JOHN = { book: '요한복음', chapter: '1', ref: '요한복음 1:1-5' };
 const PSALM = { book: '시편', chapter: '23', ref: '시편 23:1-6' };
 const JOHN2 = { book: '요한복음', chapter: '2', ref: '요한복음 2:1-5' };
+const COR10 = { book: '고린도전서', chapter: '10', ref: '고린도전서 10:20-33' };
+const COR11 = { book: '고린도전서', chapter: '11', ref: '고린도전서 11:1-20' };
 const verse = (num, text) => ({ num, text });
 const A = verse(1, 'John first verse');
 const B = verse(1, 'Psalm first verse');
@@ -122,6 +124,16 @@ function writer(options = {}) {
   return { context: c, state, render, flush,
     click(passage, value, shouldFlush = true) { c.selectVerse(value.text, value.num, passage); if (shouldFlush) flush(); },
   };
+}
+
+function replacePassages(w, items) {
+  const first = items[0];
+  Object.assign(w.context, {
+    passages: items, passageVerses: first.verses, bibleRef: first.ref,
+    book: first.book, chapter: first.chapter, startV: first.startV, endV: first.endV,
+    endChapter: first.endChapter, crossChapter: first.cross,
+  });
+  w.render();
 }
 
 async function run() {
@@ -183,7 +195,9 @@ async function run() {
   });
   await test('a qualified saved quote restores after the reference display language changes', () => {
     const stored = make({ book: 'John', chapter: '1', ref: 'John 1:1-5' }, A);
-    const selected = toggle('', stored, [stored]);
+    // Keep an actual older full-reference string here: a new single-book
+    // selection now deliberately writes the compact chapter:verse format.
+    const selected = `${stored.reference} ${stored.text}`;
     const reopened = make(JOHN, A);
     assert.deepEqual(ids(selected, [reopened]), [id(reopened)]);
     assert.equal(toggle(selected, reopened, [reopened]), '');
@@ -331,8 +345,124 @@ async function run() {
     text = api.toggleKeyVerseText(text, ['2', '10'], sources[0], sources);
     assert.equal(text, 'A note\n2 Two');
   });
+  await test('actual cross-chapter reading writes chapter:verse without repeating its one book', () => {
+    const passage = { ...COR10, ref: '고린도전서 10:20-11:3' };
+    const first = verse('10:20', 'First Corinthians chapter ten');
+    const next = verse('11:3', 'First Corinthians chapter eleven');
+    const item = { ...passageItem(passage, [first, next]), endChapter: '11', cross: true };
+    const w = writer(); replacePassages(w, [item]);
+    w.click(passage, next); w.click(passage, first);
+    assert.equal(w.context.keyVerse,
+      '10:20 First Corinthians chapter ten\n11:3 First Corinthians chapter eleven');
+    assert.equal(w.context.selectedVerseNums.length, 2);
+    w.click(passage, first);
+    assert.equal(w.context.keyVerse, '11:3 First Corinthians chapter eleven');
+    w.click(passage, next); assert.equal(w.context.keyVerse, '');
+  });
+  await test('separate passages from one book use compact chapter references with independent identities', () => {
+    const first = verse(20, 'Chapter ten verse twenty');
+    const next = verse(20, 'Chapter eleven verse twenty');
+    const w = writer(); replacePassages(w,
+      [passageItem(COR10, [first]), passageItem(COR11, [next])]);
+    w.click(COR11, next); w.click(COR10, first);
+    assert.equal(w.context.keyVerse, '10:20 Chapter ten verse twenty\n11:20 Chapter eleven verse twenty');
+    assert.deepEqual(plain(w.context.selectedVerseNums), [id(make(COR10, first)), id(make(COR11, next))]);
+    w.click(COR10, first);
+    assert.equal(w.context.keyVerse, '11:20 Chapter eleven verse twenty');
+    assert.deepEqual(plain(w.context.selectedVerseNums), [id(make(COR11, next))]);
+  });
+  await test('one chapter retains chapter:verse while mixed-book readings retain book names from the first click', () => {
+    const single = make(COR10, verse(20, 'Single chapter quote'));
+    assert.equal(toggle('', single, [single]), '10:20 Single chapter quote');
+    assert.deepEqual(ids('10:20 Single chapter quote', [single]), [id(single)]);
+    const w = writer(); w.click(JOHN, A);
+    assert.equal(w.context.keyVerse, `요한복음 1:1 ${A.text}`);
+    w.click(PSALM, B);
+    assert.equal(w.context.keyVerse, `시편 23:1 ${B.text}\n요한복음 1:1 ${A.text}`);
+  });
+  await test('Korean aliases and five-language names count as one canonical book for compact labels', () => {
+    const names = ['고전', ...Object.values(BOOK_NAMES).map(books => books[45])];
+    const sources = names.map(book => make({ book, chapter: '10', ref: `${book} 10:20-33` },
+      verse(20, 'Same First Corinthians verse')));
+    assert.equal(new Set(sources.map(id)).size, 1);
+    for (const clicked of sources) {
+      const selected = toggle('', clicked, sources);
+      assert.equal(selected, '10:20 Same First Corinthians verse');
+      assert.deepEqual(ids(selected, sources), [id(clicked)]);
+      assert.equal(toggle(selected, clicked, sources), '');
+    }
+  });
+  await test('identical verse wording in different chapters remains unambiguous in compact quotes', () => {
+    const a = make(COR10, verse(20, 'Same source words'));
+    const b = make(COR11, verse(20, 'Same source words'));
+    const sources = [a, b];
+    let text = toggle('', b, sources); text = toggle(text, a, sources);
+    assert.equal(text, '10:20 Same source words\n11:20 Same source words');
+    assert.deepEqual(ids(text, sources), [id(a), id(b)]);
+    text = toggle(text, a, sources);
+    assert.equal(text, '11:20 Same source words');
+    assert.deepEqual(ids(text, sources), [id(b)]);
+  });
+  await test('compact quotations survive draft, backup, completed-record and reopened-record paths', () => {
+    const first = verse(20, 'Compact saved first verse');
+    const next = verse(3, 'Compact saved second verse');
+    const items = [passageItem(COR10, [first]), passageItem(COR11, [next])];
+    const w = writer(); replacePassages(w, items);
+    w.click(COR10, first); w.click(COR11, next);
+    const text = '10:20 Compact saved first verse\n11:3 Compact saved second verse';
+    assert.equal(w.context.keyVerse, text);
+    const snapshot = w.context.getDraftSnapshot();
+    assert.equal(snapshot.keyVerse, text);
+    assert.equal(w.context.buildDraftData(snapshot).keyVerse, text);
+    assert.equal(w.context.buildCompleteRecordData('user-1').key_verse, text);
+    w.context.persistDraftBackup(snapshot);
+    const backup = w.state.savedSnapshots.at(-1);
+    assert.equal(backupApi.mergeQtDraftRowWithBackup({}, backup).key_verse, text);
+    for (const kind of ['draft', 'record']) {
+      const reopened = writer(); replacePassages(reopened, items);
+      reopened.context[kind] = { key_verse: text };
+      const restore = nodeWhere(node => ts.isIfStatement(node) && node.expression.getText(ast) === `${kind}.key_verse`);
+      vm.runInContext(compile(restore.getText(ast)), reopened.context); reopened.flush();
+      assert.equal(reopened.context.selectedVerseNums.length, 2, kind);
+      reopened.click(COR10, first);
+      assert.equal(reopened.context.keyVerse, '11:3 Compact saved second verse', kind);
+    }
+  });
+  await test('ambiguous compact quotes never select a different book with the same coordinates and text', () => {
+    const mark = { book: '마가복음', chapter: '1', ref: '마가복음 1:1-5' };
+    const a = make(JOHN, verse(1, 'Shared wording'));
+    const b = make(mark, verse(1, 'Shared wording'));
+    const sources = [a, b], compact = '1:1 Shared wording';
+    assert.deepEqual(ids(compact, sources), []);
+    const selected = toggle(compact, b, sources);
+    assert.equal(selected, `${compact}\n마가복음 1:1 Shared wording`);
+    assert.deepEqual(ids(selected, sources), [id(b)]);
+    assert.equal(toggle(selected, b, sources), compact);
+  });
+  await test('rapid taps preserve compact single-book selections before a React render', () => {
+    const first = verse(20, 'Rapid compact first');
+    const next = verse(3, 'Rapid compact second');
+    const w = writer(); replacePassages(w,
+      [passageItem(COR10, [first]), passageItem(COR11, [next])]);
+    w.click(COR10, first, false); w.click(COR11, next, false); w.flush();
+    const expected = '10:20 Rapid compact first\n11:3 Rapid compact second';
+    assert.equal(w.context.keyVerse, expected); assert.equal(w.context.selectedVerseNums.length, 2);
+    w.click(COR10, first, false); w.click(COR10, first, false); w.flush();
+    assert.equal(w.context.keyVerse, expected); assert.equal(w.context.selectedVerseNums.length, 2);
+  });
+  await test('compact chapter-and-bridge references preserve multiline exact ownership and manual notes', () => {
+    const source = make({ book: '요한복음', chapter: '20', ref: '요한복음 20:22-23' },
+      verse('20:22-23', 'First bridge line\nSecond bridge line'));
+    const manual = '  My reflection  \n\n1 A numbered note\n';
+    const selected = toggle(manual, source, [source]);
+    assert.equal(selected, `${manual}\n20:22-23 First bridge line\nSecond bridge line`);
+    assert.deepEqual(ids(selected, [source]), [id(source)]);
+    assert.equal(toggle(selected, source, [source]), manual);
+    const edited = selected.replace('Second bridge line', 'My added explanation');
+    assert.deepEqual(ids(edited, [source]), []);
+  });
   for (const { name, error } of failed) console.error(`FAIL ${name}\n${error.stack}`);
   if (failed.length) throw Error(`${failed.length} failed / ${passed.length + failed.length} key-verse regression groups`);
-  console.log(`PASS QT key verse selection: ${passed.length} real-function regression groups; cross-passage identities, rapid taps, notes, translation, draft/backup/completion/edit and actual verse-row wiring. No service calls.`);
+  console.log(`PASS QT key verse selection: ${passed.length} real-function regression groups; compact single-book/full mixed-book labels, cross-passage identities, rapid taps, notes, translation, draft/backup/completion/edit and actual verse-row wiring. No service calls.`);
 }
 if (require.main === module) run().catch(error => { console.error(error); process.exitCode = 1; });
