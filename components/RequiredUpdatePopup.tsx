@@ -7,7 +7,7 @@ import { Download } from "lucide-react";
 import { useLang } from "@/lib/useLang";
 import { getRequiredUpdateText } from "@/lib/requiredUpdateText";
 import type { RequiredUpdatePlatform } from "@/lib/requiredUpdate";
-import { IPHONE_222_UPDATE_CAMPAIGN_ID } from "@/lib/requiredUpdate";
+import { ANDROID_224_UPDATE_CAMPAIGN_ID, IPHONE_222_UPDATE_CAMPAIGN_ID } from "@/lib/requiredUpdate";
 
 type RequiredUpdatePopupProps = {
   platform: RequiredUpdatePlatform;
@@ -21,9 +21,13 @@ export default function RequiredUpdatePopup({ platform, mandatory, campaignId, o
   const lang = useLang();
   const copy = getRequiredUpdateText(lang, mandatory, campaignId);
   const updateRef = useRef<HTMLButtonElement | null>(null);
+  const isVersionUpdateGate = campaignId === IPHONE_222_UPDATE_CAMPAIGN_ID
+    || campaignId === ANDROID_224_UPDATE_CAMPAIGN_ID;
+  const blocksAndroidBack = platform === "android" && mandatory
+    && campaignId === ANDROID_224_UPDATE_CAMPAIGN_ID;
 
   useEffect(() => {
-    if (campaignId !== IPHONE_222_UPDATE_CAMPAIGN_ID) return;
+    if (!isVersionUpdateGate) return;
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const frame = requestAnimationFrame(() => updateRef.current?.focus({ preventScroll: true }));
     const onKeyDown = (event: KeyboardEvent) => {
@@ -43,7 +47,7 @@ export default function RequiredUpdatePopup({ platform, mandatory, campaignId, o
       document.removeEventListener("focusin", onFocus);
       if (previous?.isConnected) previous.focus({ preventScroll: true });
     };
-  }, [campaignId]);
+  }, [campaignId, isVersionUpdateGate]);
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -81,10 +85,11 @@ export default function RequiredUpdatePopup({ platform, mandatory, campaignId, o
       aria-modal="true"
       aria-labelledby="required-update-title"
       data-required-update-platform={platform}
+      data-required-update-blocking={blocksAndroidBack ? "true" : undefined}
       style={{
         position: "fixed",
         inset: 0,
-        zIndex: campaignId === IPHONE_222_UPDATE_CAMPAIGN_ID ? 30000 : 500,
+        zIndex: isVersionUpdateGate ? 30000 : 500,
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
@@ -97,8 +102,8 @@ export default function RequiredUpdatePopup({ platform, mandatory, campaignId, o
         style={{
           width: "100%",
           maxWidth: 350,
-          maxHeight: campaignId === IPHONE_222_UPDATE_CAMPAIGN_ID ? "100%" : undefined,
-          overflowY: campaignId === IPHONE_222_UPDATE_CAMPAIGN_ID ? "auto" : undefined,
+          maxHeight: isVersionUpdateGate ? "100%" : undefined,
+          overflowY: isVersionUpdateGate ? "auto" : undefined,
           borderRadius: 30,
           border: "1px solid rgba(122,157,122,0.32)",
           background: "var(--bg2)",

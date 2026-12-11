@@ -7,6 +7,7 @@ import "./desktop-profile.css";
 import CapacitorAuthBridge from "@/components/CapacitorAuthBridge";
 import NativeStatusBar from "@/components/NativeStatusBar";
 import IPhoneRequiredUpdateGate from "@/components/IPhoneRequiredUpdateGate";
+import AndroidRequiredUpdateGate from "@/components/AndroidRequiredUpdateGate";
 import NotificationBridge from "@/components/NotificationBridge";
 import CommentNotificationsProvider from "@/components/notifications/CommentNotificationsProvider";
 import BottomNavSessionProvider from "@/components/BottomNavSessionProvider";
@@ -179,6 +180,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <NativeStatusBar />
         <IPhoneRequiredUpdateGate />
+        <AndroidRequiredUpdateGate />
         <CapacitorAuthBridge />
         <NotificationBridge />
         <AndroidBackButtonBridge />

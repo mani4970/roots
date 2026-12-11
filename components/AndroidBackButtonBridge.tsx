@@ -20,6 +20,8 @@ export default function AndroidBackButtonBridge() {
     let listener: { remove: () => Promise<void> } | null = null;
 
     void App.addListener("backButton", () => {
+      // The version gate takes priority over handlers on the page behind it.
+      if (document.querySelector('[data-required-update-blocking="true"]')) return;
       if (runAndroidBackHandler()) return;
 
       const pathname = window.location.pathname;
