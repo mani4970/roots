@@ -84,6 +84,23 @@
   object-position: bottom center;
 }
 
+/* Modern Android WebViews include the system bars in the viewport. Keep
+   this loader inside their CSS safe areas; native-padded shells report zero
+   insets and retain the original dimensions. Wide tablet frames keep their
+   existing fixed layout. The inline 100vh needs priority. */
+:global(html[data-native-platform="android"]:not([data-roots-desktop-client])) .loader {
+  min-height: calc(100vh - var(--safe-area-top, 0px)) !important;
+  padding-bottom: var(--safe-area-bottom, 0px);
+}
+
+:global(html[data-native-platform="android"]:not([data-roots-desktop-client])) .frame {
+  --christmas-half-height: calc((100vh - var(--safe-area-top, 0px) - var(--safe-area-bottom, 0px)) / 2);
+}
+
+:global(html[data-native-platform="android"]:not([data-roots-desktop-client])) .snowScene {
+  bottom: var(--safe-area-bottom, 0px);
+}
+
 @media (min-width: 600px) {
   :global(html[data-native-platform="ios"][data-native-form-factor="tablet"]:not([data-roots-desktop-client="tablet"])) .frame {
     --christmas-half-height: calc(var(--roots-tablet-height) / 2);

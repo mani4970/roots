@@ -6,8 +6,9 @@ import android.graphics.Typeface;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
-import android.net.NetworkRequest;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -28,12 +29,42 @@ import android.os.LocaleList;
 
 import java.util.Locale;
 import java.util.Objects;
+import java.net.URI;
+import java.net.URISyntaxException;
 
 public class MainActivity extends BridgeActivity {
+    private static final String ROOTS_URL = "https://www.christian-roots.com";
+    private static final long CONNECTION_CONFIRM_DELAY_MS = 1200;
+    private static final long RETRY_DOCUMENT_CHECK_DELAY_MS = 2500;
+    private static final String DOCUMENT_STATE_SCRIPT = "(function(){"
+            + "var root=document.documentElement;if(!root)return 'cold';"
+            + "if(root.getAttribute('data-roots-editor-ready')==='true')return 'editor';"
+            + "if(root.getAttribute('data-native-app')==='true'"
+            + "&&root.getAttribute('data-native-platform')==='android'"
+            + "&&!document.getElementById('roots-error-title')"
+            + "&&!document.getElementById('roots-global-error-title'))return 'app';"
+            + "return 'cold';})()";
+    private static final String RETRY_NAVIGATION_SCRIPT = "(function(){var loc;"
+            + "try{loc=new URL(window.location.href);}catch(e){return null;}"
+            + "if(loc.protocol!=='https:'||loc.username||loc.password"
+            + "||(loc.port&&loc.port!=='443')"
+            + "||(loc.hostname!=='christian-roots.com'&&loc.hostname!=='www.christian-roots.com'))return null;"
+            + "var state="
+            + DOCUMENT_STATE_SCRIPT
+            + ";if(state==='editor'||state==='app')return state;"
+            + "window.location.href='" + ROOTS_URL + "';return 'loading';})()";
+
     private ConnectivityManager connectivityManager;
     private ConnectivityManager.NetworkCallback networkCallback;
+    private final Handler connectionHandler = new Handler(Looper.getMainLooper());
+    private Runnable pendingConnectionCheck;
+    private Runnable pendingRetryCheck;
     private View offlineView;
     private boolean isConnected = true;
+    private boolean connectionObserved;
+    private boolean activityActive;
+    private boolean retryLoading;
+    private long connectionGeneration;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -42,16 +73,27 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         connectivityManager = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
         isConnected = hasInternetConnection();
-        if (!isConnected) {
-            // Initial offline launches may not have a JavaScript context yet.
-            showOfflineView();
-            updateOfflineView();
-        }
         registerNetworkCallback();
     }
 
     @Override
+    public void onResume() {
+        super.onResume();
+        activityActive = true;
+        requestConnectionCheck(true);
+    }
+
+    @Override
+    public void onPause() {
+        activityActive = false;
+        cancelConnectionChecks();
+        super.onPause();
+    }
+
+    @Override
     public void onDestroy() {
+        activityActive = false;
+        cancelConnectionChecks();
         if (connectivityManager != null && networkCallback != null) {
             try {
                 connectivityManager.unregisterNetworkCallback(networkCallback);
@@ -67,89 +109,158 @@ public class MainActivity extends BridgeActivity {
             return;
         }
 
-        NetworkRequest request = new NetworkRequest.Builder()
-                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                .build();
-
         networkCallback = new ConnectivityManager.NetworkCallback() {
             @Override
             public void onAvailable(@NonNull Network network) {
-                runOnUiThread(() -> {
-                    isConnected = hasInternetConnection();
-                    updateOfflineView();
-                });
+                runOnUiThread(() -> requestConnectionCheck(false));
             }
 
             @Override
             public void onLost(@NonNull Network network) {
-                runOnUiThread(() -> {
-                    isConnected = hasInternetConnection();
-                    if (!isConnected) {
-                        updateOfflineView();
-                    }
-                });
+                runOnUiThread(() -> requestConnectionCheck(false));
             }
 
             @Override
             public void onCapabilitiesChanged(@NonNull Network network, @NonNull NetworkCapabilities capabilities) {
-                runOnUiThread(() -> {
-                    // onAvailable may precede validation; report the current active connection.
-                    isConnected = hasInternetConnection();
-                    updateOfflineView();
-                });
+                runOnUiThread(() -> requestConnectionCheck(false));
             }
         };
 
-        connectivityManager.registerNetworkCallback(request, networkCallback);
+        connectivityManager.registerDefaultNetworkCallback(networkCallback);
     }
 
-    private void updateOfflineView() {
-        hasActiveReflectionEditor(editorReady -> {
-            if (Boolean.TRUE.equals(editorReady)) {
+    private boolean isCurrentConnectionCheck(long generation) {
+        return activityActive && !isFinishing() && !isDestroyed()
+                && generation == connectionGeneration;
+    }
+
+    private void cancelConnectionChecks() {
+        connectionGeneration++;
+        if (pendingConnectionCheck != null) {
+            connectionHandler.removeCallbacks(pendingConnectionCheck);
+            pendingConnectionCheck = null;
+        }
+        if (pendingRetryCheck != null) {
+            connectionHandler.removeCallbacks(pendingRetryCheck);
+            pendingRetryCheck = null;
+        }
+        retryLoading = false;
+    }
+
+    private void requestConnectionCheck(boolean force) {
+        if (!activityActive || isFinishing() || isDestroyed()) return;
+        boolean online = hasInternetConnection();
+        // Repeated capability callbacks neither issue more JS checks nor keep
+        // postponing the single offline confirmation timer.
+        if (!force && connectionObserved && online == isConnected) return;
+        cancelConnectionChecks();
+        connectionObserved = true;
+        isConnected = online;
+        final long generation = connectionGeneration;
+        pendingConnectionCheck = () -> {
+            pendingConnectionCheck = null;
+            if (isCurrentConnectionCheck(generation)) updateOfflineView(generation);
+        };
+        connectionHandler.postDelayed(pendingConnectionCheck,
+                online ? 0 : CONNECTION_CONFIRM_DELAY_MS);
+    }
+
+    // The existing status-bar call follows NativeStatusBar's React mount.
+    // A slow cold retry can therefore recover after the one-shot check without
+    // polling, even when the network itself has not changed again.
+    void onRootsDocumentReady() {
+        if (activityActive && offlineView != null) requestConnectionCheck(true);
+    }
+
+    private void updateOfflineView(long generation) {
+        if (!isCurrentConnectionCheck(generation)) return;
+        if (hasInternetConnection() != isConnected) {
+            requestConnectionCheck(true);
+            return;
+        }
+        readDocumentState(generation, state -> {
+            if (!isCurrentConnectionCheck(generation) || state == null) return;
+            boolean online = hasInternetConnection();
+            if (online != isConnected) {
+                requestConnectionCheck(true);
+                return;
+            }
+            if ("editor".equals(state)) {
                 // A hydrated editor owns its network notice. Keep its current document and input.
                 hideOfflineView();
                 notifyReflectionConnectivity();
-            } else if (Boolean.FALSE.equals(editorReady) && !hasInternetConnection()) {
+            } else if ("app".equals(state) && online) {
+                // A retained app document needs no navigation or reload.
+                hideOfflineView();
+            } else if (!online) {
                 showOfflineView();
             }
-            // A cold-start overlay stays visible after reconnect until the user retries.
+            // A blank/error cold start still requires an explicit retry.
         });
     }
 
-    private void hasActiveReflectionEditor(ValueCallback<Boolean> callback) {
+    private boolean isEmptyOrErrorDocument(String url) {
+        return url == null || url.isEmpty() || "about:blank".equals(url)
+                || url.startsWith("chrome-error://");
+    }
+
+    private boolean isRootsDocument(String url) {
+        try {
+            URI uri = new URI(url);
+            String host = uri.getHost();
+            return "https".equalsIgnoreCase(uri.getScheme())
+                    && uri.getUserInfo() == null
+                    && (uri.getPort() == -1 || uri.getPort() == 443)
+                    && ("christian-roots.com".equalsIgnoreCase(host)
+                        || "www.christian-roots.com".equalsIgnoreCase(host));
+        } catch (URISyntaxException | IllegalArgumentException exception) {
+            return false;
+        }
+    }
+
+    private void readDocumentState(long generation, ValueCallback<String> callback) {
+        if (!isCurrentConnectionCheck(generation)) {
+            callback.onReceiveValue(null);
+            return;
+        }
         WebView webView = findWebView(findViewById(android.R.id.content));
         if (webView == null) {
-            callback.onReceiveValue(false);
+            callback.onReceiveValue("cold");
             return;
         }
         String documentUrl = webView.getUrl();
-        if (documentUrl == null || documentUrl.isEmpty() || "about:blank".equals(documentUrl)) {
-            callback.onReceiveValue(false);
+        if (isEmptyOrErrorDocument(documentUrl)) {
+            callback.onReceiveValue("cold");
             return;
         }
-        // Set and removed by the mounted reflection UI; an error/blank document has no marker.
-        webView.evaluateJavascript(
-                "document.documentElement.getAttribute('data-roots-editor-ready') === 'true'",
+        if (!isRootsDocument(documentUrl)) {
+            callback.onReceiveValue(null);
+            return;
+        }
+        try {
+            webView.evaluateJavascript(DOCUMENT_STATE_SCRIPT,
                 result -> {
-                    if (isFinishing() || isDestroyed()) {
-                        return;
-                    }
-                    if (webView != findWebView(findViewById(android.R.id.content))
+                    if (!isCurrentConnectionCheck(generation)
+                            || webView != findWebView(findViewById(android.R.id.content))
                             || !Objects.equals(documentUrl, webView.getUrl())) {
-                        // This answer belongs to an earlier document; it cannot authorize a reload.
                         callback.onReceiveValue(null);
                         return;
                     }
-                    if ("true".equals(result)) {
-                        callback.onReceiveValue(true);
-                    } else if ("false".equals(result)) {
-                        callback.onReceiveValue(false);
+                    if ("\"editor\"".equals(result)) {
+                        callback.onReceiveValue("editor");
+                    } else if ("\"app\"".equals(result)) {
+                        callback.onReceiveValue("app");
+                    } else if ("\"cold\"".equals(result)) {
+                        callback.onReceiveValue("cold");
                     } else {
-                        // An unavailable JS context does not authorize discarding a document.
+                        // No answer is not permission to discard a document.
                         callback.onReceiveValue(null);
                     }
                 }
-        );
+            );
+        } catch (RuntimeException exception) {
+            callback.onReceiveValue(null);
+        }
     }
 
     private void notifyReflectionConnectivity() {
@@ -312,31 +423,44 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void retryLoadingRoots() {
-        hasActiveReflectionEditor(editorReady -> {
-            if (Boolean.TRUE.equals(editorReady)) {
+        if (!activityActive || retryLoading || isFinishing() || isDestroyed()) return;
+        cancelConnectionChecks();
+        final long generation = connectionGeneration;
+        readDocumentState(generation, state -> {
+            if (!isCurrentConnectionCheck(generation) || state == null) return;
+            isConnected = hasInternetConnection();
+            connectionObserved = true;
+            if ("editor".equals(state)) {
                 hideOfflineView();
                 notifyReflectionConnectivity();
                 return;
             }
-            if (!Boolean.FALSE.equals(editorReady)) {
-                return;
-            }
-            isConnected = hasInternetConnection();
-            if (isConnected) {
-                reloadRootWebView();
-                if (offlineView != null) {
-                    offlineView.postDelayed(this::hideOfflineView, 2500);
-                }
-            } else if (offlineView != null) {
-                View currentOfflineView = offlineView;
-                currentOfflineView.animate()
-                        .scaleX(0.985f)
-                        .scaleY(0.985f)
-                        .setDuration(80)
-                        .withEndAction(() -> currentOfflineView.animate().scaleX(1f).scaleY(1f).setDuration(120).start())
-                        .start();
+            if ("app".equals(state) && isConnected) {
+                hideOfflineView();
+            } else if ("cold".equals(state) && isConnected) {
+                retryLoading = true;
+                reloadRootWebView(generation);
+                pendingRetryCheck = () -> {
+                    pendingRetryCheck = null;
+                    retryLoading = false;
+                    if (isCurrentConnectionCheck(generation)) updateOfflineView(generation);
+                };
+                connectionHandler.postDelayed(pendingRetryCheck, RETRY_DOCUMENT_CHECK_DELAY_MS);
+            } else {
+                pulseOfflineView();
             }
         });
+    }
+
+    private void pulseOfflineView() {
+        if (offlineView == null) return;
+        View currentOfflineView = offlineView;
+        currentOfflineView.animate()
+                .scaleX(0.985f)
+                .scaleY(0.985f)
+                .setDuration(80)
+                .withEndAction(() -> currentOfflineView.animate().scaleX(1f).scaleY(1f).setDuration(120).start())
+                .start();
     }
 
     private void hideOfflineView() {
@@ -350,10 +474,28 @@ public class MainActivity extends BridgeActivity {
         offlineView = null;
     }
 
-    private void reloadRootWebView() {
+    private void reloadRootWebView(long generation) {
+        if (!isCurrentConnectionCheck(generation)) return;
         WebView webView = findWebView(findViewById(android.R.id.content));
-        if (webView != null) {
-            webView.loadUrl("https://www.christian-roots.com");
+        if (webView == null) return;
+        String url = webView.getUrl();
+        if (isEmptyOrErrorDocument(url)) {
+            webView.loadUrl(ROOTS_URL);
+            return;
+        }
+        if (!isRootsDocument(url)) return;
+        // Check the *current* DOM atomically with navigation. A same-URL page
+        // may have mounted an editor after the earlier async state check.
+        try {
+            webView.evaluateJavascript(RETRY_NAVIGATION_SCRIPT, result -> {
+                if (isCurrentConnectionCheck(generation)
+                        && webView == findWebView(findViewById(android.R.id.content))
+                        && ("\"editor\"".equals(result) || "\"app\"".equals(result))) {
+                    requestConnectionCheck(true);
+                }
+            });
+        } catch (RuntimeException ignored) {
+            // Keep the retry screen; an unavailable JS context never permits a reload.
         }
     }
 

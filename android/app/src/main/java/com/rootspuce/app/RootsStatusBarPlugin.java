@@ -45,6 +45,9 @@ public class RootsStatusBarPlugin extends Plugin {
         }
 
         getBridge().executeOnMainThread(() -> {
+            if (getActivity() instanceof MainActivity) {
+                ((MainActivity) getActivity()).onRootsDocumentReady();
+            }
             syncApplicationNightMode(parsedColor);
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
