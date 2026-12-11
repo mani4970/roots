@@ -83,14 +83,24 @@ function chapterVerseReference(source: KeyVerseSource): string | null {
   return source.reference && parts ? `${parts[1]}:${parts[2]}` : null;
 }
 
+function verseOnlyReference(source: KeyVerseSource): string | null {
+  const parts = keyVerseSourceId(source).match(/^[^|]+\|\d+\|(\d+(?:-\d+)?)$/);
+  return source.reference && parts ? parts[1] : null;
+}
+
 function sourceText(source: KeyVerseSource, sources: readonly KeyVerseSource[]) {
   // Display follows the complete passage selection, while identities always
-  // retain book/chapter/verse coordinates for independent selection.
+  // retain book/chapter/verse coordinates for independent selection. One
+  // chapter keeps the original verse-only label; only multiple chapters need
+  // chapter:verse, and only multiple books need the book name.
   const books = new Set(sources.map(item =>
     keyVerseSourceId(item).match(/^([^|]+)\|\d+\|\d+(?:-\d+)?$/)?.[1],
   ).filter(Boolean));
+  const chapters = new Set(sources.map(item =>
+    keyVerseSourceId(item).match(/^([^|]+\|\d+)\|\d+(?:-\d+)?$/)?.[1],
+  ).filter(Boolean));
   const reference = books.size === 1
-    ? chapterVerseReference(source) || source.reference
+    ? (chapters.size === 1 ? verseOnlyReference(source) : chapterVerseReference(source)) || source.reference
     : source.reference;
   return `${reference || String(source.num).trim()} ${source.text}`;
 }
@@ -99,6 +109,8 @@ function referencedSourceTexts(source: KeyVerseSource) {
   const references = new Set([source.reference || String(source.num).trim()]);
   const chapterVerse = chapterVerseReference(source);
   if (chapterVerse) references.add(chapterVerse);
+  const verseOnly = verseOnlyReference(source);
+  if (verseOnly) references.add(verseOnly);
   const parts = keyVerseSourceId(source).match(/^(\d+)\|(\d+)\|(\d+(?:-\d+)?)$/);
   if (source.reference && parts) {
     // A book label may change language while the exact quoted text stays the

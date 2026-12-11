@@ -364,30 +364,34 @@ async function run() {
     const next = verse(20, 'Chapter eleven verse twenty');
     const w = writer(); replacePassages(w,
       [passageItem(COR10, [first]), passageItem(COR11, [next])]);
-    w.click(COR11, next); w.click(COR10, first);
+    w.click(COR11, next);
+    assert.equal(w.context.keyVerse, '11:20 Chapter eleven verse twenty');
+    w.click(COR10, first);
     assert.equal(w.context.keyVerse, '10:20 Chapter ten verse twenty\n11:20 Chapter eleven verse twenty');
     assert.deepEqual(plain(w.context.selectedVerseNums), [id(make(COR10, first)), id(make(COR11, next))]);
     w.click(COR10, first);
     assert.equal(w.context.keyVerse, '11:20 Chapter eleven verse twenty');
     assert.deepEqual(plain(w.context.selectedVerseNums), [id(make(COR11, next))]);
   });
-  await test('one chapter retains chapter:verse while mixed-book readings retain book names from the first click', () => {
+  await test('one chapter retains original verse-only labels while mixed-book readings retain book names from the first click', () => {
     const single = make(COR10, verse(20, 'Single chapter quote'));
-    assert.equal(toggle('', single, [single]), '10:20 Single chapter quote');
+    assert.equal(toggle('', single, [single]), '20 Single chapter quote');
+    assert.deepEqual(ids('20 Single chapter quote', [single]), [id(single)]);
+    // The mistaken chapter-prefixed format must remain readable after repair.
     assert.deepEqual(ids('10:20 Single chapter quote', [single]), [id(single)]);
     const w = writer(); w.click(JOHN, A);
     assert.equal(w.context.keyVerse, `요한복음 1:1 ${A.text}`);
     w.click(PSALM, B);
     assert.equal(w.context.keyVerse, `시편 23:1 ${B.text}\n요한복음 1:1 ${A.text}`);
   });
-  await test('Korean aliases and five-language names count as one canonical book for compact labels', () => {
+  await test('Korean aliases and five-language names count as one book and chapter for original verse-only labels', () => {
     const names = ['고전', ...Object.values(BOOK_NAMES).map(books => books[45])];
     const sources = names.map(book => make({ book, chapter: '10', ref: `${book} 10:20-33` },
       verse(20, 'Same First Corinthians verse')));
     assert.equal(new Set(sources.map(id)).size, 1);
     for (const clicked of sources) {
       const selected = toggle('', clicked, sources);
-      assert.equal(selected, '10:20 Same First Corinthians verse');
+      assert.equal(selected, '20 Same First Corinthians verse');
       assert.deepEqual(ids(selected, sources), [id(clicked)]);
       assert.equal(toggle(selected, clicked, sources), '');
     }
@@ -450,19 +454,120 @@ async function run() {
     w.click(COR10, first, false); w.click(COR10, first, false); w.flush();
     assert.equal(w.context.keyVerse, expected); assert.equal(w.context.selectedVerseNums.length, 2);
   });
-  await test('compact chapter-and-bridge references preserve multiline exact ownership and manual notes', () => {
+  await test('single-chapter verse-only bridge references preserve multiline exact ownership and manual notes', () => {
     const source = make({ book: '요한복음', chapter: '20', ref: '요한복음 20:22-23' },
       verse('20:22-23', 'First bridge line\nSecond bridge line'));
     const manual = '  My reflection  \n\n1 A numbered note\n';
     const selected = toggle(manual, source, [source]);
-    assert.equal(selected, `${manual}\n20:22-23 First bridge line\nSecond bridge line`);
+    assert.equal(selected, `${manual}\n22-23 First bridge line\nSecond bridge line`);
     assert.deepEqual(ids(selected, [source]), [id(source)]);
     assert.equal(toggle(selected, source, [source]), manual);
+    for (const reference of ['20:22-23', '요한복음 20:22-23']) {
+      const older = `${manual}\n${reference} ${source.text}`;
+      assert.deepEqual(ids(older, [source]), [id(source)]);
+      assert.equal(toggle(older, source, [source]), manual);
+    }
     const edited = selected.replace('Second bridge line', 'My added explanation');
     assert.deepEqual(ids(edited, [source]), []);
   });
+  await test('actual single-chapter writer restores verse-only labels for 11:2, 11:3 and 11:12', () => {
+    const second = verse(2, 'Second verse');
+    const third = verse(3, 'Third verse');
+    const twelfth = verse(12, 'Twelfth verse');
+    const w = writer(); replacePassages(w, [passageItem(COR11, [second, third, twelfth])]);
+    w.click(COR11, twelfth); w.click(COR11, second); w.click(COR11, third);
+    assert.equal(w.context.keyVerse, '2 Second verse\n3 Third verse\n12 Twelfth verse');
+    assert.deepEqual(plain(w.context.selectedVerseNums),
+      [id(make(COR11, second)), id(make(COR11, third)), id(make(COR11, twelfth))]);
+    w.click(COR11, third);
+    assert.equal(w.context.keyVerse, '2 Second verse\n12 Twelfth verse');
+    w.click(COR11, twelfth, false); w.click(COR11, twelfth, false); w.flush();
+    assert.equal(w.context.keyVerse, '2 Second verse\n12 Twelfth verse');
+    w.click(COR11, second); w.click(COR11, twelfth);
+    assert.equal(w.context.keyVerse, '');
+  });
+  await test('two selected ranges in the same chapter still use verse-only labels', () => {
+    const firstRange = { ...COR11, ref: '고린도전서 11:1-5' };
+    const secondRange = { ...COR11, ref: '고린도전서 11:12-16' };
+    const first = verse(2, 'First range verse');
+    const next = verse(12, 'Second range verse');
+    const w = writer(); replacePassages(w,
+      [passageItem(firstRange, [first]), passageItem(secondRange, [next])]);
+    w.click(secondRange, next); w.click(firstRange, first);
+    assert.equal(w.context.keyVerse, '2 First range verse\n12 Second range verse');
+    assert.equal(w.context.selectedVerseNums.length, 2);
+  });
+  await test('a chapter-qualified row in a single chapter writes and restores the bare verse number', () => {
+    const raw = verse('11:2', 'Qualified row quote');
+    const item = passageItem(COR11, [raw]);
+    const w = writer(); replacePassages(w, [item]);
+    w.click(COR11, raw);
+    assert.equal(w.context.keyVerse, '2 Qualified row quote');
+    assert.deepEqual(plain(w.context.selectedVerseNums), [id(make(COR11, raw))]);
+    w.click(COR11, raw); assert.equal(w.context.keyVerse, '');
+  });
+  await test('verse-only quotations survive draft, backup, record restore and actual completion and edit saves', async () => {
+    const second = verse('11:2', 'Saved second verse');
+    const twelfth = verse(12, 'Saved twelfth verse');
+    const items = [passageItem(COR11, [second, twelfth])];
+    const expected = '2 Saved second verse\n12 Saved twelfth verse';
+    const w = writer(); replacePassages(w, items);
+    w.click(COR11, twelfth); w.click(COR11, second);
+    assert.equal(w.context.keyVerse, expected);
+    const snapshot = w.context.getDraftSnapshot();
+    assert.equal(snapshot.keyVerse, expected);
+    assert.equal(w.context.buildDraftData(snapshot).keyVerse, expected);
+    assert.equal(w.context.buildCompleteRecordData('user-1').key_verse, expected);
+    w.context.persistDraftBackup(snapshot);
+    assert.equal(backupApi.mergeQtDraftRowWithBackup({}, w.state.savedSnapshots.at(-1)).key_verse, expected);
+    for (const kind of ['draft', 'record']) {
+      const reopened = writer(); replacePassages(reopened, items);
+      reopened.context[kind] = { key_verse: expected };
+      const restore = nodeWhere(node => ts.isIfStatement(node) && node.expression.getText(ast) === `${kind}.key_verse`);
+      vm.runInContext(compile(restore.getText(ast)), reopened.context); reopened.flush();
+      assert.equal(reopened.context.selectedVerseNums.length, 2, kind);
+      reopened.click(COR11, second);
+      assert.equal(reopened.context.keyVerse, '12 Saved twelfth verse', kind);
+    }
+    await w.context.save({ visibility: 'private', partnerRecipientIds: [] });
+    assert.equal(w.state.rows[0].key_verse, expected);
+    assert.equal(w.state.progress.length, 1);
+    const edited = writer({ edit: true, rows: [{ id: 'record-edit', user_id: 'user-1', date: '2026-12-08', is_draft: false }] });
+    replacePassages(edited, items);
+    edited.context.keyVerse = expected; edited.render();
+    await edited.context.save();
+    assert.equal(edited.state.rows[0].key_verse, expected);
+    assert.equal(edited.state.progress.length, 0);
+    assert.equal(edited.state.adventCompletions.length, 0);
+  });
+  await test('older bare, chapter-prefixed and full-book single-chapter quotes restore and deselect without rewriting notes', () => {
+    const value = verse('11:2', 'Older source wording');
+    const items = [passageItem(COR11, [value])];
+    const manual = '  My handwritten note  ';
+    for (const prefix of ['2', '11:2', '고린도전서 11:2']) {
+      const stored = `${manual}\n${prefix} ${value.text}`;
+      const w = writer(); replacePassages(w, items);
+      w.context.draft = { key_verse: stored };
+      const restore = nodeWhere(node => ts.isIfStatement(node) && node.expression.getText(ast) === 'draft.key_verse');
+      vm.runInContext(compile(restore.getText(ast)), w.context); w.flush();
+      assert.equal(w.context.keyVerse, stored);
+      assert.deepEqual(plain(w.context.selectedVerseNums), [id(make(COR11, value))]);
+      w.click(COR11, value); assert.equal(w.context.keyVerse, manual);
+      w.click(COR11, value); assert.equal(w.context.keyVerse, `${manual}\n2 ${value.text}`);
+    }
+  });
+  await test('ambiguous bare quotes from chapter-qualified rows never select the wrong chapter', () => {
+    const a = make(COR10, verse('10:2', 'Repeated source wording'));
+    const b = make(COR11, verse('11:2', 'Repeated source wording'));
+    const sources = [a, b], legacy = '2 Repeated source wording';
+    assert.deepEqual(ids(legacy, sources), []);
+    const selected = toggle(legacy, b, sources);
+    assert.equal(selected, `${legacy}\n11:2 Repeated source wording`);
+    assert.deepEqual(ids(selected, sources), [id(b)]);
+    assert.equal(toggle(selected, b, sources), legacy);
+  });
   for (const { name, error } of failed) console.error(`FAIL ${name}\n${error.stack}`);
   if (failed.length) throw Error(`${failed.length} failed / ${passed.length + failed.length} key-verse regression groups`);
-  console.log(`PASS QT key verse selection: ${passed.length} real-function regression groups; compact single-book/full mixed-book labels, cross-passage identities, rapid taps, notes, translation, draft/backup/completion/edit and actual verse-row wiring. No service calls.`);
+  console.log(`PASS QT key verse selection: ${passed.length} real-function regression groups; verse-only single-chapter/chapter-qualified single-book/full mixed-book labels, cross-passage identities, rapid taps, notes, translation, draft/backup/completion/edit and actual verse-row wiring. No service calls.`);
 }
 if (require.main === module) run().catch(error => { console.error(error); process.exitCode = 1; });
