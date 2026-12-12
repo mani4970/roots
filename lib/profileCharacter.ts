@@ -16,6 +16,15 @@ export type ProfileCharacterLayer = {
   compatibleAvatarTypes?: readonly RootsAvatarType[];
 };
 
+// Refresh only the four approved replacement pets; existing owners keep IDs
+// and equipment, while both live layers and saved avatars reload the artwork.
+export function getProfileCharacterPetAssetVersion(layerId: string): string | null {
+  return layerId === "shared_pet_10" || layerId === "shared_pet_12"
+    || layerId === "shared_pet_13" || layerId === "shared_pet_14"
+    ? "20261212_hindungi_v1"
+    : null;
+}
+
 // Share sizing, visible foot anchors and depth between previews and saved images.
 // Donki and Chichi stand close to the player, behind the body, clothes and bags.
 export function getProfileCharacterPetLayout(
@@ -47,8 +56,29 @@ export function getProfileCharacterPetLayout(
     groundY: 1268,
     behindCharacter: false,
     requiresSquareCanvas: false,
-    version: "20260808_v1",
+    version: getProfileCharacterPetAssetVersion(layerId) ?? "20260808_v1",
   };
+}
+
+// Floor-standing decorations share the original right-side pet position and
+// keep their own equip slot. Draw them behind pets without moving the pets.
+export function getProfileCharacterLayerLayout(
+  layer: Pick<ProfileCharacterLayer, "id" | "slot">,
+) {
+  if (layer.slot === "pet") return getProfileCharacterPetLayout(layer.id);
+  if (layer.slot === "decoration") {
+    const isAdventTree = layer.id === "advent_2026_tree";
+    return {
+      scale: isAdventTree ? 1.44 : 1.2,
+      // Preserve the tree's visible bottom center while increasing size 20%.
+      shiftX: isAdventTree ? 37.4 : 65,
+      groundY: 1268,
+      behindCharacter: true,
+      requiresSquareCanvas: isAdventTree,
+      version: isAdventTree ? "20261212_tree_v3" : "20261212_decoration_v2",
+    };
+  }
+  return null;
 }
 
 export function getProfileCharacterBaseImageSrc(

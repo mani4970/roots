@@ -15,6 +15,7 @@ const CHARACTER_ITEM_PREVIEW_CROP: Record<
 > = {
   rootsman: {
     pet: { x: 665, y: 940, width: 345, height: 345 },
+    decoration: { x: 665, y: 728, width: 300, height: 540 },
     top: { x: 230, y: 590, width: 626, height: 405 },
     bottom: { x: 350, y: 920, width: 397, height: 360 },
     shoes: { x: 310, y: 1195, width: 480, height: 200 },
@@ -26,6 +27,7 @@ const CHARACTER_ITEM_PREVIEW_CROP: Record<
   },
   rootswoman: {
     pet: { x: 665, y: 940, width: 345, height: 345 },
+    decoration: { x: 665, y: 728, width: 300, height: 540 },
     top: { x: 230, y: 590, width: 626, height: 405 },
     bottom: { x: 350, y: 810, width: 397, height: 430 },
     shoes: { x: 310, y: 1140, width: 480, height: 220 },
@@ -45,8 +47,8 @@ const CHARACTER_ITEM_PREVIEW_CROP_OVERRIDES: Partial<
   shared_pet_07: { x: 690, y: 570, width: 330, height: 290 },
   // Larger shared pets need their own shop crop to keep ears, trunks and manes visible.
   shared_pet_10: { x: 630, y: 890, width: 396, height: 396 },
-  shared_pet_12: { x: 613, y: 943, width: 360, height: 360 },
-  shared_pet_13: { x: 626, y: 929, width: 358, height: 358 },
+  shared_pet_12: { x: 561, y: 943, width: 412, height: 360 },
+  shared_pet_13: { x: 590, y: 929, width: 394, height: 358 },
   shared_pet_14: { x: 602, y: 854, width: 432, height: 432 },
   // Long winter coats extend below the shared top crop; keep their hems visible.
   // Preview-only bounds: the wearable assets and character layer layout stay unchanged.

@@ -5,6 +5,7 @@ import {
   PROFILE_CHARACTER_CANVAS,
   getProfileCharacterBaseImageSrc,
   getProfileCharacterPetLayout,
+  getProfileCharacterLayerLayout,
   type ProfileCharacterLayer,
 } from "@/lib/profileCharacter";
 
@@ -65,8 +66,9 @@ function drawCharacterLayer(
   layers: readonly ProfileCharacterLayer[],
 ) {
   context.save();
-  if (layer.slot === "pet") {
-    const { scale, shiftX, groundY } = getProfileCharacterPetLayout(layer.id);
+  const layout = getProfileCharacterLayerLayout(layer);
+  if (layout) {
+    const { scale, shiftX, groundY } = layout;
     const groundShiftY = getCharacterGroundY(avatarType, layers) - groundY;
     context.translate(shiftX, groundShiftY);
     context.translate(PET_LAYER_ORIGIN_X, groundY);
@@ -141,6 +143,8 @@ export function getProfileCharacterAvatarSignature(
     .filter((asset): asset is NonNullable<typeof asset> => Boolean(asset))
     .at(-1) ?? null;
   const petLayer = layers.find(layer => layer.slot === "pet");
+  const decorationLayer = layers.find(layer => layer.slot === "decoration");
+  const decorationVersion = decorationLayer && getProfileCharacterLayerLayout(decorationLayer)?.version;
   const hairLayer = layers.find(layer => layer.slot === "hair");
   const hairVersion = hairLayer
     ? new URLSearchParams(hairLayer.src.split("?")[1] ?? "").get("v") : null;
@@ -148,6 +152,7 @@ export function getProfileCharacterAvatarSignature(
     PROFILE_CHARACTER_AVATAR_ASSET_VERSION,
     ...(squareBackgroundAsset ? [squareBackgroundAsset.version] : []),
     ...(petLayer ? [getProfileCharacterPetLayout(petLayer.id).version] : []),
+    ...(decorationVersion ? [decorationVersion] : []),
     ...(hairVersion ? [`hair-${hairVersion}`] : []),
   ].join(":");
   return [assetVersion, normalizedAvatarType, ...layerIds].join(":");
@@ -180,7 +185,7 @@ export async function createProfileCharacterAvatarBlob(
 
   const characterCanvas = document.createElement("canvas");
   const hasWidePet = foregroundLayers.some(layer =>
-    layer.slot === "pet" && getProfileCharacterPetLayout(layer.id).requiresSquareCanvas,
+    getProfileCharacterLayerLayout(layer)?.requiresSquareCanvas,
   );
   // Retain the native character scale and leave drawable space on the right
   // for larger pets; the final square canvas remains the clipping boundary.
@@ -194,8 +199,7 @@ export async function createProfileCharacterAvatarBlob(
   const [baseCharacterImage, ...foregroundImages] = characterImages;
   const drawLayers = (behindCharacter: boolean) => {
     foregroundLayers.forEach((layer, index) => {
-      const isBehindCharacter = layer.slot === "pet"
-        && getProfileCharacterPetLayout(layer.id).behindCharacter;
+      const isBehindCharacter = Boolean(getProfileCharacterLayerLayout(layer)?.behindCharacter);
       if (isBehindCharacter !== behindCharacter) return;
       const image = foregroundImages[index];
       if (!image) return;

@@ -1,5 +1,5 @@
 import type { RootsAvatarType } from "@/lib/avatar";
-import type { ProfileCharacterLayer } from "@/lib/profileCharacter";
+import { getProfileCharacterPetAssetVersion, type ProfileCharacterLayer } from "@/lib/profileCharacter";
 import type { RewardMapKind } from "@/lib/rewardMaps";
 import { getAdventHeartShopItemMetadata } from "@/lib/adventHeartShop";
 import {
@@ -263,6 +263,9 @@ const CHARACTER_SLOT_CONFIG: Record<HeartShopCharacterSlot, {
 }> = {
   background: { price: 0, directory: "backgrounds", filePrefix: "background", zIndex: -10, sortOffset: 0 },
   pet: { price: 150, directory: "pets", filePrefix: "pet", zIndex: 25, sortOffset: 800 },
+  // Positive so decorations stay out of square-background selection. Sort them
+  // before every pet, including pets that also draw behind the character.
+  decoration: { price: 0, directory: "decorations", filePrefix: "decoration", zIndex: 1, sortOffset: 1000 },
   bottom: { price: 30, directory: "bottoms", filePrefix: "bottom", zIndex: 10, sortOffset: 0 },
   shoes: { price: 30, directory: "shoes", filePrefix: "shoes", zIndex: 5, sortOffset: 100 },
   top: { price: 30, directory: "tops", filePrefix: "top", zIndex: 30, sortOffset: 200 },
@@ -497,7 +500,9 @@ function createCharacterCatalogItem(itemId: HeartShopCharacterItemId): HeartShop
   const layerPath = avatarType === "shared"
     ? slot === "background"
       ? `${sharedLayerPath}?v=${isLatestProfileBackground || isNewestTravelBackground || isAdditionalTravelBackground ? profileBackgroundAssetVersion : isTravelBackground ? HEART_SHOP_TRAVEL_BACKGROUND_ASSET_VERSION : HEART_SHOP_PROFILE_BACKGROUND_ASSET_VERSION}`
-      : sharedLayerPath
+      : slot === "pet" && getProfileCharacterPetAssetVersion(itemId)
+        ? `${sharedLayerPath}?v=${getProfileCharacterPetAssetVersion(itemId)}`
+        : sharedLayerPath
     : isWinterTop
       ? `${characterLayerPath}?v=${HEART_SHOP_WINTER_TOP_ASSET_VERSION}`
       : isNewestMuffler

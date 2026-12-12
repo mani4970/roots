@@ -32,6 +32,7 @@ export type HeartShopMapItemId = (typeof HEART_SHOP_MAP_ITEM_IDS)[number];
 export type HeartShopCharacterSlot =
   | "background"
   | "pet"
+  | "decoration"
   | "bottom"
   | "shoes"
   | "top"

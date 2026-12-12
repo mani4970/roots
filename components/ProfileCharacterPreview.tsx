@@ -6,7 +6,7 @@ import {
   PROFILE_CHARACTER_CANVAS,
   filterProfileCharacterLayers,
   getProfileCharacterBaseImageSrc,
-  getProfileCharacterPetLayout,
+  getProfileCharacterLayerLayout,
   type ProfileCharacterLayer,
 } from "@/lib/profileCharacter";
 
@@ -59,12 +59,14 @@ function getCharacterGroundY(
   return ROOTSWOMAN_SHOES_GROUND_Y[shoesLayer.id] ?? 1333;
 }
 
-function getPetLayerStyle(
-  layerId: string,
+function getFloorLayerStyle(
+  layer: ProfileCharacterLayer,
   avatarType: RootsAvatarType,
   layers: readonly ProfileCharacterLayer[],
 ): CSSProperties {
-  const { scale, shiftX, groundY } = getProfileCharacterPetLayout(layerId);
+  const layout = getProfileCharacterLayerLayout(layer);
+  if (!layout) return {};
+  const { scale, shiftX, groundY } = layout;
   const groundShiftY = getCharacterGroundY(avatarType, layers) - groundY;
   return {
     transformOrigin: `${(PET_LAYER_ORIGIN_X / PROFILE_CHARACTER_CANVAS.width) * 100}% ${(groundY / PROFILE_CHARACTER_CANVAS.height) * 100}%`,
@@ -87,7 +89,7 @@ export default function ProfileCharacterPreview({
   const hasSquareBackground = backgroundLayers.some(layer => layer.slot === "background");
   const hasJesusPhotoBackground = backgroundLayers.some(layer => layer.id === "shared_background_15");
   const hasWidePet = foregroundLayers.some(layer =>
-    layer.slot === "pet" && getProfileCharacterPetLayout(layer.id).requiresSquareCanvas,
+    getProfileCharacterLayerLayout(layer)?.requiresSquareCanvas,
   );
   const useSquareCanvas = hasSquareBackground || forceSquareCanvas || hasWidePet;
   const characterLayerStyle: CSSProperties = useSquareCanvas
@@ -177,10 +179,8 @@ export default function ProfileCharacterPreview({
           style={{
             position: "absolute",
             ...characterLayerStyle,
-            ...(layer.slot === "pet"
-              ? getPetLayerStyle(layer.id, normalizedAvatarType, foregroundLayers)
-              : {}),
-            zIndex: layer.slot === "pet" && getProfileCharacterPetLayout(layer.id).behindCharacter
+            ...getFloorLayerStyle(layer, normalizedAvatarType, foregroundLayers),
+            zIndex: getProfileCharacterLayerLayout(layer)?.behindCharacter
               ? -1
               : layer.zIndex ?? 10,
             objectFit: "contain",

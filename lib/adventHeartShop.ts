@@ -40,7 +40,7 @@ const items = {
     },
   },
   advent_2026_tree: {
-    slot: "pet",
+    slot: "decoration",
     names: { ko: "성탄트리 프로필 소품", en: "Christmas Tree Profile Decoration", de: "Weihnachtsbaum-Profildeko", fr: "Décoration de profil Sapin de Noël", es: "Decoración de perfil de árbol de Navidad" },
     layers: { shared: { file: "tree.webp", crop: [665, 728, 300, 540] } },
   },

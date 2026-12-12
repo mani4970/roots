@@ -83,7 +83,8 @@ type HeartShopOwnedCharacterCategory =
   | "hair"
   | "accessories"
   | "backgrounds"
-  | "pets";
+  | "pets"
+  | "decorations";
 
 function isOwnedCharacterItemInCategory(
   item: HeartShopCharacterCatalogItem,
@@ -96,6 +97,7 @@ function isOwnedCharacterItemInCategory(
   if (category === "shoes") return item.slot === "shoes";
   if (category === "backgrounds") return item.slot === "background";
   if (category === "pets") return item.slot === "pet";
+  if (category === "decorations") return item.slot === "decoration";
   if (category === "hair") return item.slot === "hair";
   return item.slot === "headwear"
     || item.slot === "eyewear"
@@ -134,6 +136,7 @@ function haveSameItemIds(
 const CHARACTER_CATEGORY_SLOT: Partial<Record<ProfileCharacterCategory, HeartShopCharacterSlot>> = {
   backgrounds: "background",
   pets: "pet",
+  decorations: "decoration",
   tops: "top",
   bottoms: "bottom",
   shoes: "shoes",
@@ -589,7 +592,7 @@ export default function HeartShopModal({
     setActiveTab(target ? "owned" : "character");
     setActiveCharacterCategory("all");
     setActiveOwnedSection(target && isHeartShopMapCatalogItem(target) ? "map" : "character");
-    const ownedCategories: HeartShopOwnedCharacterCategory[] = ["tops", "bottoms", "dresses", "shoes", "hair", "backgrounds", "pets", "accessories"];
+    const ownedCategories: HeartShopOwnedCharacterCategory[] = ["tops", "bottoms", "dresses", "shoes", "hair", "backgrounds", "pets", "decorations", "accessories"];
     const targetCategory = target && isHeartShopCharacterCatalogItem(target)
       ? ownedCategories.find(category => isOwnedCharacterItemInCategory(target, category))
       : null;
@@ -1162,6 +1165,7 @@ export default function HeartShopModal({
     { id: "accessories", label: text.ownedAccessoriesCategoryLabel },
     { id: "backgrounds", label: profileText.categories.backgrounds },
     { id: "pets", label: profileText.categories.pets },
+    { id: "decorations", label: profileText.categories.decorations },
   );
   function renderCharacterPreview(item: HeartShopCharacterCatalogItem, width: string | number) {
     return (
