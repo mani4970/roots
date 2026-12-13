@@ -16,12 +16,12 @@ export type ProfileCharacterLayer = {
   compatibleAvatarTypes?: readonly RootsAvatarType[];
 };
 
-// Refresh only the four approved replacement pets; existing owners keep IDs
+// Refresh only the five approved replacement pets; existing owners keep IDs
 // and equipment, while both live layers and saved avatars reload the artwork.
 export function getProfileCharacterPetAssetVersion(layerId: string): string | null {
-  return layerId === "shared_pet_10" || layerId === "shared_pet_12"
+  return layerId === "shared_pet_10" || layerId === "shared_pet_11" || layerId === "shared_pet_12"
     || layerId === "shared_pet_13" || layerId === "shared_pet_14"
-    ? "20261212_hindungi_v1"
+    ? "20261213_donki_chichi_v1"
     : null;
 }
 

@@ -13,8 +13,9 @@ const TREE = 'advent_2026_tree';
 // Approved WebP artwork's opaque (alpha >= 128) bounds. Faint export noise is
 // not part of the animal's feet; every refreshed pet keeps the 1268px floor.
 const REFRESHED_PET_BOUNDS = {
-  shared_pet_10:[662,1005,955,1268], shared_pet_12:[582,978,955,1268],
-  shared_pet_13:[610,981,955,1268], shared_pet_14:[683,872,953,1268],
+  shared_pet_10:[710,1005,907,1268], shared_pet_11:[734,968,926,1268],
+  shared_pet_12:[630,978,907,1268], shared_pet_13:[655,981,910,1268],
+  shared_pet_14:[711,872,925,1268],
 };
 const plain = value => JSON.parse(JSON.stringify(value));
 const source = fs.readFileSync(path.join(ROOT, 'components/HeartShopModal.tsx'), 'utf8');
@@ -220,9 +221,10 @@ async function run() {
     assert.equal(futureDecoration.requiresSquareCanvas,false,'Only the approved tree is enlarged');
   });
 
-  await test('only the four refreshed pets get fresh asset and avatar versions with complete thumbnails', () => {
+  await test('all five approved pets get fresh asset and avatar versions with complete thumbnails', () => {
     const refreshed = new Map([
       ['shared_pet_10',{x:630,y:890,width:396,height:396}],
+      ['shared_pet_11',{x:665,y:940,width:345,height:345}],
       ['shared_pet_12',{x:561,y:943,width:412,height:360}],
       ['shared_pet_13',{x:590,y:929,width:394,height:358}],
       ['shared_pet_14',{x:602,y:854,width:432,height:432}],
@@ -233,7 +235,7 @@ async function run() {
       const version=layout.getProfileCharacterPetAssetVersion(id);
       const query=new URLSearchParams(item.layerPath.split('?')[1]??'');
       if (expected) {
-        assert.equal(version,'20261212_hindungi_v1');
+        assert.equal(version,'20261213_donki_chichi_v1');
         assert.equal(query.get('v'),version,'Existing owners receive the refreshed image URL');
         assert.equal(layout.getProfileCharacterPetLayout(id).version,version,'Saved avatars receive the same refresh version');
         const thumbnail=art({item,alt:id,maxWidth:100,maxHeight:100});
@@ -351,18 +353,24 @@ async function run() {
       }
     }
   });
-  await test('tree and refreshed-pet versions refresh saved avatars while Toto and older pets stay stable', () => {
+  await test('all five pet versions refresh saved avatars while the tree and older pets stay stable', () => {
     for (const avatarType of ['rootsman','rootswoman']) {
-      const pet = 'shared_pet_10', base = avatar.getProfileCharacterAvatarSignature(avatarType, [pet]);
-      assert.equal(base, `20260722_v1:20261212_hindungi_v1:${avatarType}:${pet}`);
-      for (const unchangedPet of ['shared_pet_01','shared_pet_11'])
-        assert.equal(avatar.getProfileCharacterAvatarSignature(avatarType,[unchangedPet]),
-          `20260722_v1:20260808_v1:${avatarType}:${unchangedPet}`);
       const treeVersion = layout.getProfileCharacterLayerLayout({ id: TREE, slot: 'decoration' }).version;
-      const combined = avatar.getProfileCharacterAvatarSignature(avatarType, [pet, TREE]);
-      assert.ok(combined.includes(treeVersion));
-      assert.equal(combined, avatar.getProfileCharacterAvatarSignature(avatarType, [TREE,pet]));
-      assert.notEqual(combined, base);
+      assert.equal(treeVersion,'20261212_tree_v3','The approved tree B layout is unchanged');
+      for (const pet of Object.keys(REFRESHED_PET_BOUNDS)) {
+        const base=avatar.getProfileCharacterAvatarSignature(avatarType,[pet]);
+        assert.equal(base,`20260722_v1:20261213_donki_chichi_v1:${avatarType}:${pet}`);
+        const combined=avatar.getProfileCharacterAvatarSignature(avatarType,[pet,TREE]);
+        assert.ok(combined.includes(treeVersion));
+        assert.equal(combined,avatar.getProfileCharacterAvatarSignature(avatarType,[TREE,pet]));
+        assert.notEqual(combined,base);
+      }
+      for (let i=1;i<=9;i++) {
+        const unchangedPet=`shared_pet_${String(i).padStart(2,'0')}`;
+        const version=i===5||i===6?'20260911_v3':'20260808_v1';
+        assert.equal(avatar.getProfileCharacterAvatarSignature(avatarType,[unchangedPet]),
+          `20260722_v1:${version}:${avatarType}:${unchangedPet}`);
+      }
     }
   });
   await test('actual owned-item toggle keeps pet while enabling or disabling the tree and switches pets independently', async () => {
