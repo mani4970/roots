@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex,nofollow,noarchive">
-  <meta name="theme-color" content="#213e40">
+  <meta name="theme-color" content="#525e57">
   <title>2027 올해의 말씀 카드 · Christian Roots 미리보기</title>
   <style>
     :root{color-scheme:light;--green:#57765c;--deep:#36543c;--ink:#28362c;--paper:#fffdf8;--line:#d5ddd2;
@@ -12,7 +12,7 @@
     *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
     body,h1,p,figure{margin:0}
     body{font-family:Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans CJK KR","Malgun Gothic",sans-serif;
-      color:var(--ink);background:#243e40;-webkit-font-smoothing:antialiased;text-align:center;word-break:keep-all}
+      color:var(--ink);background:#525e57;-webkit-font-smoothing:antialiased;text-align:center;word-break:keep-all}
     button,select{font:inherit;cursor:pointer;color:inherit;touch-action:manipulation}
     button{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:0;background:none;padding:0;min-height:44px}
     button:disabled{cursor:default}
@@ -20,8 +20,7 @@
     svg{display:block}
     .icon{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
     [hidden]{display:none!important}
-    #land,#spark{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
-    #land{background:linear-gradient(#1b3841,#687f71 53%,#efc68b 73%,#243e40 85%)}
+    #spark{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
     #spark{z-index:5}
     main{isolation:isolate;display:grid;grid-template-columns:minmax(0,1fr);place-items:center;align-content:center;min-height:100vh;min-height:100svh;
       padding:var(--safe-t) 12px var(--safe-b);position:relative;gap:18px}
@@ -48,7 +47,8 @@
     @media(hover:hover){.solid:hover{background:#43664a}.line:hover,#close:hover{background:#e8eee6}.ghost:hover{background:#ffffff18}}
     #draw{width:100%;margin-top:27px}
     #error{font-size:14px;line-height:1.5;color:#904632;margin-top:12px}
-    #dialog.playing{padding:0; width:min(100%,442px,calc((100svh - 260px - var(--safe-t) - var(--safe-b)) * .778 + 34px));min-width:min(100%,300px)}
+    /* Keep the same maximum card width as the selected 390px comparison. */
+    #dialog.playing{padding:0; width:min(100%,424px,calc((100svh - 260px - var(--safe-t) - var(--safe-b)) * .778 + 34px));min-width:min(100%,300px)}
     #theatre{position:relative;padding:0 16px 16px}
     #blessing{height:80px;display:grid;place-content:center;font-size:16px;line-height:1.5;font-weight:600;letter-spacing:-.03em}
     #stage{width:100%;aspect-ratio:760/976;position:relative;isolation:isolate;touch-action:pan-y}
@@ -125,7 +125,7 @@
     <symbol id="deck" viewBox="0 0 24 24"><rect x="9" y="3" rx="2" width="12" height="16"/><path d="m5 7-2 1a2 2 0 0 0-1 2l2 10a2 2 0 0 0 2 1.5l8-1"/></symbol>
   </defs>
 </svg>
-<canvas id="land" aria-hidden="true"></canvas>
+
 <main>
   <section id="dialog" class="window" aria-label="2027년 올해의 말씀 카드">
     <button id="close" aria-label="닫기"><svg class="icon"><use href="#x"/></svg></button>
@@ -186,7 +186,7 @@
     <div id="tools">
       <button id="reset" class="ghost" hidden><svg class="icon"><use href="#refresh"/></svg>다시 뽑기</button>
       <i class="sep" id="divider" hidden></i>
-      <button id="all" class="ghost"><svg class="icon"><use href="#deck"/></svg>35장 모두 보기</button>
+      <button id="all" class="ghost"><svg class="icon"><use href="#deck"/></svg>50장 모두 보기</button>
       <div id="browse" hidden>
         <button id="prev" class="ghost" aria-label="이전 말씀"><svg class="icon"><use href="#left"/></svg></button>
         <label class="chooser"><span id="counter"></span><svg class="icon" style="transform:rotate(90deg)"><use href="#right"/></svg>
@@ -204,7 +204,7 @@
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
-const refs = [["이사야",43,19,19],["고린도후서",5,17,17],["예레미야애가",3,22,23],["빌립보서",1,6,6],["빌립보서",3,13,14],["로마서",12,2,2],["잠언",3,5,6],["잠언",16,3,3],["잠언",16,9,9],["시편",37,5,5],["시편",119,105,105],["마태복음",6,33,33],["여호수아",1,9,9],["이사야",41,10,10],["신명기",31,8,8],["이사야",40,31,31],["시편",121,7,8],["시편",23,1,1],["마태복음",11,28,28],["요한복음",14,27,27],["빌립보서",4,6,7],["베드로전서",5,7,7],["예레미야",29,11,11],["로마서",8,28,28],["로마서",15,13,13],["스바냐",3,17,17],["민수기",6,24,26],["데살로니가전서",5,16,18],["갈라디아서",6,9,9],["고린도전서",16,14,14],["야고보서",1,5,5],["미가",6,8,8],["골로새서",3,23,23],["시편",90,12,12],["시편",51,10,10]];
+const refs = [["이사야",43,19,19],["고린도후서",5,17,17],["예레미야애가",3,22,23],["빌립보서",1,6,6],["빌립보서",3,13,14],["로마서",12,2,2],["잠언",3,5,6],["잠언",16,3,3],["잠언",16,9,9],["시편",37,5,5],["시편",119,105,105],["마태복음",6,33,33],["여호수아",1,9,9],["이사야",41,10,10],["신명기",31,8,8],["이사야",40,31,31],["시편",121,7,8],["시편",23,1,1],["마태복음",11,28,28],["요한복음",14,27,27],["빌립보서",4,6,7],["베드로전서",5,7,7],["예레미야",29,11,11],["로마서",8,28,28],["로마서",15,13,13],["스바냐",3,17,17],["민수기",6,24,26],["데살로니가전서",5,16,18],["갈라디아서",6,9,9],["고린도전서",16,14,14],["야고보서",1,5,5],["미가",6,8,8],["골로새서",3,23,23],["시편",90,12,12],["시편",51,10,10],["시편",19,14,14],["시편",34,18,18],["시편",119,18,18],["잠언",4,23,23],["하박국",3,17,18],["마태복음",5,9,9],["누가복음",6,31,31],["요한복음",13,34,34],["요한복음",15,5,5],["로마서",12,15,15],["갈라디아서",5,22,23],["에베소서",4,32,32],["골로새서",2,6,7],["골로새서",4,2,2],["야고보서",1,22,22]];
 const texts = null;
 const logo = ["M523 -63C437 0 371 26 301 26C222 26 167 -34 158 -129C140 -337 268 -544 416 -544C476 -544 509 -507 522 -428L591 -491C584 -523 576 -539 563 -554C542 -577 505 -591 465 -591C378 -591 281 -540 201 -452C113 -355 68 -222 80 -92C89 11 152 73 247 73C334 73 438 33 519 -33ZM596 9 664 -20 702 -253C712 -260 720 -265 725 -268C749 -285 766 -296 770 -298C833 -334 833 -334 842 -334C848 -334 853 -328 854 -319C856 -305 853 -286 844 -233C825 -120 817 -55 819 -28C821 -15 826 -4 838 15C891 -13 960 -59 1010 -99L1014 -128C936 -79 921 -71 908 -71C899 -71 892 -81 890 -97C888 -124 891 -144 918 -291C935 -388 935 -388 935 -394C934 -404 925 -411 912 -411C890 -411 828 -375 708 -292L730 -426C745 -524 752 -555 763 -580C774 -608 794 -621 821 -621C834 -621 842 -620 882 -612L919 -673C901 -677 893 -678 877 -678C823 -678 795 -663 728 -599C680 -553 674 -536 655 -404ZM1051 10 1125 -19 1175 -304C1206 -330 1228 -339 1255 -339C1277 -339 1291 -331 1311 -308L1333 -403C1314 -409 1305 -411 1295 -411C1276 -411 1257 -402 1232 -383C1219 -373 1207 -363 1194 -354C1189 -349 1182 -344 1176 -340L1183 -400C1182 -406 1176 -411 1169 -411C1156 -411 1072 -368 1014 -332L1014 -305C1069 -333 1070 -334 1083 -334C1096 -334 1103 -327 1104 -313C1105 -299 1099 -253 1091 -209ZM1478 -616C1452 -594 1430 -576 1413 -564C1422 -543 1433 -526 1458 -494C1483 -519 1486 -522 1518 -548C1514 -554 1512 -558 1503 -571C1496 -583 1495 -583 1485 -603ZM1561 -116 1544 -107C1479 -69 1467 -64 1455 -64C1444 -64 1436 -75 1435 -92C1433 -109 1433 -109 1454 -241C1478 -393 1478 -393 1477 -401C1476 -407 1471 -411 1464 -411C1447 -411 1391 -378 1314 -323L1314 -295C1372 -328 1375 -329 1384 -329C1392 -329 1397 -323 1398 -312C1399 -298 1397 -284 1388 -227C1356 -53 1356 -53 1359 -27C1361 -3 1371 13 1386 13C1403 13 1429 0 1479 -34C1497 -46 1515 -58 1533 -71C1541 -76 1548 -81 1559 -88ZM1536 -83C1535 -74 1535 -66 1536 -60C1540 -16 1572 13 1616 13C1648 13 1689 1 1719 -18C1776 -52 1807 -103 1802 -153C1799 -190 1792 -198 1732 -233C1696 -255 1680 -274 1678 -300C1675 -334 1701 -364 1735 -364C1758 -364 1777 -353 1801 -325C1832 -358 1832 -358 1843 -377C1821 -401 1801 -411 1773 -411C1700 -411 1614 -325 1620 -258C1623 -227 1641 -203 1681 -176C1734 -141 1742 -132 1744 -107C1748 -71 1705 -29 1666 -29C1644 -29 1626 -41 1614 -63C1606 -78 1603 -93 1598 -128C1588 -119 1581 -114 1577 -111C1569 -106 1561 -101 1552 -95C1551 -95 1543 -88 1536 -83ZM2172 -126C2100 -80 2069 -64 2055 -64C2042 -64 2024 -89 2022 -111C2021 -125 2021 -128 2035 -223C2038 -241 2041 -260 2043 -279C2044 -282 2046 -298 2047 -307C2081 -308 2112 -310 2146 -312L2181 -341H2053C2056 -364 2058 -371 2059 -386C2061 -396 2066 -423 2075 -477L2079 -503L2063 -494C2057 -492 2049 -488 2039 -483C2032 -479 2024 -476 2017 -472C2013 -470 2009 -468 2003 -466L1998 -425L1991 -377L1986 -341C1977 -340 1971 -340 1968 -340H1944C1942 -340 1937 -340 1929 -339C1925 -336 1921 -333 1920 -333C1917 -331 1912 -326 1902 -318C1900 -317 1896 -312 1888 -307H1912H1958H1980L1974 -263C1947 -86 1947 -86 1950 -54C1953 -22 1977 13 1996 13C2018 13 2082 -28 2172 -101ZM2358 -616C2332 -594 2310 -576 2293 -564C2302 -543 2313 -526 2338 -494C2363 -519 2366 -522 2398 -548C2394 -554 2392 -558 2383 -571C2376 -583 2375 -583 2365 -603ZM2441 -116 2424 -107C2359 -69 2347 -64 2335 -64C2324 -64 2316 -75 2315 -92C2313 -109 2313 -109 2334 -241C2358 -393 2358 -393 2357 -401C2356 -407 2351 -411 2344 -411C2327 -411 2271 -378 2194 -323L2194 -295C2252 -328 2255 -329 2264 -329C2272 -329 2277 -323 2278 -312C2279 -298 2277 -284 2268 -227C2236 -53 2236 -53 2239 -27C2241 -3 2251 13 2266 13C2283 13 2309 0 2359 -34C2377 -46 2395 -58 2413 -71C2421 -76 2428 -81 2439 -88ZM2860 -131C2792 -81 2776 -71 2766 -71C2759 -71 2753 -79 2752 -91C2749 -118 2763 -223 2788 -360C2797 -376 2799 -378 2813 -396C2764 -407 2730 -411 2686 -411C2645 -411 2625 -407 2602 -391C2568 -370 2528 -339 2517 -325C2483 -283 2454 -148 2461 -67C2465 -19 2484 13 2509 13C2531 13 2562 -7 2679 -97C2673 -46 2671 -21 2672 -8C2674 6 2680 13 2690 13C2703 13 2711 9 2778 -38C2810 -61 2827 -74 2862 -101ZM2684 -138C2651 -112 2634 -99 2633 -98C2602 -77 2577 -64 2564 -64C2547 -64 2537 -82 2534 -114C2529 -165 2538 -231 2559 -289C2578 -344 2598 -365 2632 -365C2650 -365 2685 -360 2718 -352C2705 -280 2700 -253 2700 -248C2696 -223 2693 -198 2690 -172C2689 -167 2687 -155 2684 -138ZM2962 -19 3000 -254 3024 -270C3111 -328 3122 -334 3136 -334C3142 -334 3146 -329 3147 -321C3149 -305 3144 -276 3125 -154C3111 -66 3109 -48 3110 -29C3112 -15 3117 -3 3129 16C3173 -4 3239 -48 3304 -100L3308 -128C3217 -72 3210 -69 3200 -69C3190 -69 3183 -79 3181 -96C3179 -123 3181 -140 3211 -299C3228 -388 3228 -388 3228 -394C3227 -405 3219 -411 3207 -411C3185 -411 3182 -409 3080 -343C3042 -318 3018 -302 3007 -294C3013 -329 3022 -390 3021 -398C3020 -406 3015 -411 3007 -411C2996 -411 2931 -376 2857 -330L2854 -304C2915 -333 2919 -334 2928 -334C2935 -334 2940 -328 2941 -320C2943 -298 2932 -218 2915 -125L2899 -44C2898 -37 2894 -18 2890 10ZM3518 -1C3571 0 3571 0 3577 0C3629 0 3719 -2 3749 -4L3819 -42C3797 -43 3776 -43 3776 -43L3718 -44L3687 -45C3790 -158 3795 -167 3815 -295C3829 -295 3835 -289 3844 -261C3903 -81 3938 0 3984 61C4033 125 4095 156 4174 156C4230 156 4263 144 4315 103L4261 42C4234 101 4208 124 4169 124C4121 124 4074 75 4023 -25C3991 -88 3957 -167 3899 -310C3954 -328 3976 -339 4006 -360C4050 -391 4073 -437 4068 -484C4063 -547 4011 -581 3919 -581C3907 -581 3882 -580 3861 -579L3866 -611L3779 -568C3617 -541 3537 -464 3548 -347C3550 -321 3555 -304 3569 -267L3649 -310C3637 -344 3634 -360 3631 -384C3627 -432 3639 -470 3667 -499C3693 -524 3720 -535 3783 -543L3774 -483C3760 -400 3747 -323 3734 -239C3708 -70 3683 -44 3553 -45ZM3856 -551H3888C3949 -551 3977 -528 3982 -473C3987 -422 3964 -375 3925 -349C3896 -331 3873 -324 3819 -318ZM4402 -411C4362 -411 4301 -382 4246 -338C4186 -290 4150 -186 4159 -86C4165 -26 4202 13 4255 13C4283 13 4311 3 4354 -21C4402 -49 4432 -74 4448 -97C4483 -152 4506 -250 4500 -319C4495 -373 4455 -411 4402 -411ZM4354 -364C4394 -364 4423 -326 4428 -265C4432 -222 4423 -171 4403 -122C4379 -65 4346 -34 4308 -34C4267 -34 4238 -71 4232 -128C4222 -244 4284 -364 4354 -364ZM4802 -411C4762 -411 4701 -382 4646 -338C4586 -290 4550 -186 4559 -86C4565 -26 4602 13 4655 13C4683 13 4711 3 4754 -21C4802 -49 4832 -74 4848 -97C4883 -152 4906 -250 4900 -319C4895 -373 4855 -411 4802 -411ZM4754 -364C4794 -364 4823 -326 4828 -265C4832 -222 4823 -171 4803 -122C4779 -65 4746 -34 4708 -34C4667 -34 4638 -71 4632 -128C4622 -244 4684 -364 4754 -364ZM5232 -126C5160 -80 5129 -64 5115 -64C5102 -64 5084 -89 5082 -111C5081 -125 5081 -128 5095 -223C5098 -241 5101 -260 5103 -279C5104 -282 5106 -298 5107 -307C5141 -308 5172 -310 5206 -312L5241 -341H5113C5116 -364 5118 -371 5119 -386C5121 -396 5126 -423 5135 -477L5139 -503L5123 -494C5117 -492 5109 -488 5099 -483C5092 -479 5084 -476 5077 -472C5073 -470 5069 -468 5063 -466L5058 -425L5051 -377L5046 -341C5037 -340 5031 -340 5028 -340H5004C5002 -340 4997 -340 4989 -339C4985 -336 4981 -333 4980 -333C4977 -331 4972 -326 4962 -318C4960 -317 4956 -312 4948 -307H4972H5018H5040L5034 -263C5007 -86 5007 -86 5010 -54C5013 -22 5037 13 5056 13C5078 13 5142 -28 5232 -101ZM5236 -83C5235 -74 5235 -66 5236 -60C5240 -16 5272 13 5316 13C5348 13 5389 1 5419 -18C5476 -52 5507 -103 5502 -153C5499 -190 5492 -198 5432 -233C5396 -255 5380 -274 5378 -300C5375 -334 5401 -364 5435 -364C5458 -364 5477 -353 5501 -325C5532 -358 5532 -358 5543 -377C5521 -401 5501 -411 5473 -411C5400 -411 5314 -325 5320 -258C5323 -227 5341 -203 5381 -176C5434 -141 5442 -132 5444 -107C5448 -71 5405 -29 5366 -29C5344 -29 5326 -41 5314 -63C5306 -78 5303 -93 5298 -128C5288 -119 5281 -114 5277 -111C5269 -106 5261 -101 5252 -95C5251 -95 5243 -88 5236 -83Z",61,-694,5498,866];
 const greeting = ["M363 -322C367 -341 369 -354 371 -359C375 -383 378 -406 382 -429C386 -453 390 -477 395 -501C396 -505 397 -519 400 -538L436 -571C409 -573 391 -573 377 -573C279 -573 214 -555 164 -515C113 -475 93 -429 99 -366C100 -350 103 -340 112 -316L184 -341C172 -373 169 -388 167 -410C162 -465 182 -505 220 -523C244 -533 268 -536 329 -536C318 -487 318 -482 296 -349L291 -320L259 -282L285 -280C254 -94 234 -67 127 -67C111 -67 99 -67 74 -69L33 -4C55 -1 64 0 82 0C114 0 139 -3 158 -10C188 -19 235 -59 282 -113C330 -168 332 -174 356 -278C479 -286 515 -288 571 -289C568 -268 565 -254 565 -248L549 -163C527 -23 527 -23 528 -10C529 1 540 11 552 11C559 11 569 9 580 6C605 -1 621 -4 728 -24L744 -49C692 -44 675 -43 649 -43C629 -43 616 -53 615 -70C612 -101 612 -101 654 -350C697 -573 697 -573 708 -592C721 -616 737 -626 765 -626C785 -626 796 -624 819 -616L848 -671C829 -677 821 -678 803 -678C790 -678 780 -677 770 -674C746 -666 699 -626 660 -581C624 -538 612 -512 600 -450L582 -353C582 -350 579 -339 576 -322ZM1158 -131C1090 -81 1074 -71 1064 -71C1057 -71 1051 -79 1050 -91C1047 -118 1061 -223 1086 -360C1095 -376 1097 -378 1111 -396C1062 -407 1028 -411 984 -411C943 -411 923 -407 900 -391C866 -370 826 -339 815 -325C781 -283 752 -148 759 -67C763 -19 782 13 807 13C829 13 860 -7 977 -97C971 -46 969 -21 970 -8C972 6 978 13 988 13C1001 13 1009 9 1076 -38C1108 -61 1125 -74 1160 -101ZM982 -138C949 -112 932 -99 931 -98C900 -77 875 -64 862 -64C845 -64 835 -82 832 -114C827 -165 836 -231 857 -289C876 -344 896 -365 930 -365C948 -365 983 -360 1016 -352C1003 -280 998 -253 998 -248C994 -223 991 -198 988 -172C987 -167 985 -155 982 -138ZM1137 213 1110 245C1128 246 1140 246 1144 246L1216 247L1280 248C1288 248 1302 248 1327 247L1356 222L1243 216C1251 155 1254 126 1257 110C1260 89 1262 68 1265 46L1272 3C1293 7 1304 8 1321 8C1376 8 1386 3 1458 -62C1490 -89 1501 -103 1513 -132C1539 -197 1553 -275 1548 -332C1544 -380 1520 -411 1487 -411C1463 -411 1430 -396 1392 -366C1351 -334 1326 -314 1315 -307C1324 -366 1328 -396 1328 -398C1328 -404 1320 -411 1313 -411C1303 -411 1226 -368 1156 -324L1152 -298C1159 -301 1172 -307 1192 -315C1210 -324 1214 -325 1222 -325C1234 -325 1242 -315 1243 -297C1247 -261 1211 -4 1173 211ZM1287 -98 1296 -166 1305 -231C1306 -236 1308 -249 1310 -267C1386 -327 1416 -344 1442 -344C1462 -344 1477 -323 1480 -289C1484 -244 1475 -187 1455 -133C1433 -73 1402 -44 1361 -44C1336 -44 1308 -52 1283 -66ZM1575 213 1548 245C1566 246 1578 246 1582 246L1654 247L1718 248C1726 248 1740 248 1765 247L1794 222L1681 216C1689 155 1692 126 1695 110C1698 89 1700 68 1703 46L1710 3C1731 7 1742 8 1759 8C1814 8 1824 3 1896 -62C1928 -89 1939 -103 1951 -132C1977 -197 1991 -275 1986 -332C1982 -380 1958 -411 1925 -411C1901 -411 1868 -396 1830 -366C1789 -334 1764 -314 1753 -307C1762 -366 1766 -396 1766 -398C1766 -404 1758 -411 1751 -411C1741 -411 1664 -368 1594 -324L1590 -298C1597 -301 1610 -307 1630 -315C1648 -324 1652 -325 1660 -325C1672 -325 1680 -315 1681 -297C1685 -261 1649 -4 1611 211ZM1725 -98 1734 -166 1743 -231C1744 -236 1746 -249 1748 -267C1824 -327 1854 -344 1880 -344C1900 -344 1915 -323 1918 -289C1922 -244 1913 -187 1893 -133C1871 -73 1840 -44 1799 -44C1774 -44 1746 -52 1721 -66ZM2005 241C2037 245 2079 248 2115 248C2185 248 2223 229 2275 168C2327 105 2331 95 2351 -68C2371 -228 2384 -302 2408 -415C2395 -408 2385 -402 2381 -400L2348 -383C2339 -379 2333 -376 2327 -372L2321 -336L2307 -254L2295 -172L2287 -129C2193 -67 2188 -64 2170 -64C2158 -64 2148 -77 2146 -96C2144 -124 2149 -160 2172 -292C2187 -392 2187 -392 2186 -399C2185 -406 2180 -411 2174 -411C2163 -411 2103 -378 2022 -328L2022 -301C2070 -326 2077 -329 2088 -329C2098 -329 2104 -324 2105 -314C2106 -296 2102 -267 2086 -178C2069 -87 2067 -70 2069 -43C2072 -10 2089 13 2109 13C2121 13 2135 6 2167 -15C2248 -69 2248 -69 2287 -99L2281 -46C2264 97 2260 115 2251 141C2237 176 2207 191 2151 191C2121 191 2099 187 2039 173ZM2628 0C2654 2 2667 3 2683 3C2726 3 2753 -3 2777 -19C2824 -49 2867 -119 2892 -204C2904 -246 2908 -268 2935 -442C2970 -334 2970 -333 2985 -287C3024 -172 3059 -86 3097 -22C3169 102 3263 163 3381 163C3432 163 3467 154 3510 128L3478 39C3454 109 3428 136 3384 136C3321 136 3259 87 3199 -10C3208 -96 3213 -135 3229 -240C3257 -414 3272 -486 3298 -552C3315 -595 3338 -610 3384 -610C3392 -610 3398 -610 3411 -608L3442 -675C3430 -676 3419 -677 3411 -677C3369 -677 3327 -648 3280 -587C3237 -531 3224 -481 3194 -264C3188 -217 3182 -170 3175 -122C3174 -117 3171 -96 3165 -65C3115 -148 3084 -221 2974 -531L2950 -596L2919 -565C2895 -567 2883 -568 2864 -568C2803 -568 2769 -557 2734 -529C2676 -479 2638 -407 2643 -352C2646 -326 2655 -301 2676 -264L2741 -311C2711 -365 2702 -386 2700 -412C2697 -442 2712 -469 2738 -484C2761 -497 2784 -501 2831 -501C2856 -501 2872 -501 2907 -499C2879 -298 2852 -172 2824 -113C2806 -76 2785 -65 2732 -65C2711 -65 2698 -66 2670 -69ZM3654 -137C3580 -69 3539 -44 3501 -44C3475 -44 3454 -61 3444 -87C3439 -103 3437 -114 3434 -143C3478 -172 3504 -192 3559 -236C3610 -277 3627 -310 3623 -355C3620 -390 3597 -411 3561 -411C3539 -411 3524 -406 3502 -393C3466 -371 3434 -344 3416 -320C3382 -274 3358 -164 3366 -83C3371 -24 3405 13 3456 13C3515 13 3587 -31 3655 -108ZM3434 -179C3441 -287 3479 -369 3523 -369C3539 -369 3551 -353 3553 -328C3558 -278 3532 -246 3434 -179ZM3709 -208C3724 -257 3728 -270 3734 -282C3747 -309 3764 -320 3789 -320L3822 -319C3830 -318 3839 -318 3848 -318C3870 -318 3876 -319 3894 -326C3847 -267 3820 -233 3814 -222C3781 -167 3763 -100 3768 -48C3771 -12 3795 13 3827 13C3879 13 3934 -29 4009 -123C4001 -90 3999 -70 4001 -44C4004 -7 4025 13 4060 13C4186 13 4360 -231 4346 -389C4344 -416 4334 -433 4316 -444C4292 -438 4283 -434 4248 -418C4261 -392 4265 -376 4268 -348C4274 -282 4256 -204 4220 -140C4189 -86 4143 -44 4112 -44C4091 -44 4076 -62 4074 -90C4070 -133 4079 -184 4129 -383C4102 -374 4092 -371 4056 -362C4055 -355 4050 -331 4041 -289C4024 -213 4018 -193 4001 -162C3971 -103 3909 -49 3872 -49C3855 -49 3843 -65 3841 -93C3837 -136 3849 -192 3872 -243C3892 -286 3913 -314 3964 -370L3963 -380C3963 -382 3962 -384 3961 -388H3950C3934 -376 3927 -374 3910 -374C3882 -374 3828 -375 3796 -376C3786 -377 3775 -377 3769 -377C3752 -377 3741 -374 3736 -367C3722 -352 3706 -306 3690 -232ZM4564 150C4585 152 4591 152 4611 152C4703 152 4746 143 4785 115C4831 83 4878 -2 4960 -202C5045 -411 5055 -434 5078 -473C5105 -515 5126 -531 5157 -531C5173 -531 5184 -528 5208 -519L5230 -592C5214 -605 5205 -608 5188 -608C5108 -608 5054 -529 4947 -253C4950 -306 4951 -331 4948 -363C4937 -494 4876 -576 4791 -576C4670 -576 4548 -450 4558 -336C4560 -306 4570 -276 4587 -245L4659 -293C4638 -341 4632 -363 4630 -394C4623 -464 4666 -519 4727 -519C4816 -519 4880 -418 4895 -255C4900 -204 4897 -165 4887 -128C4873 -77 4854 -31 4831 7C4798 60 4753 80 4666 80C4649 80 4633 79 4593 76ZM5446 -137C5372 -69 5331 -44 5293 -44C5267 -44 5246 -61 5236 -87C5231 -103 5229 -114 5226 -143C5270 -172 5296 -192 5351 -236C5402 -277 5419 -310 5415 -355C5412 -390 5389 -411 5353 -411C5331 -411 5316 -406 5294 -393C5258 -371 5226 -344 5208 -320C5174 -274 5150 -164 5158 -83C5163 -24 5197 13 5248 13C5307 13 5379 -31 5447 -108ZM5226 -179C5233 -287 5271 -369 5315 -369C5331 -369 5343 -353 5345 -328C5350 -278 5324 -246 5226 -179ZM5896 -131C5828 -81 5812 -71 5802 -71C5795 -71 5789 -79 5788 -91C5785 -118 5799 -223 5824 -360C5833 -376 5835 -378 5849 -396C5800 -407 5766 -411 5722 -411C5681 -411 5661 -407 5638 -391C5604 -370 5564 -339 5553 -325C5519 -283 5490 -148 5497 -67C5501 -19 5520 13 5545 13C5567 13 5598 -7 5715 -97C5709 -46 5707 -21 5708 -8C5710 6 5716 13 5726 13C5739 13 5747 9 5814 -38C5846 -61 5863 -74 5898 -101ZM5720 -138C5687 -112 5670 -99 5669 -98C5638 -77 5613 -64 5600 -64C5583 -64 5573 -82 5570 -114C5565 -165 5574 -231 5595 -289C5614 -344 5634 -365 5668 -365C5686 -365 5721 -360 5754 -352C5741 -280 5736 -253 5736 -248C5732 -223 5729 -198 5726 -172C5725 -167 5723 -155 5720 -138ZM5925 10 5999 -19 6049 -304C6080 -330 6102 -339 6129 -339C6151 -339 6165 -331 6185 -308L6207 -403C6188 -409 6179 -411 6169 -411C6150 -411 6131 -402 6106 -383C6093 -373 6081 -363 6068 -354C6063 -349 6056 -344 6050 -340L6057 -400C6056 -406 6050 -411 6043 -411C6030 -411 5946 -368 5888 -332L5888 -305C5943 -333 5944 -334 5957 -334C5970 -334 5977 -327 5978 -313C5979 -299 5973 -253 5965 -209ZM6235 -68C6246 -45 6268 -14 6289 9C6323 -18 6332 -25 6357 -54C6337 -80 6319 -105 6303 -128C6273 -101 6250 -81 6235 -68ZM6279 -156C6299 -168 6300 -168 6331 -189L6346 -248C6353 -277 6359 -306 6366 -335C6409 -518 6409 -518 6426 -587C6418 -583 6409 -579 6400 -574C6389 -569 6377 -563 6367 -558L6341 -545C6329 -475 6326 -456 6319 -412C6308 -344 6299 -286 6290 -227Z",16,-694,6426,958];
@@ -220,57 +220,6 @@ function lettering([d,x,y,w,h],weight) {
 document.querySelectorAll('.sign').forEach(el => {el.innerHTML=lettering(logo,8)});
 $('salutation').innerHTML=lettering(greeting,16);
 refs.forEach((v,i)=>$('index').add(new Option((i+1)+'. '+title(i),String(i))));
-
-// A quiet, illustrated winter landscape behind the preview dialog.
-function landscape(){
-  const canvas=$('land'), w=innerWidth,h=innerHeight, dpr=Math.min(devicePixelRatio||1,2);
-  canvas.width=w*dpr; canvas.height=h*dpr;
-  const g=canvas.getContext('2d'); g.scale(dpr,dpr);
-  let seed=127;
-  const rnd=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
-  const dawn=g.createRadialGradient(w*.63,h*.67,0,w*.63,h*.67,Math.max(w*.65,h*.76));
-  ['#ffdca3','#c39c76','#537572','#28484d','#142f38'].forEach((c,i)=>dawn.addColorStop([0,.27,.54,.79,1][i],c));
-  g.fillStyle=dawn;g.fillRect(0,0,w,h);
-  function circle(x,y,r,c){g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill()}
-  for(let i=0;i<Math.floor(w*h/3700);i++){
-    const x=rnd()*w,y=rnd()*h*.62,r=.3+rnd()**5*1.6;
-    g.globalAlpha=.35+rnd()*.6;
-    circle(x,y,r,'#fff2cd');
-    if(r>1.36){g.beginPath();g.moveTo(x,y-4*r);g.quadraticCurveTo(x,y,x+2.9*r,y);g.quadraticCurveTo(x,y,x,y+4*r);g.quadraticCurveTo(x,y,x-2.9*r,y);g.quadraticCurveTo(x,y,x,y-4*r);g.fill()}
-  }
-  g.globalAlpha=1;
-  const mx=w*.81,my=h*(w<620 ? .102 : .21),mr=Math.min(w,h)*.044;
-  const shine=g.createRadialGradient(mx,my,5,mx,my,mr*4);shine.addColorStop(0,'#ffecaf49');shine.addColorStop(1,'#ffecaf00');
-  circle(mx,my,mr*4,shine);
-  g.fillStyle='#ffedbd';g.beginPath();g.arc(mx,my,mr,-.15,3.8);g.bezierCurveTo(mx-mr*.82,my+mr*.2,mx+mr*.32,my+mr*.64,mx+mr*.989,my-mr*.149);g.fill();
-  function tree(x,y,t,col){
-    g.fillStyle=col;g.beginPath();g.moveTo(x,y-t);
-    for(let i=1;i<=5;i++){g.lineTo(x+t*.052*i,y-t+t*.18*i);g.lineTo(x+t*.024*i,y-t+t*.176*i)}
-    g.lineTo(x+t*.022,y);g.lineTo(x-t*.022,y);
-    for(let i=5;i>=1;i--){g.lineTo(x-t*.024*i,y-t+t*.176*i);g.lineTo(x-t*.052*i,y-t+t*.18*i)}
-    g.fill()
-  }
-  ['#66837b','#466966','#335757','#24484a','#142f36'].forEach((col,j)=>{
-    const yy=x=>(.53+.093*j+.054*Math.sin(x*5+.89*j)+.034*Math.cos(x*13+2.8*j)+.011*Math.sin(x*29+1.4*j))*h;
-    g.fillStyle=col;g.beginPath();g.moveTo(-2,h+2);
-    for(let p=-2;p<w+6;p+=4)g.lineTo(p,yy(p/w));
-    g.lineTo(w+6,h+2);g.fill();
-    if(j>=1)for(let p=-5;p<w+8;p+=3+rnd()*j*3)tree(p,yy(p/w)+3,(.006+.004*j+.006*j*j*rnd())*h,col);
-    if(j===3 && w>640){
-      const x=w*.16;const y=yy(x/w)+4;
-      g.save();g.translate(x,y);const k=Math.min(1.2,w/1300,h/870);g.scale(k,k);
-      g.fillStyle='#253f42';g.beginPath();g.moveTo(-36,8);g.lineTo(-36,-21);g.lineTo(-1,-33);g.lineTo(30,-19);g.lineTo(30,8);g.fill();
-      g.fillStyle='#1b3c40';g.fillRect(-18,-45,15,51);g.beginPath();g.moveTo(-21,-43);g.lineTo(-11,-73);g.lineTo(0,-43);g.fill();
-      g.fillStyle='#f8ca7b';g.fillRect(-12,-79,2,10);g.fillRect(-15,-76,8,2);
-      for(const a of [-30,-11,6,18]){g.fillRect(a,-14,4,8);circle(a+2,-14,2,'#ffd484')}
-      g.fillRect(-13,-39,5,8);g.restore()
-    }
-  });
-  const fade=g.createLinearGradient(0,h*.62,0,h);fade.addColorStop(0,'#0b202100');fade.addColorStop(1,'#0a1f2c77');
-  g.fillStyle=fade;g.fillRect(0,0,w,h);
-}
-landscape();
-window.addEventListener('resize',landscape);
 
 // Only the private, offline proof has preloaded text. On the app branch,
 // use the existing licensed passage endpoint and keep the cache in memory.
@@ -308,10 +257,10 @@ const logoPath=new Path2D(logo[0]);
 const artW=760,artH=976;
 function splitLines(ctx,t,size){
   // Balance Korean phrases instead of cutting through a word at the edge.
-  const words=t.trim().split(/\s+/),n=words.length,max=655;
+  const words=t.trim().split(/\s+/),n=words.length,max=616;
   const widths=words.map(w=>ctx.measureText(w).width),space=ctx.measureText(' ').width;
   const total=widths.reduce((s,w)=>s+w,0)+space*(n-1);
-  const bounds=Math.floor(623/(size*1.55));
+  const bounds=Math.floor(615/(size*1.72));
   for(let k=Math.max(2,Math.ceil(total/max));k<=bounds;k++){
     const goal=(total-(k-1)*space)/k;
     const table=Array.from({length:k+1},()=>Array(n+1));
@@ -332,6 +281,82 @@ function splitLines(ctx,t,size){
     if(table[k][n])return table[k][n].lines;
   }
 }
+// Keep the full Korean text intact. Each row gives the word count followed
+// by the end positions of complete phrases in the NKRV verse.
+const phrasing = {
+  1: [19, 5, 8, 12, 16],
+  2: [14, 5, 7, 10],
+  3: [13, 4, 7, 10],
+  4: [13, 6, 11],
+  5: [32, 3, 8, 11, 16, 20, 25, 28],
+  6: [19, 5, 11, 14, 17],
+  7: [17, 5, 9, 13],
+  8: [9, 4, 6],
+  9: [10, 2, 5, 9],
+  10: [8, 4],
+  11: [8, 5],
+  12: [14, 3, 8, 12],
+  13: [21, 5, 7, 11, 14, 17],
+  14: [26, 2, 6, 8, 12, 16, 20, 23],
+  15: [19, 6, 9, 12, 14],
+  16: [18, 4, 7, 12, 15],
+  17: [17, 3, 7, 11, 14],
+  18: [6, 3],
+  19: [12, 5, 8],
+  20: [23, 3, 8, 12, 17, 21],
+  21: [28, 4, 9, 12, 15, 19, 21, 24],
+  22: [9, 5],
+  23: [16, 2, 8, 11, 14],
+  24: [16, 2, 5, 8, 11],
+  25: [16, 2, 7, 10, 12],
+  26: [25, 3, 6, 10, 13, 16, 19, 23],
+  27: [26, 4, 7, 12, 15, 18, 21, 24],
+  28: [15, 2, 5, 7, 11],
+  29: [10, 5, 7],
+  30: [5, 3],
+  31: [15, 5, 9, 13],
+  32: [23, 2, 7, 11, 14, 16, 20],
+  33: [12, 3, 8],
+  34: [9, 5],
+  35: [12, 3, 6],
+  36: [14, 2, 5, 10],
+  37: [10, 4, 6, 9],
+  38: [9, 3, 5],
+  39: [13, 5, 9],
+  40: [29, 4, 7, 10, 14, 17, 20, 24, 27],
+  41: [11, 5, 8],
+  42: [8, 5],
+  43: [14, 4, 6, 11],
+  44: [23, 4, 11, 15, 18],
+  45: [8, 4],
+  46: [18, 3, 6, 10, 13],
+  47: [14, 5, 7, 10],
+  48: [24, 4, 9, 15, 21],
+  49: [6, 2],
+  50: [12, 5, 9],
+};
+function typeset(g,i,text){
+  const words=text.trim().split(/\s+/);
+  const [count,...breaks]=phrasing[i+1]||[];
+  const normalSize=text.length<40?35:33;
+  if(count===words.length){
+    const cuts=[0,...breaks,count];
+    const lines=cuts.slice(1).map((end,j)=>words.slice(cuts[j],end).join(' '));
+    // Keep each sentence on the same line across devices and in the PNG.
+    // Fit the longest line first, leaving both sides of the border clear.
+    for(let size=normalSize;size>=24;size--){
+      g.font='400 '+size+'px '+font;
+      if(lines.length*size*1.72<=615&&lines.every(line=>g.measureText(line).width<=616))return {lines,size};
+    }
+  }
+  // Safe fallback for an unexpected change to the source edition.
+  for(let size=normalSize;size>=24;size--){
+    g.font='400 '+size+'px '+font;
+    const lines=splitLines(g,text,size);
+    if(lines)return {lines,size};
+  }
+  throw Error('Card text outside design bounds');
+}
 function paint(canvas,i,scale=1){
   canvas.width=artW*scale;canvas.height=artH*scale;
   const g=canvas.getContext('2d');g.scale(scale,scale);
@@ -341,21 +366,15 @@ function paint(canvas,i,scale=1){
   g.arcTo(20,956,20,20,21);g.arcTo(20,20,740,20,21);g.closePath();
   g.lineWidth=3.1;g.strokeStyle='#7a8876';g.stroke();
   const [,x,y,w,h]=logo;
-  g.save();g.translate(77,71);g.scale(272/w,49/h);g.translate(-x,-y);
+  g.save();g.translate(77,73);g.scale(244/w,44/h);g.translate(-x,-y);
   g.fillStyle='#6d7e6a';g.fill(logoPath);g.lineWidth=10;g.strokeStyle=g.fillStyle;g.stroke(logoPath);g.restore();
-  g.font='400 36px '+font;g.textAlign='right';g.fillStyle='#778576';g.fillText('2027',682,110);
-  let lines,size=t.length<40?49:46;
-  for(;size>=25;size--){
-    g.font='400 '+size+'px '+font;
-    lines=splitLines(g,t,size);
-    if(lines)break;
-  }
-  if(!lines)throw Error('Card text outside design bounds');
-  const lead=size*1.56, gap=Math.min(104,lead*1.4),textHeight=lead*(lines.length-1);
-  const y0=Math.min(495-textHeight/2,866-gap-textHeight);
+  g.font='400 32px '+font;g.textAlign='right';g.fillStyle='#778576';g.fillText('2027',682,108);
+  const {lines,size}=typeset(g,i,t);
+  const lead=size*1.72, gap=Math.min(102,lead*1.55),textHeight=lead*(lines.length-1);
+  const y0=Math.min(487-textHeight/2,866-gap-textHeight);
   g.textAlign='center';g.textBaseline='middle';g.fillStyle='#2d352e';
   lines.forEach((s,j)=>g.fillText(s,380,y0+lead*j));
-  g.fillStyle='#687965';g.font='400 32px '+font;g.fillText(title(i),380,y0+textHeight+gap);
+  g.fillStyle='#687965';g.font='400 26px '+font;g.fillText(title(i),380,y0+textHeight+gap);
   canvas.setAttribute('role','img');canvas.setAttribute('aria-label',t+' — '+title(i));
   canvas.dataset.ref=String(i);
   return canvas;
@@ -402,11 +421,17 @@ function show(next){
 }
 function start(){cancel();show('intro');$('draw').focus({preventScroll:true})}
 function closeDialog(){cancel();show('closed');$('start').focus({preventScroll:true})}
-function showCard(i,gallery=false){
+function showCard(i,gallery=false,card=makeCard(i)){
   saveBlob=null;
-  const card=makeCard(i);
-  index=i;stage.replaceChildren(card);show(gallery?'gallery':'result');
-  $('counter').textContent=(i+1)+' / 35';$('index').value=String(i);
+  index=i;
+  // The result is the same painted canvas that stopped at the center.
+  if(card.parentNode===stage){
+    for(const other of [...stage.children])if(other!==card)other.remove();
+    card.removeAttribute('style');
+    card.hidden=false;
+  }else stage.replaceChildren(card);
+  show(gallery?'gallery':'result');
+  $('counter').textContent=(i+1)+' / '+refs.length;$('index').value=String(i);
   $('reader').textContent=title(i)+' '+passages.get(i);
   if(!gallery)$('save').focus({preventScroll:true});
   if(!reduce.matches&&gallery)card.animate([{opacity:.78},{opacity:1}],{duration:170});
@@ -431,10 +456,11 @@ async function inspect(i){
 async function begin(){
   if(loading||mode==='spin')return;
   cancel();show('intro');loading=true;
-  const run=token, order=shuffle(), winner=order.pop();
-  // 12 front-face passes in 2 seconds, followed by two easing steps.
-  const sequence=order.slice(0,19);
-  const queue=reduce.matches?[winner]:[winner,...sequence];
+  const run=token, finalSlot=16;
+  // All references have equal odds. Only paint the visible part of the shuffle.
+  const sequence=shuffle().slice(0,finalSlot+3);
+  const winner=sequence[finalSlot];
+  const queue=reduce.matches?[winner]:sequence;
   $('draw').disabled=true;$('all').disabled=true;
   $('note').textContent='말씀 카드를 준비하고 있어요';
   try{
@@ -449,36 +475,41 @@ async function begin(){
     if(run!==token)return;
     $('draw').disabled=false;$('all').disabled=false;loading=false;
     if(reduce.matches){showCard(winner);return}
-    const cards=sequence.map(i=>{const c=document.createElement('canvas');c.className='paper';return paint(c,i,.75)});const chosen=makeCard(winner);
-    stage.replaceChildren(...cards,chosen);show('spin');
+    const cards=sequence.map((i,j)=>{
+      if(j===finalSlot)return makeCard(i);
+      const c=document.createElement('canvas');
+      c.className='paper';
+      return paint(c,i,.75);
+    });
+    stage.replaceChildren(...cards);show('spin');
     $('close').focus({preventScroll:true});
     const start=performance.now();
     let fired=false;
     function frame(t){
       if(run!==token)return;
       const elapsed=Math.max(0,t-start);
-      if(elapsed>=3510||reduce.matches){showCard(winner);return}
-      const rest=Math.min(1,Math.max(0,(elapsed-2000)/666.667));
-      const pos=elapsed<2000?2+elapsed*.006:14+2*(2*rest-rest*rest);
-      const u=Math.min(1,Math.max(0,(elapsed-2670)/840));
+      if(elapsed>=3220||reduce.matches){showCard(winner,false,cards[finalSlot]);return}
+      // 12 cards pass at full speed. Slow down over two, then hold the center.
+      const rest=Math.min(1,Math.max(0,(elapsed-2000)/(2000/3)));
+      const pos=elapsed<2000?2+elapsed*.006:finalSlot-2*(1-rest)*(1-rest);
+      const u=Math.min(1,Math.max(0,(elapsed-2790)/430));
       const ease=u*u*(3-2*u);
-      const turn=180*ease;
       cards.forEach((c,j)=>{
-        const offset=j-pos, dist=Math.abs(offset), center=j===16;
-        if(dist>2.54||(!center && u>.4)||(center&&turn>=90)){
+        const offset=j-pos, dist=Math.abs(offset), center=j===finalSlot;
+        if(dist>2.54||(!center && u>=.7)){
           c.hidden=true;return;
         }
         c.hidden=false;
-        const opacity=Math.min(1,Math.max(0,2.54-dist))*(center?1:1-Math.min(1,u*2.5));
+        const opacity=Math.min(1,Math.max(0,2.54-dist))*(center?1:1-Math.min(1,u/.7));
         const dx=43*Math.tanh(offset*.93);
-        const scale=.758-.15*Math.min(dist,2)+ (center ? .242*ease : 0);
-        const tilt=-32*Math.tanh(offset*.95)+(center?turn:0);
+        const scale=.758-.15*Math.min(dist,2)+(center ? .242*ease : 0);
+        const tilt=-32*Math.tanh(offset*.95);
         c.style.opacity=String(opacity);c.style.zIndex=String(50-Math.round(10*dist));
-        c.style.transform='perspective(970px) translateX('+dx+'%) scale('+scale+') rotateY('+tilt+'deg)';
+        c.style.transform=center&&rest===1
+          ?'scale('+scale+')'
+          :'perspective(970px) translateX('+dx+'%) scale('+scale+') rotateY('+tilt+'deg)';
       });
-      chosen.hidden=turn<90;chosen.style.zIndex='60';
-      chosen.style.transform='perspective(970px) scale('+(.758+.242*ease)+') rotateY('+(turn-180)+'deg)';
-      if(!fired&&turn>=124){fired=true;fireworks(run)}
+      if(!fired&&elapsed>=2840){fired=true;fireworks(run)}
       frameId=requestAnimationFrame(frame);
     }
     frame(start);
