@@ -759,16 +759,11 @@ function QTWriteContent() {
   }, [activePassageIndex, bibleTextFontSize, currentLang, cur, passageVerses, passages, selectedTranslation, selectedVerseNums, wideDesktop]);
 
   function buildSundayBibleRef(title: string, refs: string[]) {
-    const cleanTitle = title.trim();
-    const cleanRefs = Array.from(new Set(refs.map(ref => ref.trim()).filter(Boolean))).join(", ");
-    if (!cleanTitle && !cleanRefs) return "";
-    if (cleanRefs) return `설교: ${cleanTitle} (${cleanRefs})`;
-    return `설교: ${cleanTitle}`;
-  }
-
-  function parseSundayBibleRef(raw?: string | null) {
-    const parsed = parseSundaySermonRef(raw);
-    return { title: parsed.title, refs: parsed.refs };
+    const cleanRefs = Array.from(new Set(refs.map(ref => ref.trim())
+      .filter(ref => ref && !ref.startsWith("설교:")))).join(", ");
+    if (cleanRefs) return `설교: ${title} (${cleanRefs})`;
+    // A title alone may itself end in a passage. Keep the backup format in sync.
+    return title ? `설교:${JSON.stringify(title)}` : "";
   }
 
 
@@ -930,10 +925,12 @@ function QTWriteContent() {
   }
 
   async function restoreSermonPassages(rawRef: string | null, options: { restoreTitle: boolean; translationId: number }, signal: AbortSignal) {
-    const parsed = parseSundayBibleRef(rawRef);
-    if (parsed.title && options.restoreTitle !== false) setSermonTitle(parsed.title);
+    const parsed = parseSundaySermonRef(rawRef);
+    if (options.restoreTitle) setSermonTitle(parsed.title);
     const refs = parsed.refs.filter(Boolean);
-    if (refs.length === 0) return false;
+    // A title-only sermon is fully restored. The generic fallback would put
+    // the serialized sermon back into the passage field on the next save.
+    if (refs.length === 0) return parsed.isSundaySermon;
     const translationId = normalizeBibleTranslationId(options.translationId, selectedTranslation);
 
     const loaded = await Promise.all(refs.map(async ref => {

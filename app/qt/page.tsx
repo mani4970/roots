@@ -586,7 +586,7 @@ export default function QTPage() {
                 {sermon.title && (
                   <p style={{ fontSize: 12, fontWeight: 500, color: "var(--terra)", lineHeight: 1.45 }}>
                     <span style={{ fontSize: "inherit", color: "inherit", fontWeight: 800 }}>{t("qt_record_sermon_title_label", lang)}: </span>
-                    {sermon.title}
+                    <span style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{sermon.title}</span>
                   </p>
                 )}
                 {sermon.referenceText && (

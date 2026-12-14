@@ -461,7 +461,9 @@ function RecordContent() {
             {!wideDesktop && dateLine}
             {sundaySermon && wideDesktop ? (
               <>
-                <h1>{sundaySermon.title || translateBibleRef(sundaySermon.referenceText, lang) || t("qt_mode_sunday_title", lang)}</h1>
+                <h1 style={sundaySermon.title ? { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } : undefined}>
+                  {sundaySermon.title || translateBibleRef(sundaySermon.referenceText, lang) || t("qt_mode_sunday_title", lang)}
+                </h1>
                 {sundaySermon.title && sundaySermon.referenceText && <p className="qt-record-passage">{translateBibleRef(sundaySermon.referenceText, lang)}</p>}
               </>
             ) : sundaySermon ? (
@@ -469,7 +471,7 @@ function RecordContent() {
                 {sundaySermon.title && (
                   <p style={{ fontSize: 16, fontWeight: 500, color: "var(--terra-dark)", lineHeight: 1.45 }}>
                     <span style={{ color: "inherit", fontSize: "inherit", fontWeight: 800 }}>{trR("설교 제목", lang)}: </span>
-                    {sundaySermon.title}
+                    <span style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{sundaySermon.title}</span>
                   </p>
                 )}
                 {sundaySermon.referenceText && (

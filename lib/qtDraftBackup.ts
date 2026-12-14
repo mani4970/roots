@@ -78,16 +78,15 @@ function buildStandardBibleRef(backup: QTDraftBackup) {
 }
 
 function buildSundayBibleRef(backup: QTDraftBackup) {
-  const title = backup.sermonTitle.trim();
+  const title = backup.sermonTitle;
   const refs = Array.from(new Set(
     [backup.bibleRef, ...backup.passageRefs]
       .map(ref => ref.trim())
-      .filter(Boolean),
+      .filter(ref => ref && !ref.startsWith("설교:")),
   ));
 
-  if (!title && refs.length === 0) return "";
   if (refs.length > 0) return `설교: ${title} (${refs.join(", ")})`;
-  return `설교: ${title}`;
+  return title ? `설교:${JSON.stringify(title)}` : "";
 }
 
 export function hasMeaningfulQTDraftBackup(backup: QTDraftBackup | null) {

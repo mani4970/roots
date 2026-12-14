@@ -218,7 +218,7 @@ function renderCommunityBibleReference(
               >
                 {t("qt_record_sermon_title_label", lang)}: {" "}
               </span>
-              {sermon.title}
+              <span style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{sermon.title}</span>
             </p>
           )}
           {sermon.referenceText && (

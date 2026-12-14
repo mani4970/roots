@@ -15,11 +15,9 @@ function splitReferenceText(referenceText: string): string[] {
 }
 
 /**
- * Parses the persisted Sunday sermon reference format:
- *   설교: <title> (<bible ref 1>, <bible ref 2>, ...)
- *
- * The title itself may contain parentheses. Only the final parenthesized
- * segment is treated as Scripture when it contains a chapter:verse pattern.
+ * With passages, keep the existing "설교: <title> (<ref>, ...)" format.
+ * A title alone is a JSON string immediately after "설교:" (no space).
+ * The old writer always inserted a space, even before a quoted title.
  */
 export function parseSundaySermonRef(raw?: string | null): SundaySermonRefParts {
   const value = String(raw ?? "").trim();
@@ -32,16 +30,30 @@ export function parseSundaySermonRef(raw?: string | null): SundaySermonRefParts 
     };
   }
 
-  const body = value.replace(/^설교:\s*/, "").trim();
+  if (value.startsWith('설교:"')) {
+    try {
+      const title: unknown = JSON.parse(value.slice("설교:".length));
+      if (typeof title === "string") {
+        return { isSundaySermon: true, title, referenceText: "", refs: [] };
+      }
+    } catch {
+      // Fall through to the legacy plain-text format.
+    }
+  }
+
+  // Remove exactly the writer's separator. With no title the second space
+  // belongs to " (<ref>)", and any spaces inside a title belong to the user.
+  const body = value.replace(/^설교: ?/, "");
   const trailingParenthesisStart = body.lastIndexOf(" (");
   const trailingParenthesisText =
     trailingParenthesisStart >= 0 && body.endsWith(")")
       ? body.slice(trailingParenthesisStart + 2, -1).trim()
       : "";
-  const hasTrailingBibleRef = /\d+\s*:\s*\d+/.test(trailingParenthesisText);
+  const hasTrailingBibleRef = /\d+\s*:\s*\d+/.test(trailingParenthesisText)
+    && !/^(?:(?:오전|오후|am|pm)\s*)?\d{1,2}:\d{2}(?:\s*(?:am|pm))?$/i.test(trailingParenthesisText);
 
   const title = hasTrailingBibleRef
-    ? body.slice(0, trailingParenthesisStart).trim()
+    ? body.slice(0, trailingParenthesisStart)
     : body;
   const referenceText = hasTrailingBibleRef ? trailingParenthesisText : "";
 
