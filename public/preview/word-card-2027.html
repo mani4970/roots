@@ -50,7 +50,8 @@
     /* Keep the same maximum card width as the selected 390px comparison. */
     #dialog.playing{padding:0; width:min(100%,424px,calc((100svh - 260px - var(--safe-t) - var(--safe-b)) * .778 + 34px));min-width:min(100%,300px)}
     #theatre{position:relative;padding:0 16px 16px}
-    #blessing{height:80px;display:grid;place-content:center;font-size:16px;line-height:1.5;font-weight:600;letter-spacing:-.03em}
+    #dialog.playing #close{top:6px}
+    #blessing{min-height:50px;padding:6px 38px 0;display:grid;place-content:center;text-wrap:balance;font-size:16px;line-height:1.5;font-weight:600;letter-spacing:-.03em}
     #stage{width:100%;aspect-ratio:760/976;position:relative;isolation:isolate;touch-action:pan-y}
     .paper{position:absolute;inset:0;display:block;width:100%;height:100%;backface-visibility:hidden;border-radius:3%;
       transform-origin:center;box-shadow:0 2px 6px #2b3d2c05}
@@ -83,7 +84,8 @@
     @media(max-width:375px),(max-height:680px){
       main{gap:10px;--safe-t:max(7px,env(safe-area-inset-top));--safe-b:max(8px,env(safe-area-inset-bottom))}
       #dialog{border-radius:22px;padding:0 17px 18px}
-      #theatre{padding:0 10px 11px} #blessing{height:60px;font-size:14px}
+      #theatre{padding:0 10px 11px} #blessing{min-height:44px;padding-top:0;font-size:14px}
+      #dialog.playing #close{top:0}
       #dialog.playing{min-width:min(100%,248px);width:min(100%,380px,calc((100svh - 196px - var(--safe-t) - var(--safe-b)) * .778 + 22px))}
       .letter{max-width:194px}#close{top:4px;right:3px}#actions{gap:7px;margin-top:6px}
       #draw{margin-top:18px}.solid,.line{font-size:15px;min-height:45px}
@@ -93,7 +95,7 @@
     @media(max-width:405px),(max-height:500px){
       .chooser{min-width:76px}#browse{gap:0}#tools{gap:3px}
       #tools button{white-space:nowrap}#browse button{width:37px}
-      .ghost{padding:0 8px}#blessing{padding:0 25px}
+      .ghost{padding:0 8px}
     }
     @media(max-height:500px) and (orientation:landscape){
       main{display:flex;align-items:center;justify-content:center;column-gap:16px}
@@ -102,11 +104,13 @@
       #intro h1{font-size:19px}
       #tools{flex-direction:column;padding:5px 10px;border-radius:15px}
       #tray{max-width:170px}#tray>p{display:block}#tools .sep{height:1px;width:80%}
-      #blessing{font-size:12px;height:52px}#close{min-height:32px;width:32px}#close .icon{width:18px}
+      #blessing{font-size:12px;min-height:40px;line-height:1.35;padding:6px 26px 0}
+      #dialog.playing #close{top:7px}#close{min-height:32px;width:32px}#close .icon{width:18px}
       #actions button{min-height:40px;font-size:13px;padding:5px}
     }
     @media(max-height:360px) and (orientation:landscape){
-      #blessing{height:46px;font-size:11px;padding:0 11px}#close .icon{width:15px}#close{top:0;right:0}
+      #blessing{min-height:38px;font-size:11px;padding:4px 22px 0}
+      #dialog.playing #close{top:5px}#close .icon{width:15px}#close{top:0;right:0}
       #dialog.playing{width:min(100%,calc((100svh - 128px) * .777 + 20px))}
       #actions button{min-height:34px;font-size:12px;padding:0;gap:4px}#actions .icon{width:16px}
     }
@@ -170,7 +174,7 @@
       <p id="error" role="alert" hidden></p>
     </div>
     <div id="theatre" hidden>
-      <p id="blessing">2027년 이 말씀을 붙들고<br>하나님과 승리하세요!</p>
+      <p id="blessing">2027년도 말씀으로 승리하세요!</p>
       <figure id="stage" aria-label="말씀 카드"></figure>
       <div id="actions">
         <button id="save" class="solid"><svg class="icon"><use href="#saveIcon"/></svg>저장</button>
