@@ -507,6 +507,7 @@ function QTWriteContent() {
   const [cur, setCur] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [decisions, setDecisions] = useState<string[]>([""]);
+  const pendingSundayDecisionButton = useRef<HTMLButtonElement | null>(null);
   const [saving, setSaving] = useState(false);
   const [completionReady, setCompletionReady] = useState(false);
   const completionHomeReturnRef = useRef<PostReflectionHomeReturn | null>(null);
@@ -2123,6 +2124,26 @@ function QTWriteContent() {
       return next;
     });
   }
+  // Only an explicit Sunday add should scroll, never a draft restore or deletion.
+  useEffect(() => {
+    const button = pendingSundayDecisionButton.current;
+    pendingSundayDecisionButton.current = null;
+    if (!button?.isConnected) return;
+
+    // The button follows the new row. Nearest keeps an already visible pair in place
+    // and works with both the mobile page and the desktop editor's own scroll area.
+    button.scrollIntoView({
+      block: "nearest",
+      inline: "nearest",
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+    });
+  }, [decisions.length]);
+
+  function addSundayDecision(event: ReactMouseEvent<HTMLButtonElement>) {
+    pendingSundayDecisionButton.current = event.currentTarget;
+    addDecision();
+  }
+
   function addDecision() {
     setDecisions(prev => {
       const next = [...prev, ""];
@@ -3590,7 +3611,7 @@ function QTWriteContent() {
                 <div>
                   <label style={{ fontSize: 11, fontWeight: 600, color: "var(--text-muted-readable)", display: "block", marginBottom: 6 }}>{trQT("깨달음", lang)}</label>
                   <p style={{ fontSize: 12, color: "var(--text-muted-readable)", lineHeight: 1.6, marginBottom: 8 }}>{trQT("오늘 설교를 통해 하나님이 내게 하신 말씀은 무엇인가요?", lang)}</p>
-                  <CursorStableTextarea key="sunday-meditation" className="textarea-field qt-sunday-insight-field" rows={8} placeholder={trQT("개인적이고 솔직하게 써보세요...", lang)} value={answers.meditation ?? ""} onValueChange={value => set("meditation", value)} />
+                  <CursorStableTextarea key="sunday-meditation" className="textarea-field qt-sunday-insight-field" rows={12} placeholder={trQT("개인적이고 솔직하게 써보세요...", lang)} value={answers.meditation ?? ""} onValueChange={value => set("meditation", value)} />
                 </div>
                 <div style={{ borderTop: "1px solid var(--border)", paddingTop: 12 }}>
                   <div className="roots-elevation-card" style={{ background: "var(--qt-card-muted-surface)", borderRadius: 12, padding: "10px 14px", border: "1px solid var(--qt-card-border)", marginBottom: 10 }}>
@@ -3605,7 +3626,7 @@ function QTWriteContent() {
                     <label style={{ fontSize: 11, fontWeight: 600, color: "var(--text-muted-readable)", display: "block", marginBottom: 6 }}>{trQT("성품 (마음의 결심)", lang)}</label>
                     <CursorStableTextarea key="sunday-application" className="textarea-field qt-sunday-decision-field" rows={2} placeholder={trQT("이 말씀 앞에서 어떤 마음을 품기로 결심했나요?", lang)} value={answers.application ?? ""} onValueChange={value => set("application", value)} />
                   </div>
-                  <div>
+                  <div style={{ paddingBottom: "var(--safe-area-bottom)" }}>
                     <label style={{ fontSize: 11, fontWeight: 600, color: "var(--text-muted-readable)", display: "block", marginBottom: 8 }}>{trQT("행동 (구체적인 결단)", lang)}</label>
                     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                       {decisions.map((d, i) => (
@@ -3618,7 +3639,7 @@ function QTWriteContent() {
                         </div>
                       ))}
                     </div>
-                    <button onClick={addDecision} style={{ display: "flex", alignItems: "center", gap: 6, background: "var(--bg2)", border: "1px dashed var(--border)", borderRadius: 12, padding: "10px 14px", cursor: "pointer", marginTop: 8, width: "100%", color: "var(--text-muted-readable)", fontSize: 12 }}>
+                    <button onClick={addSundayDecision} style={{ display: "flex", alignItems: "center", gap: 6, background: "var(--bg2)", border: "1px dashed var(--border)", borderRadius: 12, padding: "10px 14px", cursor: "pointer", marginTop: 8, scrollMarginBottom: "var(--safe-area-bottom)", width: "100%", color: "var(--text-muted-readable)", fontSize: 12 }}>
                       <Plus size={14} /> {t("qt_record_add_decision", lang)}
                     </button>
                   </div>
