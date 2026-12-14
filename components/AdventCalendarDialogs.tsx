@@ -462,6 +462,12 @@ export function AdventGiftDialog({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img className={styles.completed} src={`${ADVENT_ASSETS}/calendar.webp`} width={1296} height={1536} alt={copy.completedArt} />
               <p className={styles.blessing}>{copy.blessing}</p>
+              {reward.heartCount > 0 && (
+                <p className={styles.rewardName}>
+                  <span aria-hidden="true">❤️</span>{" "}
+                  {copy.hearts.replace("{count}", String(reward.heartCount))}
+                </p>
+              )}
               <button type="button" className="btn-sage" onClick={onViewBadge}>{copy.viewBadge}</button>
             </>
           )}

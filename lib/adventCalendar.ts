@@ -28,7 +28,7 @@ export type AdventItemReward = {
   category: AdventItemCategory;
   names: Record<Lang, string>;
 };
-type BadgeReward = { type: "badge"; name: string; file: string };
+type BadgeReward = { type: "badge"; name: string; file: string; heartCount: number };
 export type AdventReward = HeartReward | VerseReward | AdventItemReward | BadgeReward;
 
 export type AdventCalendarData = {
@@ -155,15 +155,27 @@ function isTimestamp(value: unknown): value is string {
   return typeof value === "string" && Number.isFinite(Date.parse(value));
 }
 
-function getAdventReward(day: number, type: unknown): AdventReward | null {
+function getAdventReward(day: number, row: Record<string, unknown>): AdventReward | null {
   if (day === 24) {
-    if (type === "badge") return { type: "badge", name: getAdventBadgeName("ko"), file: "badge.webp" };
-    if (type === "hearts") return { type: "hearts", count: 5 };
+    // Older builds require heart_count = 5 for the non-badge gift. SQL 191
+    // reports the actual payment separately, including on calendar reload.
+    // Never infer a payout from the current number of completed days.
+    if (row.item_key != null) return null;
+    const paid = row.awarded_hearts === undefined ? row.heart_count : row.awarded_hearts;
+    if (row.reward_type === "badge" && row.heart_count === null && (paid === 30 || paid === null)) {
+      return { type: "badge", name: getAdventBadgeName("ko"), file: "badge.webp", heartCount: paid ?? 0 };
+    }
+    if (row.reward_type === "hearts" && row.heart_count === 5 && (paid === 15 || paid === 5)) {
+      return { type: "hearts", count: paid };
+    }
     return null;
   }
 
   const reward = REWARDS[day];
-  return reward?.type === type ? reward ?? null : null;
+  if (!reward || reward.type !== row.reward_type) return null;
+  if (reward.type === "hearts" && reward.count !== row.heart_count) return null;
+  if (reward.type === "item" && reward.itemId !== row.item_key) return null;
+  return reward;
 }
 
 function normalizeClaim(value: unknown): AdventClaim {
@@ -171,13 +183,8 @@ function normalizeClaim(value: unknown): AdventClaim {
   if (!isAdventDay(row.day) || !isTimestamp(row.claimed_at)) {
     throw new Error("Invalid Advent Calendar claim");
   }
-  const reward = getAdventReward(row.day, row.reward_type);
-  if (
-    !reward || (reward.type === "hearts" && reward.count !== row.heart_count)
-    || (reward.type === "item" && reward.itemId !== row.item_key)
-  ) {
-    throw new Error("Invalid Advent Calendar reward");
-  }
+  const reward = getAdventReward(row.day, row);
+  if (!reward) throw new Error("Invalid Advent Calendar reward");
   return { day: row.day, reward, claimedAt: row.claimed_at };
 }
 

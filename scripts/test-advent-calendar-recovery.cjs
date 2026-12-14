@@ -88,8 +88,10 @@ function server(environment, options = {}) {
           const day = params.p_day;
           if (state.claims.has(day)) return ok(state.claims.get(day));
           if (!state.eligible.has(day)) return failure('not_eligible');
-          const reward = day === 24 && state.eligible.size === 24
-            ? { reward_type: 'badge', heart_count: null, item_key: null }
+          const reward = day === 24
+            ? state.eligible.size === 24
+              ? { reward_type: 'badge', heart_count: null, awarded_hearts: 30, item_key: null }
+              : { reward_type: 'hearts', heart_count: 5, awarded_hearts: 15, item_key: null }
             : day === 7 ? { reward_type: 'item', heart_count: null, item_key: 'advent_2026_bethlehem' }
               : { reward_type: 'hearts', heart_count: 5, item_key: null };
           assert.ok([1, 7, 24].includes(day), 'Only explicit fixture rewards should be requested');
@@ -222,13 +224,58 @@ async function run() {
     const lost = environment({ blocked: { set: true } }), b = lost.loadFresh(); b.beginAdventCompletionWrite(USER, '2026-12-07'); lost.setDate('2026-12-08T09:00:00Z'); const t = server(lost, { rows: [row()] }); await lost.loadFresh().flushAdventCompletions(t.client, USER); assert.equal(t.state.queries.length, 0); assert.equal(t.state.eligible.size, 0);
   });
   await test('corrupt storage does not invent an eligibility record', async () => { const e = environment(); e.storage.set(proofKey('2026-12-07'), '{corrupt'); const a = e.loadFresh(), s = server(e); await a.loadAdventCalendar(s.client, USER); assert.equal(s.state.eligible.size, 0); assert.equal(calls(s, 'record_advent_completion').length, 0); });
-  await test('day24 recovers an eligible missing day before normal badge selection', async () => {
+  await test('day24 recovers an eligible missing day before awarding the badge and 30 hearts once', async () => {
     const e = environment({ now: '2026-12-07T12:00:00Z' }), a = e.loadFresh(); a.beginAdventCompletionWrite(USER, '2026-12-07'); e.setDate('2026-12-24T12:00:00Z'); const eligible = Array.from({ length: 24 }, (_, i) => i + 1).filter(day => day !== 7), s = server(e, { rows: [row()], eligible });
-    assert.equal((await e.loadFresh().claimAdventGift(s.client, USER, 24)).reward.type, 'badge'); assert.equal(s.state.eligible.size, 24); assert.equal(s.state.claimWrites, 1);
+    const first = await e.loadFresh().claimAdventGift(s.client, USER, 24);
+    assert.equal(first.reward.type, 'badge');
+    assert.equal(first.reward.heartCount, 30);
+    assert.equal(s.state.eligible.size, 24);
+    const restarted = e.loadFresh();
+    assert.deepEqual(plain(await restarted.claimAdventGift(s.client, USER, 24)), plain(first));
+    const calendar = await restarted.loadAdventCalendar(s.client, USER);
+    assert.deepEqual(plain(calendar.claimedRewards.get(24)), plain(first.reward));
+    assert.equal(s.state.claimWrites, 1);
   });
-  await test('day24 genuinely missing a completion preserves the original five-heart fallback', async () => {
+  await test('day24 without a full calendar pays only 15 hearts and keeps the original claim on retry', async () => {
     const e = environment(), a = e.loadFresh(); a.beginAdventCompletionWrite(USER, '2026-12-07'); e.setDate('2026-12-24T12:00:00Z'); const eligible = Array.from({ length: 24 }, (_, i) => i + 1).filter(day => day !== 7), s = server(e, { rows: [], eligible });
-    const claim = await e.loadFresh().claimAdventGift(s.client, USER, 24); assert.equal(claim.reward.type, 'hearts'); assert.equal(claim.reward.count, 5); assert.equal(s.state.eligible.has(7), false);
+    const claim = await e.loadFresh().claimAdventGift(s.client, USER, 24);
+    assert.deepEqual(plain(claim.reward), { type: 'hearts', count: 15 });
+    assert.equal(s.state.eligible.has(7), false);
+    s.state.eligible.add(7);
+    const restarted = e.loadFresh();
+    assert.deepEqual(plain(await restarted.claimAdventGift(s.client, USER, 24)), plain(claim));
+    const calendar = await restarted.loadAdventCalendar(s.client, USER);
+    assert.deepEqual(plain(calendar.claimedRewards.get(24)), plain(claim.reward));
+    assert.equal(s.state.claimWrites, 1);
+  });
+  await test('only studying on day 24 qualifies for 15 hearts, but 1 through 23 alone do not qualify', async () => {
+    const e = environment({ now: '2026-12-24T12:00:00Z' }), a = e.loadFresh();
+    const lastOnly = server(e, { eligible: [24] });
+    const claim = await a.claimAdventGift(lastOnly.client, USER, 24);
+    assert.deepEqual(plain(claim.reward), { type: 'hearts', count: 15 });
+    const noLast = server(e, { eligible: Array.from({ length: 23 }, (_, i) => i + 1) });
+    await assert.rejects(a.claimAdventGift(noLast.client, USER, 24));
+    assert.equal(noLast.state.claimWrites, 0);
+  });
+  await test('legacy claims do not invent extra hearts and day 1 still pays five', async () => {
+    const e = environment({ now: '2026-12-24T12:00:00Z' }), a = e.loadFresh();
+    const s = server(e, { eligible: [1, 24] });
+    const old = { day: 24, item_key: null, claimed_at: '2026-12-24T10:00:00Z' };
+    s.state.claims.set(24, { ...old, reward_type: 'hearts', heart_count: 5 });
+    assert.deepEqual(plain((await a.loadAdventCalendar(s.client, USER)).claimedRewards.get(24)), { type: 'hearts', count: 5 });
+    s.state.claims.set(24, { ...old, reward_type: 'badge', heart_count: null });
+    const badge = (await a.loadAdventCalendar(s.client, USER)).claimedRewards.get(24);
+    assert.equal(badge.type, 'badge');
+    assert.equal(badge.heartCount, 0);
+    assert.deepEqual(plain((await a.claimAdventGift(s.client, USER, 1)).reward), { type: 'hearts', count: 5 });
+  });
+  await test('day24 refuses inconsistent reward amounts', async () => {
+    const e = environment({ now: '2026-12-24T12:00:00Z' }), a = e.loadFresh();
+    const s = server(e, { eligible: [24] });
+    for (const [reward_type, heart_count, awarded_hearts] of [['badge', null, 15], ['hearts', 5, 30], ['hearts', 5, '15']]) {
+      s.state.claims.set(24, { day: 24, item_key: null, claimed_at: '2026-12-24T10:00:00Z', reward_type, heart_count, awarded_hearts });
+      await assert.rejects(a.claimAdventGift(s.client, USER, 24), /Invalid Advent Calendar reward/);
+    }
   });
   await test('day24 cannot irreversibly select fallback while an eligibility lookup is unresolved', async () => {
     const e = environment(), a = e.loadFresh(); a.beginAdventCompletionWrite(USER, '2026-12-07'); e.setDate('2026-12-24T12:00:00Z'); const s = server(e, { rows: [row()], eligible: Array.from({ length: 24 }, (_, i) => i + 1).filter(day => day !== 7), query: () => failure('lookup offline') });
@@ -279,7 +326,7 @@ async function run() {
     e.blocked.get = false; s.handlers.record = null; const recovered = await restarted.claimAdventGift(s.client, USER, 24);
     assert.equal(recovered.reward.type, 'badge'); assert.equal(s.state.eligible.size, 24); assert.equal(s.state.claimWrites, 1);
   });
-  console.log(`PASS Advent calendar recovery: ${results.length} real-module state transitions; durable intents, verified completion windows, legacy retries, storage faults and unchanged day24 fallback. No service calls.`);
+  console.log(`PASS Advent calendar recovery: ${results.length} real-module state transitions; durable intents, verified completion windows, legacy retries, storage faults and day24 badge + 30 or 15 hearts. No service calls.`);
   return results;
 }
 module.exports = { ROOT, USER, RECORD, OTHER_RECORD, environment, server, row, ok, failure, plain, proofKey, seedProof, calls, deferred, ts };
