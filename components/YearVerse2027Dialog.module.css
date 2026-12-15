@@ -1,0 +1,135 @@
+.dialog.invitation, .dialog.result {
+  --paper: #fffdf8;
+  --sage: #57765c;
+  box-sizing: border-box;
+  color-scheme: light;
+  text-align: center;
+  background: var(--paper);
+  color: #28362c;
+  border: 1px solid #fff9;
+  border-radius: 26px;
+  box-shadow: 0 28px 80px #102e3350, 0 6px 24px #172b2520;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  font-family: Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans CJK KR", "Malgun Gothic", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.dialog.invitation { padding: 0 24px 24px; max-width: min(422px, var(--home-dialog-max-width, 422px)); }
+.dialog > button:first-child { z-index: 3; color: #71816f; top: 10px; right: 9px; }
+.dialog p, .dialog h3 { margin: 0; }
+.dialog button:focus-visible, .dialog a:focus-visible { outline: 3px solid #e8ab46; outline-offset: -3px; }
+.intro { display: flex; flex-direction: column; align-items: center; }
+.sign { align-self: flex-start; margin: 23px 0 0 -2px; width: 132px; color: #687d66; }
+.letter { width: 72%; max-width: 244px; margin: 12px auto 0; }
+.greeting { width: min(88%, 262px); margin: 7px auto 9px; animation: happy 2.45s ease-in-out infinite; transform-origin: center; }
+.sign, .letter, .greeting { display: block; height: auto; overflow: visible; }
+@keyframes happy {
+  0%, 52%, 100% { transform: translateY(0); }
+  12% { transform: translateY(-7px) rotate(-1.6deg); }
+  22% { transform: translateY(1px); }
+  32% { transform: translateY(-3px) rotate(.6deg); }
+  43% { transform: translateY(0); }
+}
+.intro h3 { color: inherit; font-size: clamp(19px, 5.25vw, 24px); font-weight: 750; line-height: 1.45; letter-spacing: -.05em; }
+.primary, .outline, .profile {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  width: 100%; padding: 8px; min-height: 52px; border: 0; border-radius: 13px;
+  font-family: inherit; font-size: 16px; font-weight: 650; letter-spacing: -.025em;
+  cursor: pointer; touch-action: manipulation;
+}
+.dialog button svg { flex: none; }
+.primary { background: var(--sage); color: white; box-shadow: 0 3px 5px #27492c0c; }
+.intro .primary { margin-top: 27px; }
+.outline { color: #48684e; border: 1.4px solid #748f77; background: #fffefa; }
+.profile { margin-top: 4px; background: transparent; color: #45694d; min-height: 44px; font-size: 14px; }
+.dialog button:disabled { opacity: .6; cursor: default; }
+@media (hover: hover) {
+  .primary:enabled:hover { background: #43664a; }
+  .outline:enabled:hover, .profile:enabled:hover, .dialog > button:first-child:hover { background: #e8eee6; }
+}
+
+.dialog.result {
+  --available-height: calc(var(--prayer-visible-height, 100svh) - max(18px, env(safe-area-inset-top)) - max(18px, env(safe-area-inset-bottom)));
+  max-width: min(424px, var(--home-dialog-max-width, 424px));
+  padding: 0 16px 14px;
+}
+.dialog.result > button:first-child { top: 6px; }
+.blessing {
+  box-sizing: border-box; display: grid; place-content: center; min-height: 50px;
+  padding: 6px 38px 0; font-size: 16px; font-weight: 600; line-height: 1.5;
+  text-wrap: balance; letter-spacing: -.03em;
+}
+/* Leave room for the Home profile action and multi-line edition credit. */
+.extendedCredit { --result-controls: 245px; }
+.stage {
+  isolation: isolate; position: relative; margin-inline: auto; aspect-ratio: 760 / 976;
+  width: min(100%, max(170px, (var(--available-height) - var(--result-controls, 219px)) * .7787));
+}
+.stage canvas {
+  position: absolute; inset: 0; display: block; width: 100%; height: 100%;
+  backface-visibility: hidden; border-radius: 3%; transform-origin: center;
+  box-shadow: 0 2px 6px #2b3d2c05;
+}
+.stage canvas[hidden] { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .stage.enlarged canvas { animation: enlarge .28s cubic-bezier(.2,.72,.26,1); }
+}
+@keyframes enlarge {
+  from { transform: scale(.7); }
+  to { transform: scale(1); }
+}
+.moving .stage canvas { will-change: transform, opacity; box-shadow: 0 14px 28px #16282021, 0 0 0 1px #98a28f47; }
+.moving .controls, .moving .blessing { visibility: hidden; }
+.burst { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+.actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+.controls .credit { font-size: 11px; line-height: 1.4; color: #5c695b; margin: 7px 3px 0; white-space: normal; word-break: normal; }
+.credit a, .message button { color: #35593d; text-decoration: underline; }
+.loading { padding: 48px 12px 24px; color: #405d45; line-height: 1.55; }
+.loading .primary { margin-top: 16px; }
+.dialog .message:not(:empty) { text-align: center; margin: 9px auto 0; font-size: 13px; line-height: 1.45; }
+.message button { background: transparent; border: 0; cursor: pointer; font-size: inherit; }
+.srOnly { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
+
+@media (max-width: 375px), (max-height: 680px) {
+  .dialog.invitation { border-radius: 22px; padding: 0 17px 18px; }
+  .dialog.result { border-radius: 22px; padding: 0 10px 11px; max-width: min(380px, var(--home-dialog-max-width, 380px)); }
+  .dialog > button:first-child { top: 4px; right: 3px; }
+  .dialog.result > button:first-child { top: 0; }
+  .sign { margin-top: 18px; width: 118px; }
+  .letter { max-width: 194px; }
+  .intro .primary { margin-top: 18px; }
+  .primary, .outline { font-size: 15px; min-height: 45px; }
+  .blessing { min-height: 44px; padding-top: 0; font-size: 14px; }
+  .stage { width: min(100%, max(168px, (var(--available-height) - var(--result-controls, 195px)) * .7787)); }
+  .actions { gap: 7px; margin-top: 6px; }
+}
+@media (max-height: 550px) {
+  .letter { max-width: 130px; }
+  .greeting { max-width: 45svh; }
+}
+@media (max-width: 350px) {
+  .actions button { padding-inline: 5px; gap: 4px; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .dialog.result { max-width: min(610px, var(--home-dialog-max-width, 610px)); padding: 12px; }
+  .dialog.result > button:first-child { top: 1px; right: 1px; }
+  .presentation:not([hidden]) { display: grid; grid-template-columns: minmax(0, .94fr) 1fr; align-items: center; gap: 0 12px; }
+  .presentation .stage { grid-row: 1 / 3; grid-column: 1; width: min(100%, (var(--available-height) - 28px) * .7787); }
+  .presentation .blessing { align-self: end; padding: 22px 24px 0; margin-bottom: 4px; font-size: 14px; }
+  .controls { align-self: start; }
+  .actions { gap: 5px; }
+  .actions button { font-size: 13px; min-height: 44px; padding: 4px; gap: 4px; }
+  .actions button svg { width: 15px; }
+  .controls:lang(fr) .actions svg, .controls:lang(de) .actions svg { display: none; }
+  .intro .letter { width: 122px; margin-top: 0; }
+  .greeting { width: min(195px, 44svh); margin: 2px auto 6px; }
+  .intro h3 { font-size: 19px; }
+}
+@media (max-height: 360px) and (orientation: landscape) {
+  .intro .letter { width: 90px; }
+  .intro .sign { margin-top: 11px; }
+  .intro .primary { margin-top: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .greeting { animation: none; }
+}

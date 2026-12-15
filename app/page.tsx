@@ -1,5 +1,5 @@
 "use client";
-import { lazy, Suspense, useEffect, useState, useRef, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState, useRef, useTransition, type ReactNode } from "react";
 import { App as CapacitorApp } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
 import { useRouter } from "next/navigation";
@@ -27,6 +27,7 @@ import AdventAnnouncementPopup from "@/components/AdventAnnouncementPopup";
 import { AdventHomeStar, AdventSnow } from "@/components/AdventWeather";
 import { useAdventCalendar } from "@/lib/useAdventCalendar";
 import { useAdventAnnouncement } from "@/lib/useAdventAnnouncement";
+import { useYearVerse2027 } from "@/lib/useYearVerse2027";
 import CompanionAcceptedPopup from "@/components/CompanionAcceptedPopup";
 import MessengerShareAnnouncementPopup from "@/components/MessengerShareAnnouncementPopup";
 import MonthlyBadgeAwardPopup from "@/components/MonthlyBadgeAwardPopup";
@@ -121,6 +122,7 @@ import { consumeGiftHomeIntent, GIFT_HOME_INTENT_EVENT, type GiftHomeIntent } fr
 import { acknowledgeMessengerShareAnnouncement, isMessengerShareAnnouncementEligible, readMessengerShareAnnouncementSeen } from "@/lib/messengerShareAnnouncement";
 
 const HomeHeartShopGift = lazy(() => import("@/components/HomeHeartShopGift"));
+const YearVerse2027Dialog = lazy(() => import("@/components/YearVerse2027Dialog"));
 
 const QT_COMPLETION_WATERING_KEY_PREFIX = "qt_completion_pending_watering_";
 const CELEBRATED_KEY_PREFIX = "celebrated_";
@@ -649,17 +651,50 @@ export default function HomePage() {
   const isPostReflectionHome = homeEntry?.userId === profile?.id && homeEntry?.postReflection === true;
   const isGiftNotificationHome = homeEntry?.userId === profile?.id && !!homeEntry?.giftIntent;
   const generalHomePopupsAllowed = !!homeEntry && homeEntry.userId === profile?.id && !isPostReflectionHome && !isGiftNotificationHome;
+  const homePopupsReady = !loading && !homeLoadFailed && !!profile?.id;
+  const yearVerse = useYearVerse2027({
+    userId: profile?.id ?? null,
+    enabled: homePopupsReady && generalHomePopupsAllowed,
+    localDate: challengeLocalDate, lang,
+    preferredTranslation: profile?.preferred_translation,
+    preferredLanguage: profile?.preferred_language,
+  });
+  // The reward actor stays mounted after its last frame. Only defer a new
+  // invitation while it is actually playing, including an overnight resume.
+  const [verseMapFinished, setVerseMapFinished] = useState(false);
+  useEffect(() => {
+    const section = treeSectionRef.current;
+    if (!section || !yearVerse.offered || !showRootsMan) {
+      setVerseMapFinished(false);
+      return;
+    }
+    const check = () => {
+      const actor = section.querySelector<HTMLElement>("[data-reward-map-actor]");
+      setVerseMapFinished(!actor || actor.dataset.phase === "done");
+    };
+    check();
+    const observer = new MutationObserver(check);
+    observer.observe(section, { childList: true, subtree: true, attributeFilter: ["data-phase"] });
+    return () => observer.disconnect();
+  }, [yearVerse.offered, showRootsMan, rewardActionDisplayDays]);
+
+  const [openingYearVerseProfile, startYearVerseNavigation] = useTransition();
+  const openYearVerseProfile = useCallback(() => {
+    yearVerse.onClose();
+    startYearVerseNavigation(() => router.push("/profile?openYearVerse=2027"));
+  }, [yearVerse.onClose, router, startYearVerseNavigation]);
   // A deferred check is distinct from a completed check: no acceptance receipt
   // is read or acknowledged during the post-reflection visit.
   const companionNoticeGateReady = isPostReflectionHome || isGiftNotificationHome || companionAcceptanceCheckReady;
   const effectiveUpdatePrompt = requiredUpdatePrompt
     && (generalHomePopupsAllowed || requiredUpdatePrompt.mandatory) ? requiredUpdatePrompt : null;
-  const homeDialogBlocked = showFirstLangPicker || showOnboarding || showLangPicker
+  const homePanelOpen = showFirstLangPicker || showOnboarding || showLangPicker
     || showHomeQTDraftChoice || showHomeQTChoice || showHomeQTPassageChoice || showHomeQTPhotoPassageChoice
     || showHomeQTGuide || showHomeSundayQT || showNotificationSettingsModal
     || homeHubOpen;
+  // Do not let a late reward or optional update interrupt a draw or its result.
+  const homeDialogBlocked = homePanelOpen || yearVerse.active || openingYearVerseProfile;
   const rewardDialogBlocked = homeDialogBlocked || !!effectiveUpdatePrompt;
-  const homePopupsReady = !loading && !homeLoadFailed && !!profile?.id;
   // Keep queued state until its own popup is shown and dismissed. A mandatory
   // update takes priority; otherwise welcome precedes an optional update.
   // General Home notices retain their existing sequence. A completed reflection
@@ -1927,12 +1962,20 @@ export default function HomePage() {
     showHomeSundayQT ||
     showNotificationSettingsModal ||
     homeHubOpen;
-  const monthlyBadgeAwardPopupBlocked = rewardCampaignPopupBlocked;
+  // Ordinary Home visits only. Onboarding, required updates, and existing
+  // progress presentations take precedence over a new invitation. The bounded
+  // account check queues only the optional campaign popups and ordinary gifts.
+  const visibleYearVerse = homePopupsReady && !homePanelOpen && !effectiveUpdatePrompt?.mandatory
+    && (yearVerse.active || (generalHomePopupsAllowed && yearVerse.offered && !rewardCampaignPopupBlocked
+      && !openingChallengeProfile && !openingPersonalChallengeProfile && !challengeRewardActionInFlightRef.current
+      && !progressUpdateInFlightRef.current && (!showRootsMan || verseMapFinished)));
+  const deferCampaignsForVerse = yearVerse.checking || visibleYearVerse || openingYearVerseProfile;
+  const monthlyBadgeAwardPopupBlocked = rewardCampaignPopupBlocked || deferCampaignsForVerse;
   const visibleMonthlyBadgeAward =
     generalHomePopupsAllowed && !!monthlyBadgeAward &&
     !monthlyBadgeAwardPopupBlocked;
   const homePopupBlocked =
-    loading || !rewardPresentationsReady || pendingRewardReceiptCount > 0 ||
+    deferCampaignsForVerse || loading || !rewardPresentationsReady || pendingRewardReceiptCount > 0 ||
     !activityPresentationsReady || activityBadgeRecoveryPending || pendingActivityBadgeCount > 0 ||
     !companionNoticeGateReady ||
     !!companionAcceptanceNotice ||
@@ -1989,7 +2032,7 @@ export default function HomePage() {
     showMessengerShareAnnouncement &&
     personalChallenge.ready &&
     announcementRewardChecksReadyFor === profile?.id &&
-    !rewardCampaignPopupBlocked &&
+    !rewardCampaignPopupBlocked && !deferCampaignsForVerse &&
     !monthlyBadgeAward && challengeRewardQueue.length === 0 &&
     personalChallenge.rewards.length === 0 && !personalChallenge.announcementPending &&
     !openingChallengeProfile && !challengeRewardActionInFlightRef.current &&
@@ -2004,13 +2047,15 @@ export default function HomePage() {
     || visibleCompanionAcceptanceNotice || !!visibleBadgePopup || showGardenUpdatePopup || !!visibleRewardMapNotice
     || visibleRootsManPopup || visibleAvatarChoiceModal || visibleMonthlyBadgeAward
     || !!visibleChallengeReward || !!visiblePersonalChallengeReward || visiblePersonalChallengeAnnouncement
-    || visibleMessengerShareAnnouncement || visibleAdventAnnouncement;
+    || visibleMessengerShareAnnouncement || visibleAdventAnnouncement || visibleYearVerse;
 
   useAndroidBackHandler(() => {
     if (visibleRequiredUpdatePrompt) {
       if (!visibleRequiredUpdatePrompt.mandatory) closeOptionalUpdate();
       return true;
     }
+    // The card's HomeHubDialog owns Back, including while its claim is saving.
+    if (visibleYearVerse) return false;
     if (visibleWelcomeBack) {
       closeWelcomeBack("back");
       return true;
@@ -2424,6 +2469,13 @@ export default function HomePage() {
       </ObservationPopup>
 
       <AdventAnnouncementPopup open={visibleAdventAnnouncement} lang={lang} onClose={adventAnnouncement.dismiss} />
+
+      {visibleYearVerse && (
+        <Suspense fallback={null}>
+          <YearVerse2027Dialog key={profile.id} lang={lang} claim={yearVerse.claim}
+            onClaim={yearVerse.onClaim} onClose={yearVerse.onClose} onProfile={openYearVerseProfile} />
+        </Suspense>
+      )}
 
       <ObservationPopup className="home-entry-popup" userId={profile?.id} kind="monthly_badge" queued={!!monthlyBadgeAward} instanceKey={monthlyBadgeAward}>
       <MonthlyBadgeAwardPopup

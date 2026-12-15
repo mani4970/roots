@@ -197,10 +197,11 @@ function homeNodes(root) {
 function evaluateHomeVisibility(root, overrides = {}) {
   const nodes = homeNodes(root);
   const names = ['isPostReflectionHome', 'isGiftNotificationHome', 'generalHomePopupsAllowed',
-    'effectiveUpdatePrompt', 'homeDialogBlocked', 'rewardDialogBlocked', 'homePopupsReady',
+    'effectiveUpdatePrompt', 'homePanelOpen', 'homeDialogBlocked', 'rewardDialogBlocked', 'homePopupsReady',
     'visibleWelcomeBack', 'visibleRequiredUpdatePrompt'];
   const defaults = {
     profile: { id: 'user-a' }, homeEntry: { userId: 'user-a' },
+    yearVerse: { active: false }, openingYearVerseProfile: false,
     requiredUpdatePrompt: null, loading: false, homeLoadFailed: false, showWelcomeBack: false,
   };
   for (const name of ['showFirstLangPicker', 'showOnboarding', 'showLangPicker', 'showHomeQTDraftChoice',
@@ -336,6 +337,8 @@ function event(key) { return { key, prevented: false, stopped: false, preventDef
     const show = extra => evaluateHomeVisibility(ROOT, { requiredUpdatePrompt: oldOptional('android'), ...extra });
     assert.deepEqual(show().visibleRequiredUpdatePrompt, oldOptional('android'));
     assert.equal(show({ showWelcomeBack: true }).visibleRequiredUpdatePrompt, null);
+    assert.equal(show({ yearVerse: { active: true } }).visibleRequiredUpdatePrompt, null);
+    assert.deepEqual(show({ requiredUpdatePrompt: hard, yearVerse: { active: true } }).visibleRequiredUpdatePrompt, hard);
     assert.equal(show({ showHomeQTChoice: true }).visibleRequiredUpdatePrompt, null);
     assert.equal(show({ homeEntry: { userId: 'user-a', postReflection: true } }).visibleRequiredUpdatePrompt, null);
     assert.equal(show({ homeEntry: { userId: 'user-a', giftIntent: { id: 'gift' } } }).visibleRequiredUpdatePrompt, null);

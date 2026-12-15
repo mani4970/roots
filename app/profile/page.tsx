@@ -25,6 +25,8 @@ import HeartShopModal from "@/components/HeartShopModal";
 import FeedbackSuccessPopup from "@/components/FeedbackSuccessPopup";
 import ProfileCharacterPreview from "@/components/ProfileCharacterPreview";
 import ProfileCharacterViewer from "@/components/ProfileCharacterViewer";
+import dynamic from "next/dynamic";
+import type { ProfileYearVerseCache } from "@/components/ProfileYearVerse2027";
 import MonthlyBadgeYears from "@/components/MonthlyBadgeYears";
 import { disableCurrentUserPushTokens } from "@/lib/notifications/pushTokens";
 import { NEW_REWARD_BADGES, repairNewRewardBadges } from "@/lib/rewardBadges";
@@ -144,8 +146,9 @@ const PROFILE_LOCAL_TEXT = {
 
 type QtRecord = { date: string };
 type ProfileAccount = { id: string; email?: string };
-type ProfileReadCache = {
-  userId: string;
+const ProfileYearVerse2027 = dynamic(() => import("@/components/ProfileYearVerse2027"), { ssr: false });
+
+type ProfileReadCache = ProfileYearVerseCache & {
   header?: { name: string | null; streakDays: number };
   balance: number | null;
   months: Record<string, QtRecord[]>;
@@ -2214,7 +2217,7 @@ function ProfileContent({ user, lang, cache }: { user: ProfileAccount; lang: Lan
         </div>
       )}
 
-      <div className="profile-identity" style={{ background: "var(--bg)", padding: "var(--roots-page-top-padding) 20px 20px", borderBottom: "1px solid var(--border)", position: "relative" }}>
+      <div className="profile-identity" style={{ background: "var(--bg)", padding: "var(--roots-page-top-padding) 20px 20px", position: "relative", display: desktop ? "flex" : "block", alignItems: "center" }}>
         <button
           className="roots-native-profile-settings-button"
           onClick={() => { setShowSettingsModal(true); setShowDeleteConfirm(false); }}
@@ -2223,7 +2226,7 @@ function ProfileContent({ user, lang, cache }: { user: ProfileAccount; lang: Lan
         >
           <Settings size={17} />
         </button>
-        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 14, minWidth: 0, flex: 1 }}>
           {/* 프로필 사진 */}
           <div style={{ position: "relative", flexShrink: 0 }}>
             <div style={{ width: 68, height: 68, borderRadius: "50%", background: "var(--sage-light)", border: "2px solid var(--sage)", overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -2297,6 +2300,17 @@ function ProfileContent({ user, lang, cache }: { user: ProfileAccount; lang: Lan
             )}
           </div>
         </div>
+        {profile?.id === profileUserId && (
+          <ProfileYearVerse2027
+            cache={cache}
+            lang={lang}
+            localDate={monthlyBadgeLocalDate}
+            blocked={showHeartShop || showGroupChallengeBadgeGallery || showBadgeGallery || showMonthlyBadgeGallery
+              || showPhotoMenu || showSettingsModal || showNotificationSettingsModal || showAvatarChoiceModal
+              || showFeedbackModal || showFeedbackSuccessPopup || showProfileCharacterViewer || !!selectedBadge
+              || !!selectedGroupChallengeBadge || !!selectedPersonalChallengeBadge || !!selectedCompanionChallengeBadge}
+          />
+        )}
       </div>
 
       {/* 월별 배지 */}
