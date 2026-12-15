@@ -549,13 +549,21 @@ async function fetchLatestQtTimesByGroup(
     let createdAtRows: any[] = [];
     let sharedAtRows: any[] = [];
 
+    // Exclude only standalone values. An "all,group_..." share still counts.
+    const groupQtRows = () =>
+      supabase
+        .from("qt_records")
+        .select("id,visibility,created_at,shared_at")
+        .neq("visibility", "private")
+        .neq("visibility", "all")
+        .or(visibilityFilter);
+
     const [createdAt, withSharedAt] = await Promise.all([
-      supabase.from("qt_records")
-        .select("id,visibility,created_at,shared_at").or(visibilityFilter)
-        .order("created_at", { ascending: false }).limit(limit),
-      supabase.from("qt_records")
-        .select("id,visibility,created_at,shared_at").or(visibilityFilter)
-        .order("shared_at", { ascending: false, nullsFirst: false })
+      groupQtRows().order("created_at", { ascending: false }).limit(limit),
+      // The first query covers undated shares. Keep the second on the shared_at index.
+      groupQtRows()
+        .not("shared_at", "is", null)
+        .order("shared_at", { ascending: false })
         .order("created_at", { ascending: false }).limit(limit),
     ]);
 
