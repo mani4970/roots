@@ -9,7 +9,7 @@
   align-items: center;
   gap: 7px;
   border-radius: 16px;
-  background: var(--profile-sage-notice-surface);
+  background: transparent;
   color: var(--profile-sage-notice-text);
   border: 1px solid var(--profile-sage-notice-border);
   text-align: left;
