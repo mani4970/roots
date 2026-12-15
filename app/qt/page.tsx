@@ -346,7 +346,8 @@ export default function QTPage() {
 
       const controller = new AbortController();
       const { data, error } = await withQtDraftTimeout(
-        supabase.from("qt_records").select("*")
+        supabase.from("qt_records")
+          .select("id,date,bible_ref,key_verse,bible_version,qt_mode,meditation")
           .eq("user_id", ownerId).eq("is_draft", false)
           .order("date", { ascending: false })
           .abortSignal(controller.signal),
