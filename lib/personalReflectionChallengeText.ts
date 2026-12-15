@@ -1,4 +1,5 @@
 import type { Lang } from "@/lib/i18n";
+import { JANUARY_PERSONAL_CHALLENGE, NOVEMBER_PERSONAL_CHALLENGE_ID } from "@/lib/personalReflectionChallenges";
 
 export const PERSONAL_REFLECTION_CHALLENGE_BADGE = "/images/personal-challenges/november-2026-gratitude.webp";
 export const PERSONAL_REFLECTION_CHALLENGE_MYSTERY_BADGE = "/images/group-challenges/mystery-badge.webp";
@@ -7,6 +8,7 @@ export type PersonalChallengeText = {
   title: string;
   genericTitle: string;
   period: string;
+  detailsPeriod?: string;
   rule: string;
   reward: string;
   badgeName: string;
@@ -105,4 +107,46 @@ const TEXT: Record<Lang, PersonalChallengeText> = {
 
 export function getPersonalChallengeText(lang: Lang | string): PersonalChallengeText {
   return TEXT[lang as Lang] ?? TEXT.ko;
+}
+
+const JANUARY_TEXT = {
+  ko: {
+    title: "말씀으로 여는 새해", period: "2027년 1월 1일 ~ 10일",
+    badgeName: "새해 첫 결단", details: "말씀으로 여는 새해 조건과 보상 보기",
+    awarded: hearts => `스페셜 배지와 하트 ${hearts}개를 선물 받았어요!`,
+  },
+  en: {
+    title: "Start the New Year with God’s Word", period: "January 1–10, 2027",
+    badgeName: "First Resolution of the Year", details: "View New Year challenge rules and rewards",
+    awarded: hearts => `You received a special badge and ${hearts} hearts!`,
+  },
+  de: {
+    title: "Mit Gottes Wort ins neue Jahr", period: "1.–10. Januar 2027",
+    badgeName: "Erster Vorsatz im neuen Jahr", details: "Regeln und Belohnungen der Neujahrs-Challenge ansehen",
+    awarded: hearts => `Du hast ein Spezialabzeichen und ${hearts} Herzen erhalten!`,
+  },
+  fr: {
+    title: "Commencer l’année avec la Parole de Dieu", period: "Du 1er au 10 janvier 2027",
+    badgeName: "Première résolution de l’année", details: "Voir les conditions et les récompenses du défi du Nouvel An",
+    awarded: hearts => `Vous avez reçu un badge spécial et ${hearts} cœurs !`,
+  },
+  es: {
+    title: "Empieza el año con la Palabra de Dios", period: "Del 1 al 10 de enero de 2027",
+    badgeName: "Primer propósito del año", details: "Ver las condiciones y recompensas del reto de Año Nuevo",
+    awarded: hearts => `¡Has recibido una insignia especial y ${hearts} corazones!`,
+  },
+} satisfies Record<Lang, Pick<PersonalChallengeText,
+  "title" | "period" | "badgeName" | "details" | "awarded">>;
+
+// Use the original campaign ID even when a reward is opened months later.
+export function getPersonalCampaignText(lang: Lang, challengeId?: string): PersonalChallengeText | undefined {
+  const base = getPersonalChallengeText(lang);
+  if (challengeId === NOVEMBER_PERSONAL_CHALLENGE_ID) return base;
+  if (challengeId !== JANUARY_PERSONAL_CHALLENGE.id) return undefined;
+  return {
+    ...base,
+    ...JANUARY_TEXT[lang],
+    detailsPeriod: lang === "ko" ? "2027년 1월 1일-10일" : JANUARY_TEXT[lang].period,
+    rule: base.ruleFor(JANUARY_PERSONAL_CHALLENGE.requiredDays),
+  };
 }

@@ -7,6 +7,13 @@ export const PERSONAL_CHALLENGE_BADGE = "/images/personal-challenges/november-20
 export const PERSONAL_CHALLENGE_ANNOUNCEMENT_DATE = "2026-11-05";
 export const PERSONAL_CHALLENGE_START_DATE = "2026-11-09";
 export const PERSONAL_CHALLENGE_END_DATE = "2026-11-19";
+export const JANUARY_PERSONAL_CHALLENGE = {
+  id: "january-2027-new-year",
+  startDate: "2027-01-01",
+  endDate: "2027-01-10",
+  requiredDays: 10,
+  badgeImagePath: "/images/personal-challenges/roots_challenge_badge_2027_01.webp",
+} as const;
 
 export type PersonalChallengeStatus = {
   challengeId: string;
@@ -63,10 +70,18 @@ function announcementCampaignKey(challengeId: string) {
   return `personal_reflection_announcement_${challengeId}`;
 }
 
+// Keep the two windows separate. Ordinary completions between campaigns
+// must not generate a personal challenge request or local receipt.
+function isPersonalChallengeDate(date: string): boolean {
+  return DATE.test(date) && (
+    (date >= PERSONAL_CHALLENGE_START_DATE && date <= PERSONAL_CHALLENGE_END_DATE)
+    || (date >= JANUARY_PERSONAL_CHALLENGE.startDate && date <= JANUARY_PERSONAL_CHALLENGE.endDate)
+  );
+}
+
 /** Capture before the existing final save can wait on the network. */
 export function capturePersonalChallengeCompletion(userId: string, completionDate: string): PersonalChallengeCompletionContext | null {
-  if (!userId || !DATE.test(completionDate) || completionDate < PERSONAL_CHALLENGE_START_DATE
-    || completionDate > PERSONAL_CHALLENGE_END_DATE || completionDate !== getLocalDateString()) return null;
+  if (!userId || !isPersonalChallengeDate(completionDate) || completionDate !== getLocalDateString()) return null;
   const now = new Date();
   return { userId, completionDate, utcOffsetMinutes: now.getTimezoneOffset(), capturedAt: now.toISOString() };
 }
@@ -110,7 +125,8 @@ function toBoolean(value: unknown) { return value === true || value === "true"; 
 export function normalizePersonalChallengeStatus(value: unknown): PersonalChallengeStatus | null {
   const row = toObject(value);
   if (!row || row.has_challenge !== true || !row.challenge_id) return null;
-  const requiredDays = Math.max(1, toNumber(row.required_days, 11));
+  const requiredDays = Math.max(1, toNumber(row.required_days,
+    row.challenge_id === JANUARY_PERSONAL_CHALLENGE.id ? JANUARY_PERSONAL_CHALLENGE.requiredDays : 11));
   const dates = Array.isArray(row.completed_dates)
     ? Array.from(new Set(row.completed_dates.filter((date): date is string => typeof date === "string" && DATE.test(date)))).sort()
     : [];
@@ -284,8 +300,7 @@ export async function recordPersonalChallengeReflectionCompletedBestEffort(
   supabase: any, userId: string, completionDate: string, qtRecordId?: string | null,
   capturedContext?: PersonalChallengeCompletionContext | null,
 ): Promise<boolean> {
-  if (!userId || !qtRecordId || !UUID.test(qtRecordId) || completionDate < PERSONAL_CHALLENGE_START_DATE
-    || completionDate > PERSONAL_CHALLENGE_END_DATE || !DATE.test(completionDate)) return false;
+  if (!userId || !qtRecordId || !UUID.test(qtRecordId) || !isPersonalChallengeDate(completionDate)) return false;
   const pending = readCompletionProofs(userId).find(proof => proof.completionDate === completionDate && proof.qtRecordId === qtRecordId);
   const captured = validCapturedContext(capturedContext, userId, completionDate) ? capturedContext : null;
   const proof: CompletionProof = pending ?? { userId, completionDate, qtRecordId, utcOffsetMinutes: captured?.utcOffsetMinutes ?? new Date().getTimezoneOffset() };

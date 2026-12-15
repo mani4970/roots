@@ -43,7 +43,6 @@ import { getHomeDashboardText } from "@/lib/homeDashboardText";
 import { usePrayerModalViewport } from "@/lib/usePrayerModalViewport";
 import PersonalReflectionChallengePopup from "@/components/PersonalReflectionChallengePopup";
 import { usePersonalReflectionChallenge } from "@/lib/usePersonalReflectionChallenge";
-import { NOVEMBER_PERSONAL_CHALLENGE_ID } from "@/lib/personalReflectionChallenges";
 import HomeQTDraftChoice from "@/components/HomeQTDraftChoice";
 import { useAndroidBackHandler } from "@/lib/androidBackNavigation";
 import { createClient } from "@/lib/supabase";
@@ -2416,12 +2415,13 @@ export default function HomePage() {
         show={!!personalChallengeDetails && !visibleRequiredUpdatePrompt && !showFirstLangPicker && !showOnboarding}
         mode="details"
         lang={lang}
+        challengeId={personalChallengeDetails?.challengeId}
         earned={personalChallengeDetails?.awarded === true}
         completed={personalChallengeDetails?.isComplete === true}
         completedDays={personalChallengeDetails?.completedDays}
         failed={personalChallengeDetails?.hasMissedDay}
         period={challengePeriod}
-        title={personalChallengeDetails && personalChallengeDetails.challengeId !== NOVEMBER_PERSONAL_CHALLENGE_ID ? personalChallengeDetails.title : undefined}
+        title={personalChallengeDetails?.title}
         requiredDays={personalChallengeDetails?.requiredDays}
         rewardHearts={personalChallengeDetails?.rewardHearts}
         badgeImagePath={personalChallengeDetails?.badgeImagePath}
@@ -2431,6 +2431,7 @@ export default function HomePage() {
         show={visiblePersonalChallengeAnnouncement}
         mode="announcement"
         lang={lang}
+        challengeId={personalChallenge.status?.challengeId}
         requiredDays={personalChallenge.status?.requiredDays}
         rewardHearts={personalChallenge.status?.rewardHearts}
         badgeImagePath={personalChallenge.status?.badgeImagePath}
@@ -2440,6 +2441,7 @@ export default function HomePage() {
         show={!!visiblePersonalChallengeReward}
         mode="reward"
         lang={lang}
+        challengeId={visiblePersonalChallengeReward?.challengeId}
         rewardObservation={{ userId: profile?.id, queued: personalChallenge.rewards.length > 0, instanceKey: personalChallenge.rewards[0]?.awardId }}
         rewardHearts={visiblePersonalChallengeReward?.rewardHearts}
         badgeImagePath={visiblePersonalChallengeReward?.badgeImagePath}

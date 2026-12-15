@@ -8,7 +8,9 @@ import { usePrayerModalViewport } from "@/lib/usePrayerModalViewport";
 import { usePrayerPopupBackdrop } from "@/lib/usePrayerPopupBackdrop";
 import ObservationPopup from "./ObservationPopup";
 import desktopDialog from "./HomeShortcutDialog.module.css";
+import { JANUARY_PERSONAL_CHALLENGE } from "@/lib/personalReflectionChallenges";
 import {
+  getPersonalCampaignText,
   getPersonalChallengeText,
   PERSONAL_REFLECTION_CHALLENGE_BADGE,
   PERSONAL_REFLECTION_CHALLENGE_MYSTERY_BADGE,
@@ -18,6 +20,7 @@ type PersonalReflectionChallengePopupProps = {
   show: boolean;
   mode: "details" | "announcement" | "reward";
   lang: Lang;
+  challengeId?: string;
   earned?: boolean;
   completed?: boolean;
   busy?: boolean;
@@ -38,10 +41,12 @@ type PersonalReflectionChallengePopupProps = {
 };
 
 export default function PersonalReflectionChallengePopup({
-  show, mode, lang, earned = false, completed = false, busy = false, title, period,
-  requiredDays = 11, completedDays, failed = false, rewardHearts = 30, badgeImagePath, rewardObservation, onClose, onViewBadge,
+  show, mode, lang, challengeId, earned = false, completed = false, busy = false, title, period,
+  requiredDays = challengeId === JANUARY_PERSONAL_CHALLENGE.id ? JANUARY_PERSONAL_CHALLENGE.requiredDays : 11,
+  completedDays, failed = false, rewardHearts = 30, badgeImagePath, rewardObservation, onClose, onViewBadge,
 }: PersonalReflectionChallengePopupProps) {
-  const text = getPersonalChallengeText(lang);
+  const campaign = getPersonalCampaignText(lang, challengeId);
+  const text = campaign ?? getPersonalChallengeText(lang);
   const rootRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
@@ -88,16 +93,21 @@ export default function PersonalReflectionChallengePopup({
 
   if (typeof document === "undefined" || (!show && !rewardObservation?.queued)) return null;
 
-  const actualBadge = badgeImagePath || PERSONAL_REFLECTION_CHALLENGE_BADGE;
+  const isJanuary = challengeId === JANUARY_PERSONAL_CHALLENGE.id;
+  const actualBadge = badgeImagePath || (isJanuary
+    ? JANUARY_PERSONAL_CHALLENGE.badgeImagePath : PERSONAL_REFLECTION_CHALLENGE_BADGE);
   const reveal = mode !== "details" || earned;
   const badge = reveal ? actualBadge : PERSONAL_REFLECTION_CHALLENGE_MYSTERY_BADGE;
   const showTopBadge = mode === "announcement" || mode === "reward";
-  const popupTitle = mode === "reward" ? text.rewardTitle : title || text.title;
+  const topBadgeSize = isJanuary ? 92 : 132;
+  const popupPeriod = mode === "details" && text.detailsPeriod ? text.detailsPeriod : period || text.period;
+  const popupTitle = mode === "reward" ? text.rewardTitle : campaign?.title || title || text.title;
   const progressTarget = Number.isFinite(requiredDays) ? Math.max(1, Math.trunc(requiredDays)) : 1;
   const progressDays = typeof completedDays === "number" && Number.isFinite(completedDays)
     ? Math.min(progressTarget, Math.max(0, Math.trunc(completedDays))) : 0;
   const progressStatus = completed || earned ? text.complete : failed ? text.missed : text.active;
   const awaitingReward = completed && !earned;
+  const hideRules = isJanuary && mode === "details" && (completed || earned);
 
   return createPortal(
     // Keep queued rewards observable before they become visible, and measure
@@ -114,7 +124,7 @@ export default function PersonalReflectionChallengePopup({
         style={{ position: "absolute", inset: 0, zIndex: -1, border: 0, padding: 0, background: "#162015B8", backdropFilter: "blur(8px)", WebkitBackdropFilter: "blur(8px)" }} />
       <div
         ref={dialogRef} className={desktopDialog.challenge}
-        role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={bodyId} aria-busy={busy}
+        role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={hideRules && !awaitingReward ? undefined : bodyId} aria-busy={busy}
         style={{ position: "relative", width: "100%", maxWidth: 340, maxHeight: "100%", overflowY: "auto", boxSizing: "border-box",
           borderRadius: 25, border: "1px solid #E6E2D9", padding: "26px 23px 22px", background: "#FFFDF8", color: "#30372F", colorScheme: "light",
           boxShadow: "0 10px 28px #00000020", textAlign: "center", overscrollBehavior: "contain", WebkitOverflowScrolling: "touch" }}
@@ -123,12 +133,14 @@ export default function PersonalReflectionChallengePopup({
           style={{ position: "absolute", top: 5, right: 7, width: 44, height: 44, border: 0, padding: 0, background: "transparent", color: "#757A70", display: "flex", alignItems: "center", justifyContent: "center", cursor: busy ? "default" : "pointer" }}>
           <X size={21} strokeWidth={1.6} aria-hidden="true" />
         </button>
-        {showTopBadge && <img src={actualBadge} alt={text.badgeName} width={132} height={132} style={{ display: "block", width: 132, height: 132, margin: "0 auto 16px", objectFit: "contain" }} />}
+        {showTopBadge && <img src={actualBadge} alt={text.badgeName} width={topBadgeSize} height={topBadgeSize} style={{ display: "block", width: topBadgeSize, height: topBadgeSize, margin: "0 auto 16px", objectFit: "contain" }} />}
         <h2 id={titleId} style={{ margin: "8px 16px 25px", fontSize: 19, fontWeight: 650, lineHeight: 1.45, color: "#30372F", overflowWrap: "anywhere", wordBreak: lang === "ko" ? "keep-all" : "normal" }}>{popupTitle}</h2>
-        {mode !== "reward" && <p style={{ margin: "-13px 0 21px", fontSize: 12, lineHeight: 1.5, color: "#6E7468" }}>{period || text.period}</p>}
-        <p id={bodyId} style={{ margin: "0 0 25px", fontSize: 13, lineHeight: 1.8, color: "#30372F", wordBreak: lang === "ko" ? "keep-all" : "normal", overflowWrap: "anywhere" }}>
-          {mode === "reward" ? text.awarded(rewardHearts) : <>{text.ruleFor(requiredDays)}<br />{text.rewardFor(rewardHearts)}</>}
-        </p>
+        {mode !== "reward" && <p style={{ margin: "-13px 0 21px", fontSize: 12, lineHeight: 1.5, color: "#6E7468" }}>{popupPeriod}</p>}
+        {!hideRules && (
+          <p id={bodyId} style={{ margin: "0 0 25px", fontSize: 13, lineHeight: 1.8, color: "#30372F", wordBreak: lang === "ko" ? "keep-all" : "normal", overflowWrap: "anywhere" }}>
+            {mode === "reward" ? text.awarded(rewardHearts) : <>{text.ruleFor(requiredDays)}<br />{text.rewardFor(rewardHearts)}</>}
+          </p>
+        )}
         {mode === "details" && completedDays !== undefined && (
           <div style={{ marginBottom: 23, textAlign: "left" }}>
             <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, marginBottom: 10 }}>
@@ -145,7 +157,7 @@ export default function PersonalReflectionChallengePopup({
           </div>
         )}
         {mode === "details" && (awaitingReward ? (
-          <p style={{ margin: "0 0 23px", fontSize: 13, lineHeight: 1.65, color: "#6E7468", overflowWrap: "anywhere", wordBreak: lang === "ko" ? "keep-all" : "normal" }}>
+          <p id={hideRules ? bodyId : undefined} style={{ margin: "0 0 23px", fontSize: 13, lineHeight: 1.65, color: "#6E7468", overflowWrap: "anywhere", wordBreak: lang === "ko" ? "keep-all" : "normal" }}>
             {text.rewardTomorrow}
           </p>
         ) : <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 14, marginBottom: 23 }}>

@@ -15,8 +15,8 @@ import { getGroupChallengeBadgeImageSrc } from "@/lib/groupChallengeBadges";
 import { ADVENT_BADGE_IMAGE, getAdventBadgeName, loadAdventBadge } from "@/lib/adventCalendar";
 import { getCompanionChallengeBadgeImageSrc } from "@/lib/companionChallenges";
 import { getCompanionChallengeDisplayTitle, getCompanionChallengeText } from "@/lib/companionChallengeText";
-import { NOVEMBER_PERSONAL_CHALLENGE_ID, loadPersonalChallengeBadges, type PersonalChallengeReward } from "@/lib/personalReflectionChallenges";
-import { getPersonalChallengeText } from "@/lib/personalReflectionChallengeText";
+import { loadPersonalChallengeBadges, type PersonalChallengeReward } from "@/lib/personalReflectionChallenges";
+import { getPersonalCampaignText, getPersonalChallengeText } from "@/lib/personalReflectionChallengeText";
 import { shareInvite as shareInviteContent } from "@/lib/nativeShare";
 import NotificationSettingsModal from "@/components/NotificationSettingsModal";
 import ProfileAppearanceSettings from "@/components/ProfileAppearanceSettings";
@@ -1614,12 +1614,10 @@ function ProfileContent({ user, lang, cache }: { user: ProfileAccount; lang: Lan
   const earnedSpiritFruitCount = SPIRIT_FRUIT_BADGES.filter(b => profile?.[b.key]).length;
   const companionChallengeText = getCompanionChallengeText(lang);
   const personalChallengeText = getPersonalChallengeText(lang);
-  const personalChallengeTitle = (badge: PersonalChallengeReward) => badge.challengeId === NOVEMBER_PERSONAL_CHALLENGE_ID
-    ? personalChallengeText.title
-    : badge.challengeTitle;
-  const personalChallengeBadgeName = (badge: PersonalChallengeReward) => badge.challengeId === NOVEMBER_PERSONAL_CHALLENGE_ID
-    ? personalChallengeText.badgeName
-    : badge.badgeName;
+  const personalChallengeTitle = (badge: PersonalChallengeReward) =>
+    getPersonalCampaignText(lang, badge.challengeId)?.title ?? badge.challengeTitle;
+  const personalChallengeBadgeName = (badge: PersonalChallengeReward) =>
+    getPersonalCampaignText(lang, badge.challengeId)?.badgeName ?? badge.badgeName;
   const specialBadges: SpecialProfileBadge[] = [
     ...groupChallengeBadges.map((badge): SpecialProfileBadge => ({
       kind: "group",
