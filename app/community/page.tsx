@@ -541,13 +541,33 @@ async function fetchLatestQtTimesByGroup(
   const allowedGroupIds = new Set(groupIds);
   if (groupIds.length === 0) return latestByGroup;
 
-  for (const chunk of chunkArray(groupIds, 35)) {
+  const chunks = chunkArray(groupIds, 35);
+  // A post can belong to groups in different chunks. Keep the original query there.
+  const useRecentWindow = chunks.length === 1;
+  const cutoffMs = Date.now() - 30 * 24 * 60 * 60 * 1000;
+  const cutoff = new Date(cutoffMs).toISOString();
+  type ActivityRow = {
+    id: string;
+    visibility: string | null;
+    created_at: string | null;
+    shared_at?: string | null;
+  };
+  function collectTimes(target: Record<string, string | null>, rows: ActivityRow[]) {
+    for (const row of rows) {
+      const time = qtUnreadActivityTime(row);
+      for (const groupId of groupIdsFromVisibility(row.visibility, allowedGroupIds)) {
+        addLatestTime(target, groupId, time);
+      }
+    }
+  }
+
+  for (const chunk of chunks) {
     const visibilityFilter = chunk
       .map((groupId) => `visibility.ilike.%group_${groupId}%`)
       .join(",");
     const limit = Math.min(1000, Math.max(200, chunk.length * 25));
-    let createdAtRows: any[] = [];
-    let sharedAtRows: any[] = [];
+    let createdAtRows: ActivityRow[] = [];
+    let sharedAtRows: ActivityRow[] = [];
 
     // Exclude only standalone values. An "all,group_..." share still counts.
     const groupQtRows = () =>
@@ -558,15 +578,23 @@ async function fetchLatestQtTimesByGroup(
         .neq("visibility", "all")
         .or(visibilityFilter);
 
-    const [createdAt, withSharedAt] = await Promise.all([
-      groupQtRows().order("created_at", { ascending: false }).limit(limit),
-      // The first query covers undated shares. Keep the second on the shared_at index.
+    const byCreation = () => groupQtRows().order("created_at", { ascending: false });
+    const [first, withSharedAt] = await Promise.all([
+      // DESC puts null dates first. Include them in the same prefix as recent posts.
+      (useRecentWindow
+        ? byCreation().or(`created_at.is.null,created_at.gte.${cutoff}`)
+        : byCreation()).limit(limit),
+      // An old reflection can be shared today, so never restrict this query by age.
       groupQtRows()
         .not("shared_at", "is", null)
         .order("shared_at", { ascending: false })
         .order("created_at", { ascending: false }).limit(limit),
     ]);
 
+    let createdAt = first;
+    if (useRecentWindow && first.error && !/shared_at/i.test(first.error.message ?? "")) {
+      createdAt = await byCreation().limit(limit);
+    }
     if (createdAt.error) {
       if (/shared_at/i.test(createdAt.error.message ?? "")) {
         const fallback = await supabase
@@ -594,7 +622,6 @@ async function fetchLatestQtTimesByGroup(
       createdAtRows = createdAt.data ?? [];
     }
 
-
     if (withSharedAt.error) {
       if (!/shared_at/i.test(withSharedAt.error.message ?? "")) {
         console.warn(
@@ -606,12 +633,31 @@ async function fetchLatestQtTimesByGroup(
       sharedAtRows = withSharedAt.data ?? [];
     }
 
-    mergeRowsById([createdAtRows, sharedAtRows]).forEach((row: any) => {
-      const time = qtUnreadActivityTime(row);
-      groupIdsFromVisibility(row.visibility, allowedGroupIds).forEach(
-        (groupId) => addLatestTime(latestByGroup, groupId, time),
-      );
-    });
+    if (useRecentWindow && !first.error && createdAtRows.length < limit) {
+      const recentTimes: Record<string, string | null> = {};
+      collectTimes(recentTimes, mergeRowsById([createdAtRows, sharedAtRows]));
+      // An omitted row is older than the cutoff, but it may have a shared_at
+      // as recent as the last row of a full shared-time page.
+      const latestPossibleShare = sharedAtRows.length === limit
+        ? Date.parse(sharedAtRows[limit - 1].shared_at ?? "")
+        : -Infinity;
+      const bound = Math.max(cutoffMs, latestPossibleShare);
+      if (!withSharedAt.error && chunk.every(id => Date.parse(recentTimes[id] ?? "") >= bound)) {
+        return recentTimes;
+      }
+
+      // Fill only the missing suffix of the original creation-ordered page.
+      const older = await byCreation().lt("created_at", cutoff).limit(limit - createdAtRows.length);
+      if (!older.error) {
+        createdAtRows = createdAtRows.concat(older.data ?? []);
+      } else {
+        const full = await byCreation().limit(limit);
+        if (!full.error) createdAtRows = full.data ?? [];
+        else console.warn("그룹 이전 묵상 조회 실패:", full.error.message);
+      }
+    }
+
+    collectTimes(latestByGroup, mergeRowsById([createdAtRows, sharedAtRows]));
   }
 
   return latestByGroup;
