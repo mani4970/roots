@@ -172,9 +172,17 @@ async function fetchSharePromptOptions(userId: string, signal?: AbortSignal): Pr
   };
 }
 
-export async function loadSharePromptOptions(fallbackPartnerName: string, options: { force?: boolean } = {}): Promise<SharePromptOptions> {
+export async function loadSharePromptOptions(
+  fallbackPartnerName: string,
+  options: { force?: boolean; expectedUserId?: string; signal?: AbortSignal } = {},
+): Promise<SharePromptOptions> {
   const supabase = createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user }, error } = await supabase.auth.getUser();
+  if (options.signal?.aborted) throw shareOptionsAbortError(options.signal);
+  // An existing reflection must never treat an auth failure as an empty sharing list.
+  if (options.expectedUserId && (error || user?.id !== options.expectedUserId)) {
+    throw error ?? new Error("Reflection viewer changed");
+  }
   if (!user) return { groups: [], partners: [] };
 
   const now = Date.now();
@@ -192,7 +200,11 @@ export async function loadSharePromptOptions(fallbackPartnerName: string, option
 
   try {
     const data = await promise;
-    cachedSharePromptOptions = { userId: user.id, fetchedAt: Date.now(), data };
+    // A detail read can outlive its screen or a retry. Don't cancel a shared
+    // request for other readers, but never let a late result replace their cache.
+    if (!options.signal || (!options.signal.aborted && pendingSharePromptOptions?.promise === promise)) {
+      cachedSharePromptOptions = { userId: user.id, fetchedAt: Date.now(), data };
+    }
     return applyPartnerFallback(data, fallbackPartnerName);
   } finally {
     if (pendingSharePromptOptions?.promise === promise) {

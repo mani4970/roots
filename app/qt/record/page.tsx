@@ -81,19 +81,24 @@ function sectionLabel(key: string, qtMode?: string, lang?: Lang): string {
 }
 
 function RecordContent() {
+  const id = useSearchParams().get("id");
+  // Reset the previous body, photo and selection together when navigating between records.
+  return <RecordDetail key={id} id={id} />;
+}
+
+function RecordDetail({ id }: { id: string | null }) {
   const router = useRouter();
   const wideDesktop = useContext(QTDesktopContext);
-  const params = useSearchParams();
-  const id = params.get("id");
   const activeRecordIdRef = useRef(id);
-  activeRecordIdRef.current = id;
   const [record, setRecord] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [sharing, setSharing] = useState(false);
   const [copied, setCopied] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
   const [myGroups, setMyGroups] = useState<ShareTargetGroup[]>([]);
-  const [myPartners, setMyPartners] = useState<ShareTargetPartner[]>([]);
+  const [partners, setPartners] = useState<ShareTargetPartner[]>([]);
+  const [shareStatus, setShareStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [shareAttempt, setShareAttempt] = useState(0);
   // 다중 선택: "all" | "group_<id>" | "partner_<id>" 배열
   const [selectedTargets, setSelectedTargets] = useState<string[]>([]);
   // 현재 공유 대상들
@@ -103,7 +108,9 @@ function RecordContent() {
   const [notice, setNotice] = useState<string | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [photoViewerOpen, setPhotoViewerOpen] = useState(false);
-  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [reader, setReader] = useState<{ userId: string; visibility: string } | null>(null);
+  const currentUserId = reader?.userId ?? null;
+  const myPartners = partners.map(partner => partner.name ? partner : { ...partner, name: t("profile_default_name", lang) });
   const { badgePopup, enqueueAwardedBadges, closeBadgePopup, resetBadgePopups } = useActivityBadgePopupQueue({
     userId: currentUserId,
     lang,
@@ -149,62 +156,113 @@ function RecordContent() {
   }, [showShareModal]);
 
   useEffect(() => {
-    async function load() {
-      if (!id) return;
-      const supabase = createClient();
-      try {
-        const { data: { user } } = await supabase.auth.getUser();
-        setCurrentUserId(user?.id ?? null);
-        const { data } = await supabase.from("qt_records").select("*").eq("id", id).single();
-        let visibilityTargets: string[] = [];
-        if (data) {
-          setRecord(data);
-          if (data.photo_path) {
-            const { data: signed } = await supabase.storage.from("qt-photos").createSignedUrl(data.photo_path, 60 * 60);
-            setPhotoUrl(signed?.signedUrl ?? null);
-          } else {
-            setPhotoUrl(null);
-          }
-          // 현재 공유 상태 파싱 (visibility는 "private" | "all" | "group_xxx" | "all,group_xxx,group_yyy")
-          const v = data.visibility ?? "private";
-          visibilityTargets = v !== "private" ? v.split(",").map((part: string) => part.trim()).filter(Boolean) : [];
-        }
-        // 내가 속한 그룹 / 동역자 — 공통 나눔 옵션 로더로 로드
-        // 완료 전 나눔 팝업과 기록 상세 나누기 팝업의 정렬 기준을 동일하게 유지합니다.
-        if (user) {
-          try {
-            const shareOptions = await loadSharePromptOptions(t("profile_default_name", lang));
-            setMyGroups(shareOptions.groups);
-            setMyPartners(shareOptions.partners);
-          } catch (shareOptionsError) {
-            console.error("qt record share options load failed", shareOptionsError);
-            setMyGroups([]);
-            setMyPartners([]);
-          }
-
-          if (id) {
-            const { data: recipientRows } = await supabase
-              .from("qt_record_recipients")
-              .select("recipient_id")
-              .eq("qt_record_id", id)
-              .eq("owner_id", user.id);
-            const partnerTargets = (recipientRows ?? []).map((row: any) => `partner_${row.recipient_id}`).filter(Boolean);
-            setSharedTargets(Array.from(new Set([...visibilityTargets, ...partnerTargets])));
-          } else {
-            setSharedTargets(visibilityTargets);
-          }
-        } else {
-          setSharedTargets(visibilityTargets);
-        }
-      } catch (error) {
-        console.error("qt record load failed", error);
-        setNotice(t("qt_record_error_load", lang));
-      } finally {
+    if (!id) { setLoading(false); return; }
+    const supabase = createClient();
+    const controller = new AbortController();
+    const { signal } = controller;
+    activeRecordIdRef.current = id;
+    let viewer: string | null | undefined;
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (signal.aborted) return;
+      const next = session?.user.id ?? null;
+      if (event === "SIGNED_OUT" || (viewer !== undefined && viewer !== next)) {
+        controller.abort();
+        activeRecordIdRef.current = null;
+        setReader(null);
+        setRecord(null);
+        setPhotoUrl(null);
+        setShowShareModal(false);
         setLoading(false);
       }
+      viewer = next;
+    });
+
+    async function loadRecord(recordId: string) {
+      try {
+        const { data: { user }, error: authError } = await supabase.auth.getUser();
+        if (signal.aborted) return;
+        if (authError || !user || (viewer !== undefined && viewer !== user.id)) return;
+        viewer = user.id;
+        const { data, error } = await supabase.from("qt_records").select("*")
+          .eq("id", recordId).abortSignal(signal).single();
+        if (signal.aborted || error || !data) return;
+        // Reading, copying and editing do not depend on the sharing list or the photo URL.
+        setRecord(data);
+        setReader({ userId: user.id, visibility: data.visibility ?? "private" });
+        setLoading(false);
+        if (data.photo_path) {
+          const { data: signed } = await supabase.storage.from("qt-photos").createSignedUrl(data.photo_path, 60 * 60);
+          if (!signal.aborted) setPhotoUrl(signed?.signedUrl ?? null);
+        }
+      } catch (error) {
+        if (!signal.aborted) console.error("qt record load failed", error);
+      } finally {
+        if (!signal.aborted) setLoading(false);
+      }
     }
-    load();
-  }, [id, lang]);
+
+    void loadRecord(id);
+    return () => {
+      activeRecordIdRef.current = null;
+      controller.abort();
+      subscription.unsubscribe();
+    };
+  }, [id]);
+
+  useEffect(() => {
+    if (!id || !reader) return;
+    const { userId, visibility } = reader;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const timeout = window.setTimeout(() => {
+      controller.abort();
+      setShareStatus("error");
+    }, 10_000);
+
+    async function prepareSharing(recordId: string) {
+      try {
+        // Keep the existing per-user cache. Resolve unnamed partners in the current UI language.
+        const options = await loadSharePromptOptions("", {
+          expectedUserId: userId,
+          force: shareAttempt > 0,
+          signal,
+        });
+        if (signal.aborted || activeRecordIdRef.current !== recordId) return;
+        const { data: rows, error } = await createClient().from("qt_record_recipients")
+          .select("recipient_id").eq("qt_record_id", recordId).eq("owner_id", userId)
+          .abortSignal(signal);
+        if (signal.aborted || activeRecordIdRef.current !== recordId) return;
+        if (error || !Array.isArray(rows)) throw error ?? new Error("Missing reflection recipients");
+
+        const visible = visibility === "private" ? [] : visibility.split(",").map(part => part.trim()).filter(Boolean);
+        const recipients = rows.map(row => `partner_${row.recipient_id}`);
+        const targets = Array.from(new Set([...visible, ...recipients]));
+        setMyGroups(options.groups);
+        setPartners(options.partners);
+        setSharedTargets(targets);
+        setSelectedTargets(targets);
+        setShareStatus("ready");
+      } catch (error) {
+        if (signal.aborted || activeRecordIdRef.current !== recordId) return;
+        console.error("qt record share options load failed", error);
+        setShareStatus("error");
+      } finally {
+        window.clearTimeout(timeout);
+      }
+    }
+
+    void prepareSharing(id);
+    return () => {
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [id, reader, shareAttempt]);
+
+  function retrySharing() {
+    if (shareStatus !== "error" || sharing) return;
+    setShareStatus("loading");
+    setShareAttempt(attempt => attempt + 1);
+  }
 
   function toggleTarget(target: string) {
     setSelectedTargets(prev =>
@@ -245,14 +303,13 @@ function RecordContent() {
   }
 
   async function saveShareTargets(privateOnly = false) {
-    if (!id || (!privateOnly && selectedTargets.length === 0)) return;
+    if (!id || shareStatus !== "ready" || !currentUserId || sharing || (!privateOnly && selectedTargets.length === 0)) return;
     const sharedRecordId = id;
     setSharing(true);
     const supabase = createClient();
     try {
       const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-      setCurrentUserId(user.id);
+      if (!user || user.id !== currentUserId || activeRecordIdRef.current !== id) return;
 
       const { visibility: newVisibility, partnerRecipientIds } = privateOnly
         ? { visibility: "private", partnerRecipientIds: [] as string[] }
@@ -283,7 +340,7 @@ function RecordContent() {
         });
       }
 
-      setRecord((r: any) => ({ ...r, visibility: newVisibility, shared_at: sharedAt }));
+      setRecord((r: any) => r ? { ...r, visibility: newVisibility, shared_at: sharedAt } : r);
       setSharedTargets(privateOnly ? [] : Array.from(new Set(selectedTargets)));
       // 요셉(첫 QT 나눔), 말씀 배달부(30회), 말씀의 평안(50회) 배지 체크
       // 전체/그룹 공유와 동역자 공유 모두 QT 나눔으로 인정합니다.
@@ -311,6 +368,7 @@ function RecordContent() {
   }
 
   function openShareModal() {
+    if (shareStatus === "loading" || !currentUserId || sharing) return;
     // 현재 공유 중인 것들을 초기 선택으로
     setSelectedTargets(sharedTargets.length > 0 ? [...sharedTargets] : []);
     setShowShareModal(true);
@@ -425,8 +483,17 @@ function RecordContent() {
     </p>
   );
   const shareLabel = getShareLabel();
-  const shareLine = isShared && shareLabel && (
-    <p style={{ fontSize: 11, color: "var(--sage-dark)", marginTop: 4 }}>📢 {shareLabel}</p>
+  const shareError = shareStatus === "error" ? qtFlowCopy("shareOptionsError", lang).split("\n")[0] : undefined;
+  // For a known public/group share, reserve its normal line while names arrive.
+  const reserveShareLine = shareStatus === "loading" && record.visibility && record.visibility !== "private";
+  const shareLine = shareError ? (
+    <p role="status" style={{ fontSize: 11, color: "var(--text-muted-readable)", marginTop: 4 }}>
+      {shareError} <button type="button" className="btn-text" onClick={retrySharing} style={{ color: "var(--sage-dark)", fontSize: 12, fontWeight: 700 }}>{qtFlowCopy("retryShareOptions", lang)}</button>
+    </p>
+  ) : (reserveShareLine || shareLabel) && (
+    <p style={{ fontSize: 11, color: "var(--sage-dark)", marginTop: 4, visibility: reserveShareLine ? "hidden" : "visible" }}>
+      📢 {shareLabel ?? t("qt_record_shared_label", lang, { labels: "" })}
+    </p>
   );
 
   return (
@@ -496,8 +563,8 @@ function RecordContent() {
             <button onClick={copyAll} style={{ minWidth: 0, width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "10px 6px", borderRadius: 12, border: copied ? "1px solid var(--sage)" : "1px solid var(--border)", background: copied ? "var(--sage-light)" : "var(--bg2)", cursor: "pointer", fontSize: 12, color: copied ? "var(--sage-dark)" : "var(--text2)", whiteSpace: "nowrap" }}>
               <Copy size={14} /> {copied ? trR("복사됨! ✓", lang) : trR("전체 복사", lang)}
             </button>
-            <button onClick={openShareModal} style={{ minWidth: 0, width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "10px 6px", borderRadius: 12, border: isShared ? "1px solid var(--sage)" : "1px solid var(--border)", background: isShared ? "var(--sage-light)" : "var(--bg2)", cursor: "pointer", fontSize: 12, color: isShared ? "var(--sage-dark)" : "var(--text2)", whiteSpace: "nowrap" }}>
-              {isShared ? <Check size={14} /> : <Share2 size={14} />} {trR("나누기", lang)}
+            <button onClick={openShareModal} disabled={shareStatus === "loading"} aria-busy={shareStatus === "loading"} style={{ minWidth: 0, width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "10px 6px", borderRadius: 12, border: isShared ? "1px solid var(--sage)" : "1px solid var(--border)", background: isShared ? "var(--sage-light)" : "var(--bg2)", cursor: shareStatus === "loading" ? "wait" : "pointer", fontSize: 12, color: isShared ? "var(--sage-dark)" : "var(--text2)", whiteSpace: "nowrap" }}>
+              {shareStatus === "loading" ? <Loader2 className="spin" size={14} /> : isShared ? <Check size={14} /> : <Share2 size={14} />} {trR("나누기", lang)}
             </button>
             {canEdit && (
               <button onClick={goEdit} style={{ minWidth: 0, width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "10px 6px", borderRadius: 12, border: "1px solid var(--border)", background: "var(--bg2)", cursor: "pointer", fontSize: 12, color: "var(--text2)", whiteSpace: "nowrap" }}>
@@ -550,6 +617,12 @@ function RecordContent() {
           partners={myPartners}
           selectedTargets={selectedTargets}
           saving={sharing}
+          actionsDisabled={shareStatus !== "ready"}
+          loadingGroups={shareStatus === "loading"}
+          loadingPartners={shareStatus === "loading"}
+          loadError={shareError}
+          retryLabel={qtFlowCopy("retryShareOptions", lang)}
+          onRetry={retrySharing}
           externalShareAction={<QtExternalShareButton record={record} lang={lang} photoUrl={photoUrl} disabled={sharing} />}
           onToggleTarget={toggleTarget}
           onChangeTargets={setSelectedTargets}
