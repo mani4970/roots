@@ -1,6 +1,5 @@
 "use client";
 
-import { ChevronRight } from "lucide-react";
 import { t, type Lang } from "@/lib/i18n";
 import {
   getVisibleMonthlyBadges, getMonthlyBadgePreviewDefinitions, getMonthlyBadgeStatus,
@@ -25,14 +24,15 @@ const MYSTERY_IMAGE = "/images/badges/spirit-fruit-locked-question.webp";
 export default function MonthlyBadgeYears({ lang, now, records, loading, variant, textSize = size => size, onViewAll }: Props) {
   const copy = getMonthlyBadgeText(lang);
   const visible = getVisibleMonthlyBadges(now);
-  const years = [...new Set(visible.map(badge => badge.year))];
-  const latestYear = years[years.length - 1];
+  const years = [...new Set(visible.map(badge => badge.year))].sort((a, b) => b - a);
+  const currentYear = now.getFullYear();
   const multipleYears = years.length > 1;
+  const gallery = variant === "gallery";
+  const displayedYears = gallery ? years : years.filter(year => year === currentYear);
   const statusOf = (badge: MonthlyBadgeDefinition): MonthlyBadgeStatus => records
     ? getMonthlyBadgeStatus(badge, records, now) : "mystery";
   const count = (badges: readonly MonthlyBadgeDefinition[]) => badges.filter(badge => statusOf(badge) === "earned").length;
   const label = (year: number) => new Date(year, 0, 1).toLocaleDateString(LOCALES[lang], { year: "numeric" });
-  const gallery = variant === "gallery";
 
   function grid(badges: readonly MonthlyBadgeDefinition[]) {
     return (
@@ -72,25 +72,17 @@ export default function MonthlyBadgeYears({ lang, now, records, loading, variant
     </div>
   ) : (
     <div style={{ display: "grid", gap: 14 }}>
-      {years.map(year => {
+      {displayedYears.map(year => {
         const badges = visible.filter(badge => badge.year === year);
-        const archived = multipleYears && year < latestYear;
         const heading = <>
           <span>{label(year)}</span>
           <span style={{ marginLeft: "auto", fontSize: gallery ? 11 : textSize(11), color: "var(--sage-dark)", fontWeight: 700 }}>
             {loading ? "…" : count(badges)} / {badges.length}
           </span>
         </>;
-        const shown = gallery || archived ? badges : getMonthlyBadgePreviewDefinitions(badges, now, 4);
+        const shown = gallery ? badges : getMonthlyBadgePreviewDefinitions(badges, now, 4);
         const cards = gallery ? grid(shown) : <div className="card" style={{ padding: "14px 10px", marginBottom: 0 }}>{grid(shown)}</div>;
-        return archived ? (
-          <details key={year} data-monthly-badge-year={year} className={styles.archive}>
-            <summary className={`sec-label ${styles.heading}`}>
-              {heading}<ChevronRight size={17} aria-hidden="true" className={styles.chevron} />
-            </summary>
-            <div style={{ marginTop: 12 }}>{cards}</div>
-          </details>
-        ) : (
+        return (
           <section key={year} data-monthly-badge-year={year}>
             {(gallery || multipleYears) && <div className={`sec-label ${styles.heading}`} style={{ marginBottom: 12 }}>{heading}</div>}
             {cards}
@@ -101,7 +93,7 @@ export default function MonthlyBadgeYears({ lang, now, records, loading, variant
   );
 
   if (gallery) return contents;
-  const current = visible.filter(badge => badge.year === latestYear);
+  const current = visible.filter(badge => badge.year === currentYear);
   return (
     <div className="profile-panel" id="monthly-badges" style={{ padding: "14px 16px 0", scrollMarginTop: 16 }}>
       <div className="sec-label" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
