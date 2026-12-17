@@ -194,10 +194,38 @@ const files = {
     public static void requestApplyInsets(android.view.View v){}public static WindowInsetsCompat getRootWindowInsets(android.view.View v){return new WindowInsetsCompat();}
     public static void setOnApplyWindowInsetsListener(android.view.View v,OnApplyWindowInsetsListener l){}
   }`,
+  'android/util/Log.java': `package android.util; public class Log { public static int w(String tag,String message,Throwable cause){return 0;} }`,
+  'org/json/JSONException.java': `package org.json; public class JSONException extends Exception {}`,
+  'org/json/JSONObject.java': `package org.json;
+    public class JSONObject {
+      public String mode="css";
+      public JSONObject put(String key,Object value) throws JSONException {
+        if(!"insetsHandling".equals(key))throw new AssertionError("Unexpected plugin change: "+key);
+        mode=(String)value; return this;
+      }
+    }`,
+  'com/getcapacitor/CapConfig.java': `package com.getcapacitor;
+    public class CapConfig {
+      private final PluginConfig bars=new PluginConfig();
+      public static CapConfig loadDefault(android.content.Context c){return new CapConfig();}
+      public PluginConfig getPluginConfiguration(String id){
+        if(!"SystemBars".equals(id))throw new AssertionError("Unexpected plugin: "+id);
+        return bars;
+      }
+      public static class PluginConfig {
+        private final org.json.JSONObject json=new org.json.JSONObject();
+        public org.json.JSONObject getConfigJSON(){return json;}
+      }
+    }`,
   'com/getcapacitor/BridgeActivity.java': `package com.getcapacitor;
     public class BridgeActivity extends android.content.Context {
       public final android.widget.FrameLayout testRoot=new android.widget.FrameLayout(this);public boolean finishing,destroyed;
-      protected void onCreate(android.os.Bundle b){}public void onResume(){}public void onPause(){}public void onStop(){}
+      protected CapConfig config;
+      public String testInsetsAtBridgeInit;
+      protected void onCreate(android.os.Bundle b){
+        testInsetsAtBridgeInit=config==null?"default":config.getPluginConfiguration("SystemBars").getConfigJSON().mode;
+      }
+      public void onResume(){}public void onPause(){}public void onStop(){}
       public void onDestroy(){destroyed=true;}public boolean isFinishing(){return finishing;}public boolean isDestroyed(){return destroyed;}
       public void registerPlugin(Class<?> c){}public void runOnUiThread(Runnable r){r.run();}
       public android.view.Window getWindow(){return new android.view.Window();}
@@ -319,6 +347,18 @@ public class RecoveryHarness {
     void ready(){RootsStatusBarPlugin plugin=new RootsStatusBarPlugin();plugin.testActivity=a;com.getcapacitor.PluginCall call=new com.getcapacitor.PluginCall();plugin.setBackgroundColor(call);check(call.resolved,"Existing status bar call must still resolve");check(call.error==null,"Existing status bar call must not reject");tick(0);}
   }
   public static void main(String[] args){
+    test("only the non-edge-to-edge Android window owns the pre-35 insets",()->{
+      int original=Build.VERSION.SDK_INT;
+      try {
+        for(int sdk:new int[]{24,29,30,31,33,34,35,36,37}){
+          Build.VERSION.SDK_INT=sdk;
+          F f=new F(WebView.APP,true);
+          check((sdk<35?"disable":"default").equals(f.a.testInsetsAtBridgeInit),"Wrong inset mode at bridge creation on API "+sdk);
+          f.ready();
+          f.a.onDestroy();
+        }
+      } finally { Build.VERSION.SDK_INT=original; }
+    });
     test("retained Home recovers by hiding only the overlay",()->{F f=new F(WebView.APP,true);f.offline();tick(5000);check(overlay(f),"Persistent offline must show an overlay");f.online();tick(5000);check(!overlay(f),"Connection recovery must dismiss the retained-app overlay");check(f.w.loadCount==0,"Retained app must not reload");});
     test("a brief validation bounce never displays the full overlay",()->{F f=new F(WebView.APP,true);f.unvalidated();tick(250);check(!overlay(f),"No immediate full overlay for temporary validation loss");f.online();tick(5000);check(!overlay(f),"Recovered connection must remain usable");check(f.w.loadCount==0,"A bounce must not reload");});
     test("cold offline launch retains an actionable retry screen",()->{F f=new F(WebView.COLD,false);tick(5000);check(overlay(f),"Cold offline launch needs retry UI");f.online();tick(5000);check(overlay(f),"Blank document must not be exposed on reconnection");check(f.w.loadCount==0,"No automatic cold-start reload");f.retry();check(f.w.loadCount==1,"Explicit cold retry must start exactly one load");check(f.w.loadedUrls.get(0).equals("https://www.christian-roots.com"),"Retry must load the Roots production root");});

@@ -6,9 +6,11 @@ import android.graphics.Typeface;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -24,6 +26,9 @@ import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
 
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.CapConfig;
+
+import org.json.JSONException;
 
 import android.os.LocaleList;
 
@@ -68,6 +73,19 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // On Android 14 and earlier this activity fits inside the system bars.
+        // Keep OS fitting and avoid a second inset from Capacitor's decor listener.
+        // BridgeActivity reads config in super.onCreate. Leave edge-to-edge on 15+ alone.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            config = CapConfig.loadDefault(this);
+            try {
+                config.getPluginConfiguration("SystemBars").getConfigJSON()
+                        .put("insetsHandling", "disable");
+            } catch (JSONException e) {
+                Log.w("Roots", "Keeping the bundled SystemBars configuration", e);
+            }
+        }
+
         registerPlugin(RootsStatusBarPlugin.class);
         registerPlugin(RootsWordCardExportPlugin.class);
         super.onCreate(savedInstanceState);
