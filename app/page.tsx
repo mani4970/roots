@@ -27,6 +27,7 @@ import AdventAnnouncementPopup from "@/components/AdventAnnouncementPopup";
 import { AdventHomeStar, AdventSnow } from "@/components/AdventWeather";
 import { useAdventCalendar } from "@/lib/useAdventCalendar";
 import { useAdventAnnouncement } from "@/lib/useAdventAnnouncement";
+import { useAdventGiftReminder } from "@/lib/useAdventGiftReminder";
 import { useYearVerse2027 } from "@/lib/useYearVerse2027";
 import CompanionAcceptedPopup from "@/components/CompanionAcceptedPopup";
 import MessengerShareAnnouncementPopup from "@/components/MessengerShareAnnouncementPopup";
@@ -322,6 +323,7 @@ export default function HomePage() {
   const messengerShareAnnouncementUserIdRef = useRef<string | null>(null);
   const messengerShareAnnouncementHandledRef = useRef(false);
   const [messengerShareAnnouncementOwner, setMessengerShareAnnouncementOwner] = useState<string | null>(null);
+  const [messengerCheckedFor, setMessengerCheckedFor] = useState<string | null>(null);
   const [showMessengerShareAnnouncement, setShowMessengerShareAnnouncement] = useState(false);
   const [updateAnnouncementAccount, setUpdateAnnouncementAccount] = useState<{ userId: string; createdAt: string | null } | null>(null);
   const messengerShareAnnouncementEligible = updateAnnouncementAccount?.userId === profile?.id
@@ -801,6 +803,7 @@ export default function HomePage() {
   useEffect(() => {
     const userId = profile?.id;
     if (loading || !userId || !messengerShareAnnouncementEligible) {
+      setMessengerCheckedFor(null);
       messengerShareAnnouncementUserIdRef.current = null;
       setShowMessengerShareAnnouncement(false);
       setMessengerShareAnnouncementOwner(null);
@@ -815,6 +818,7 @@ export default function HomePage() {
     const refresh = async (event?: Event) => {
       if (cancelled || (event?.type === "visibilitychange" && document.visibilityState !== "visible")) return;
       const generation = ++readGeneration;
+      setMessengerCheckedFor(null);
       let seen: boolean | null = null;
       try {
         seen = await withQtDraftTimeout(
@@ -824,6 +828,7 @@ export default function HomePage() {
       } catch { /* A later Home entry or reconnect retries this optional notice. */ }
       if (cancelled || generation !== readGeneration || messengerShareAnnouncementUserIdRef.current !== userId) return;
       setShowMessengerShareAnnouncement(seen === false && !messengerShareAnnouncementHandledRef.current);
+      setMessengerCheckedFor(userId);
     };
     void refresh();
     window.addEventListener("online", refresh);
@@ -2037,16 +2042,24 @@ export default function HomePage() {
     !openingChallengeProfile && !challengeRewardActionInFlightRef.current &&
     !progressUpdateInFlightRef.current && !showRootsMan;
 
-  const visibleAdventAnnouncement = generalHomePopupsAllowed && !personalCampaignPopupBlocked
+  const adventNoticeReady = generalHomePopupsAllowed && !personalCampaignPopupBlocked
     && personalChallenge.ready && personalChallenge.rewards.length === 0 && !personalChallenge.announcementPending
-    && announcementRewardChecksReadyFor === profile?.id && !visibleMessengerShareAnnouncement
-    && adventAnnouncement.pending;
+    && announcementRewardChecksReadyFor === profile?.id && !visibleMessengerShareAnnouncement;
+  const visibleAdventAnnouncement = adventNoticeReady && adventAnnouncement.pending;
 
-  const homeShopEntryBlocked = homeDialogBlocked || !!effectiveUpdatePrompt || visibleWelcomeBack
+  const otherHomePopupOpen = homeDialogBlocked || !!effectiveUpdatePrompt || visibleWelcomeBack
     || visibleCompanionAcceptanceNotice || !!visibleBadgePopup || showGardenUpdatePopup || !!visibleRewardMapNotice
     || visibleRootsManPopup || visibleAvatarChoiceModal || visibleMonthlyBadgeAward
     || !!visibleChallengeReward || !!visiblePersonalChallengeReward || visiblePersonalChallengeAnnouncement
     || visibleMessengerShareAnnouncement || visibleAdventAnnouncement || visibleYearVerse;
+  const giftReminder = useAdventGiftReminder({
+    userId: homePopupsReady && generalHomePopupsAllowed && activityPresentationsReady ? profile.id : null,
+    date: challengeLocalDate, visit: advent.reminderVisit, hasUnopened: advent.hasUnopened,
+    ready: advent.reminderReady && adventNoticeReady
+      && (!messengerShareAnnouncementEligible || messengerCheckedFor === profile?.id),
+    blocked: otherHomePopupOpen,
+  });
+  const homeShopEntryBlocked = otherHomePopupOpen || giftReminder.visible;
 
   useAndroidBackHandler(() => {
     if (visibleRequiredUpdatePrompt) {
@@ -2458,7 +2471,7 @@ export default function HomePage() {
               : generalHomePopupsAllowed && !personalCampaignPopupBlocked && personalChallenge.ready
               && announcementRewardChecksReadyFor === profile.id
               && !visiblePersonalChallengeReward && !visiblePersonalChallengeAnnouncement
-              && !visibleMessengerShareAnnouncement && !visibleAdventAnnouncement} />
+              && !visibleMessengerShareAnnouncement && !visibleAdventAnnouncement && !giftReminder.visible} />
         </Suspense>
       )}
 
@@ -2470,7 +2483,9 @@ export default function HomePage() {
       />
       </ObservationPopup>
 
-      <AdventAnnouncementPopup open={visibleAdventAnnouncement} lang={lang} onClose={adventAnnouncement.dismiss} />
+      <AdventAnnouncementPopup open={visibleAdventAnnouncement || giftReminder.visible} lang={lang}
+        onClose={giftReminder.visible ? giftReminder.dismiss : adventAnnouncement.dismiss}
+        onOpenCalendar={giftReminder.visible ? () => { giftReminder.dismiss(); advent.open(); } : undefined} />
 
       {visibleYearVerse && (
         <Suspense fallback={null}>

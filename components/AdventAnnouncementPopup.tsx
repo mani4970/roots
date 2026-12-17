@@ -29,14 +29,43 @@ const COPY: Record<Lang, { title: string; body: string }> = {
   },
 };
 
+const REMINDER: Record<Lang, { title: string; body: string; action: string; later: string }> = {
+  ko: {
+    title: "아직 열지 않은 선물이 있어요 🎁",
+    body: "아드벤트 캘린더에서 확인해 보세요!",
+    action: "확인하러 가기", later: "나중에",
+  },
+  en: {
+    title: "You still have unopened gifts 🎁",
+    body: "Check them in the Advent Calendar!",
+    action: "Go to calendar", later: "Later",
+  },
+  de: {
+    title: "Du hast noch ungeöffnete Geschenke 🎁",
+    body: "Schau im Adventskalender nach!",
+    action: "Zum Kalender", later: "Später",
+  },
+  fr: {
+    title: "Tu as encore des cadeaux à ouvrir 🎁",
+    body: "Retrouve-les dans le calendrier de l’Avent !",
+    action: "Voir le calendrier", later: "Plus tard",
+  },
+  es: {
+    title: "Aún tienes regalos sin abrir 🎁",
+    body: "¡Míralos en el calendario de Adviento!",
+    action: "Ver el calendario", later: "Más tarde",
+  },
+};
+
 type Props = {
   open: boolean;
   lang: Lang;
   onClose: () => void;
+  onOpenCalendar?: () => void;
 };
 
-export default function AdventAnnouncementPopup({ open, lang, onClose }: Props) {
-  const copy = COPY[lang];
+export default function AdventAnnouncementPopup({ open, lang, onClose, onOpenCalendar }: Props) {
+  const copy = onOpenCalendar ? REMINDER[lang] : COPY[lang];
 
   return (
     <HomeHubDialog open={open} title={copy.title} closeLabel={t("close", lang)}
@@ -46,7 +75,16 @@ export default function AdventAnnouncementPopup({ open, lang, onClose }: Props) 
         <p className={styles.body}>{copy.body}</p>
         <Image className={styles.calendar} src={`${ADVENT_ASSETS}/calendar.webp`}
           width={1296} height={1536} sizes="168px" alt="" />
-        <button type="button" className="btn-sage" onClick={onClose}>{t("confirm", lang)}</button>
+        {onOpenCalendar ? (
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            <button type="button" className="btn-outline" style={{ flex: "1 0 auto", width: "auto" }}
+              onClick={onClose}>{REMINDER[lang].later}</button>
+            <button type="button" className="btn-sage" style={{ flex: "2 0 auto", width: "auto" }}
+              onClick={onOpenCalendar}>{REMINDER[lang].action}</button>
+          </div>
+        ) : (
+          <button type="button" className="btn-sage" onClick={onClose}>{t("confirm", lang)}</button>
+        )}
       </div>
     </HomeHubDialog>
   );

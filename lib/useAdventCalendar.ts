@@ -30,6 +30,8 @@ export function useAdventCalendar(
   const [data, setData] = useState<{ scope: string; calendar: AdventCalendarData } | null>(null);
   const [readError, setReadError] = useState("");
   const [readVersion, setReadVersion] = useState(0);
+  const [reminderVisit, setReminderVisit] = useState(0);
+  const [reminderReadyFor, setReminderReadyFor] = useState("");
   const [panel, setPanel] = useState<Panel | null>(null);
   const [claimError, setClaimError] = useState<DayRequest | null>(null);
   const [pendingClaim, setPendingClaim] = useState<DayRequest | null>(null);
@@ -40,16 +42,22 @@ export function useAdventCalendar(
   const claimed = calendar?.claimedRewards ?? EMPTY_REWARDS;
 
   useEffect(() => {
+    setReminderReadyFor("");
     if (!scope || season !== "open" || !userId) return;
     let cancelled = false;
     let reading = false;
     let requestedAgain = false;
+    let nativeActive = true;
+    let foreground = document.visibilityState !== "hidden";
+    let generation = 0;
     let nativeListener: { remove: () => Promise<void> } | null = null;
     const isCurrent = () => !cancelled && currentScope.current === scope;
 
     const refresh = async () => {
       if (!isCurrent() || document.visibilityState === "hidden") return;
+      setReminderReadyFor("");
       if (reading) { requestedAgain = true; return; }
+      const requestGeneration = generation;
       reading = true;
       setReadError("");
       try {
@@ -74,6 +82,10 @@ export function useAdventCalendar(
             calendar: { ...previous.calendar, studiedDays: new Set(previous.calendar.studiedDays).add(day) },
           } : previous);
         }
+        // Never start a reminder from a cached tile or an earlier foreground visit.
+        if (isCurrent() && foreground && requestGeneration === generation && !requestedAgain) {
+          setReminderReadyFor(scope);
+        }
       } catch {
         if (isCurrent()) setReadError(scope);
       } finally {
@@ -81,12 +93,29 @@ export function useAdventCalendar(
         if (requestedAgain && isCurrent()) { requestedAgain = false; void refresh(); }
       }
     };
-    const onVisible = () => { if (document.visibilityState === "visible") void refresh(); };
+    const updateForeground = () => {
+      if (!isCurrent()) return;
+      const active = nativeActive && document.visibilityState !== "hidden";
+      if (foreground && !active) {
+        generation += 1;
+        setReminderReadyFor("");
+        setReminderVisit(value => value + 1);
+      }
+      foreground = active;
+    };
+    const onVisible = () => {
+      updateForeground();
+      if (document.visibilityState === "visible") void refresh();
+    };
     void refresh();
     window.addEventListener("online", onVisible);
     document.addEventListener("visibilitychange", onVisible);
     if (Capacitor.isNativePlatform() && Capacitor.isPluginAvailable("App")) {
-      void App.addListener("appStateChange", ({ isActive }) => { if (isActive) void refresh(); })
+      void App.addListener("appStateChange", ({ isActive }) => {
+        nativeActive = isActive;
+        updateForeground();
+        if (isActive) void refresh();
+      })
         .then(listener => { if (cancelled) void listener.remove(); else nativeListener = listener; })
         .catch(() => {});
     }
@@ -158,6 +187,7 @@ export function useAdventCalendar(
     panel: activePanel, open, close, closeGift, claim, retry, error,
     loading: season === "open" && !calendar && error !== "load",
     pendingClaimDay: pendingClaim?.scope === scope ? pendingClaim.day : null,
+    reminderVisit, reminderReady: !!scope && reminderReadyFor === scope,
     hasUnopened: season === "open" && [...studied].some(value => value <= day && !claimed.has(value)),
   } as const;
 }
