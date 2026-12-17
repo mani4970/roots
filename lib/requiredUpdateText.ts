@@ -1,5 +1,5 @@
 import type { Lang } from "@/lib/i18n";
-import { ANDROID_224_UPDATE_CAMPAIGN_ID, IPHONE_222_UPDATE_CAMPAIGN_ID } from "@/lib/requiredUpdate";
+import { ANDROID_UPDATE_CAMPAIGN_ID, IPHONE_222_UPDATE_CAMPAIGN_ID } from "@/lib/requiredUpdate";
 
 type UpdatePopupText = {
   title: string;
@@ -82,7 +82,7 @@ const OPTIONAL_TEXT: Record<UpdateCopyLang, UpdatePopupText> = {
 export function getRequiredUpdateText(lang: Lang | string, mandatory = true, campaignId?: string): UpdatePopupText {
   const normalized: UpdateCopyLang =
     lang === "en" || lang === "de" || lang === "fr" || lang === "es" ? lang : "ko";
-  if (campaignId === IPHONE_222_UPDATE_CAMPAIGN_ID || campaignId === ANDROID_224_UPDATE_CAMPAIGN_ID) {
+  if (campaignId === IPHONE_222_UPDATE_CAMPAIGN_ID || campaignId === ANDROID_UPDATE_CAMPAIGN_ID) {
     return IPHONE_222_TEXT[normalized];
   }
   return (mandatory ? REQUIRED_TEXT : OPTIONAL_TEXT)[normalized];

@@ -7,7 +7,7 @@ import { Download } from "lucide-react";
 import { useLang } from "@/lib/useLang";
 import { getRequiredUpdateText } from "@/lib/requiredUpdateText";
 import type { RequiredUpdatePlatform } from "@/lib/requiredUpdate";
-import { ANDROID_224_UPDATE_CAMPAIGN_ID, IPHONE_222_UPDATE_CAMPAIGN_ID } from "@/lib/requiredUpdate";
+import { ANDROID_UPDATE_CAMPAIGN_ID, IPHONE_222_UPDATE_CAMPAIGN_ID } from "@/lib/requiredUpdate";
 
 type RequiredUpdatePopupProps = {
   platform: RequiredUpdatePlatform;
@@ -22,9 +22,9 @@ export default function RequiredUpdatePopup({ platform, mandatory, campaignId, o
   const copy = getRequiredUpdateText(lang, mandatory, campaignId);
   const updateRef = useRef<HTMLButtonElement | null>(null);
   const isVersionUpdateGate = campaignId === IPHONE_222_UPDATE_CAMPAIGN_ID
-    || campaignId === ANDROID_224_UPDATE_CAMPAIGN_ID;
+    || campaignId === ANDROID_UPDATE_CAMPAIGN_ID;
   const blocksAndroidBack = platform === "android" && mandatory
-    && campaignId === ANDROID_224_UPDATE_CAMPAIGN_ID;
+    && campaignId === ANDROID_UPDATE_CAMPAIGN_ID;
 
   useEffect(() => {
     if (!isVersionUpdateGate) return;

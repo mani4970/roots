@@ -5,9 +5,9 @@ import { App } from "@capacitor/app";
 import { usePathname } from "next/navigation";
 import RequiredUpdatePopup from "@/components/RequiredUpdatePopup";
 import {
-  detectAndroid224RequiredUpdatePopup,
+  detectAndroidRequiredUpdatePopup,
   openRequiredUpdateStore,
-  shouldCheckAndroid224RequiredUpdate,
+  shouldCheckAndroidRequiredUpdate,
   type NativeUpdatePrompt,
 } from "@/lib/requiredUpdate";
 
@@ -28,12 +28,12 @@ export default function AndroidRequiredUpdateGate() {
     let cancelled = false;
     let listener: { remove: () => Promise<void> } | null = null;
     const checkVersion = async () => {
-      const next = await detectAndroid224RequiredUpdatePopup();
+      const next = await detectAndroidRequiredUpdatePopup();
       if (!cancelled) setPrompt(next);
     };
     void checkVersion();
 
-    if (shouldCheckAndroid224RequiredUpdate()) {
+    if (shouldCheckAndroidRequiredUpdate()) {
       void App.addListener("appStateChange", ({ isActive }) => {
         if (isActive) void checkVersion();
       }).then(handle => {

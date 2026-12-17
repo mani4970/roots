@@ -14,10 +14,11 @@ export const IPHONE_222_REQUIRED_UPDATE_ENABLED = true;
 export const IPHONE_222_UPDATE_CAMPAIGN_ID = "2026-10-iphone-native-2.2.2-17";
 const IPHONE_222_NATIVE_VERSION = { version: "2.2.2", build: 17 };
 
-// Enable only after 2.2.4 (19) is actually available to download on Google Play.
-export const ANDROID_224_REQUIRED_UPDATE_ENABLED = true;
-export const ANDROID_224_UPDATE_CAMPAIGN_ID = "2026-12-android-native-2.2.4-19";
-const ANDROID_224_NATIVE_VERSION = { version: "2.2.4", build: 19 };
+// Raise the Android minimum only after a full Google Play rollout.
+export const ANDROID_REQUIRED_UPDATE_ENABLED = true;
+const ANDROID_NATIVE_VERSION = { version: "2.2.5", build: 20 };
+export const ANDROID_UPDATE_CAMPAIGN_ID =
+  `2026-12-android-native-${ANDROID_NATIVE_VERSION.version}-${ANDROID_NATIVE_VERSION.build}`;
 
 const APP_STORE_URL = "https://apps.apple.com/app/christian-roots/id6769063816";
 const GOOGLE_PLAY_URL = "https://play.google.com/store/apps/details?id=com.rootspuce.app";
@@ -58,7 +59,7 @@ function getLocalPreviewPrompt(): NativeUpdatePrompt | null {
     return { platform: "ios", mandatory: true, campaignId: IPHONE_222_UPDATE_CAMPAIGN_ID };
   }
   if (params.get("previewAndroidUpdate") === "1") {
-    return { platform: "android", mandatory: true, campaignId: ANDROID_224_UPDATE_CAMPAIGN_ID };
+    return { platform: "android", mandatory: true, campaignId: ANDROID_UPDATE_CAMPAIGN_ID };
   }
   const required = params.get("previewRequiredUpdate");
   if (required === "ios" || required === "android") {
@@ -137,23 +138,23 @@ export async function detectIPhone222RequiredUpdatePopup(): Promise<NativeUpdate
   }
 }
 
-export function shouldCheckAndroid224RequiredUpdate(): boolean {
-  return ANDROID_224_REQUIRED_UPDATE_ENABLED && typeof window !== "undefined"
+export function shouldCheckAndroidRequiredUpdate(): boolean {
+  return ANDROID_REQUIRED_UPDATE_ENABLED && typeof window !== "undefined"
     && Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android";
 }
 
-function getAndroid224RequiredUpdate(appInfo: { version: string; build: string }): NativeUpdatePrompt | null {
-  if (isInstalledBelow(appInfo.version, appInfo.build, ANDROID_224_NATIVE_VERSION) !== true) return null;
-  return { platform: "android", mandatory: true, campaignId: ANDROID_224_UPDATE_CAMPAIGN_ID };
+function getAndroidRequiredUpdate(appInfo: { version: string; build: string }): NativeUpdatePrompt | null {
+  if (isInstalledBelow(appInfo.version, appInfo.build, ANDROID_NATIVE_VERSION) !== true) return null;
+  return { platform: "android", mandatory: true, campaignId: ANDROID_UPDATE_CAMPAIGN_ID };
 }
 
 /** Home keeps its popup queue; other routes use the same Android version rule. */
-export async function detectAndroid224RequiredUpdatePopup(): Promise<NativeUpdatePrompt | null> {
+export async function detectAndroidRequiredUpdatePopup(): Promise<NativeUpdatePrompt | null> {
   const previewPrompt = getLocalPreviewPrompt();
-  if (previewPrompt?.campaignId === ANDROID_224_UPDATE_CAMPAIGN_ID) return previewPrompt;
+  if (previewPrompt?.campaignId === ANDROID_UPDATE_CAMPAIGN_ID) return previewPrompt;
   try {
-    if (!shouldCheckAndroid224RequiredUpdate()) return null;
-    return getAndroid224RequiredUpdate(await App.getInfo());
+    if (!shouldCheckAndroidRequiredUpdate()) return null;
+    return getAndroidRequiredUpdate(await App.getInfo());
   } catch {
     return null;
   }
@@ -195,8 +196,8 @@ export async function detectOneTimeUpdatePopup(userId: string): Promise<NativeUp
       const iPhonePrompt = getIPhone222RequiredUpdate(appInfo);
       if (iPhonePrompt) return iPhonePrompt;
     }
-    if (shouldCheckAndroid224RequiredUpdate()) {
-      const androidPrompt = getAndroid224RequiredUpdate(appInfo);
+    if (shouldCheckAndroidRequiredUpdate()) {
+      const androidPrompt = getAndroidRequiredUpdate(appInfo);
       if (androidPrompt) return androidPrompt;
     }
     const belowMinimum = isInstalledBelow(appInfo.version, appInfo.build, MIN_SUPPORTED_NATIVE_VERSION[platform]);

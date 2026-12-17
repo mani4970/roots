@@ -1,6 +1,6 @@
 /* Offline regression checks execute actual TypeScript modules and components.
  * Run: node scripts/test-android-required-update.cjs (after npm ci).
- * After the store release and one-line activation, add --expect-enabled.
+ * The release is enabled by default. Use --expect-disabled for a paused rollout.
  * Browser, React lifecycle and Capacitor APIs are controlled test doubles.
  * No network requests, real storage, native app or store access occurs.
  */
@@ -19,7 +19,7 @@ function compiler(root) {
 function createRuntime(root, options = {}) {
   const ts = compiler(root);
   const state = {
-    native: true, platform: 'android', version: '2.2.4', build: '19',
+    native: true, platform: 'android', version: '2.2.5', build: '20',
     href: 'https://www.christian-roots.com/',
     userAgent: 'Mozilla/5.0 (Linux; Android 15)', navigatorPlatform: 'Linux armv8l',
     maxTouchPoints: 5, width: 412, height: 915,
@@ -116,9 +116,9 @@ function createRuntime(root, options = {}) {
     if (cache.has(absolute)) return cache.get(absolute);
     let source = fs.readFileSync(absolute, 'utf8');
     if (relative === 'lib/requiredUpdate.ts' && state.enableAndroidCampaign !== undefined) {
-      const flag = /export const ANDROID_224_REQUIRED_UPDATE_ENABLED = (?:false|true);/g;
+      const flag = /export const ANDROID_REQUIRED_UPDATE_ENABLED = (?:false|true);/g;
       assert.equal((source.match(flag) || []).length, 1, 'Only the Android campaign flag may be toggled in memory');
-      source = source.replace(flag, `export const ANDROID_224_REQUIRED_UPDATE_ENABLED = ${state.enableAndroidCampaign};`);
+      source = source.replace(flag, `export const ANDROID_REQUIRED_UPDATE_ENABLED = ${state.enableAndroidCampaign};`);
     }
     const output = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX }, fileName: absolute });
     const module = { exports: {} };
@@ -230,7 +230,7 @@ function runHomeAction(runtime, action, prompt, userId = 'user-a') {
 
 
 const ROOT = path.resolve(process.env.ROOTS_UPDATE_TEST_ROOT || path.join(__dirname, '..'));
-const EXPECT_ENABLED = process.argv.includes('--expect-enabled');
+const EXPECT_ENABLED = !process.argv.includes('--expect-disabled');
 const LEGACY = '2026-09-native-2.2';
 const IPHONE = '2026-10-iphone-native-2.2.2-17';
 const oldOptional = platform => ({ platform, mandatory: false, campaignId: LEGACY });
@@ -242,7 +242,7 @@ const Mac = { platform: 'ios', userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS 
 let groups = 0, detectorCases = 0;
 async function test(name, fn) { await fn(); groups++; console.log(`PASS ${name}`); }
 function api(runtime) { return runtime.load('lib/requiredUpdate.ts'); }
-function androidPrompt(runtime) { return { platform: 'android', mandatory: true, campaignId: api(runtime).ANDROID_224_UPDATE_CAMPAIGN_ID }; }
+function androidPrompt(runtime) { return { platform: 'android', mandatory: true, campaignId: api(runtime).ANDROID_UPDATE_CAMPAIGN_ID }; }
 async function detect(options, expected, method = 'detectOneTimeUpdatePopup', userId = 'user-a') {
   const r = createRuntime(ROOT, options), actual = plain(await api(r)[method](userId));
   assert.deepEqual(actual, expected, `${method}: ${JSON.stringify(options)}`);
@@ -257,12 +257,12 @@ function event(key) { return { key, prevented: false, stopped: false, preventDef
 (async () => {
   await test(`release source matches expected ${EXPECT_ENABLED ? 'enabled' : 'disabled'} Android campaign state`, async () => {
     const r = createRuntime(ROOT);
-    assert.equal(api(r).ANDROID_224_REQUIRED_UPDATE_ENABLED, EXPECT_ENABLED);
-    assert.equal(typeof api(r).ANDROID_224_UPDATE_CAMPAIGN_ID, 'string');
-    assert.notEqual(api(r).ANDROID_224_UPDATE_CAMPAIGN_ID, LEGACY);
-    assert.notEqual(api(r).ANDROID_224_UPDATE_CAMPAIGN_ID, IPHONE);
-    assert.equal(api(r).shouldCheckAndroid224RequiredUpdate(), EXPECT_ENABLED);
-    assert.equal(await api(r).detectAndroid224RequiredUpdatePopup(), null);
+    assert.equal(api(r).ANDROID_REQUIRED_UPDATE_ENABLED, EXPECT_ENABLED);
+    assert.equal(api(r).ANDROID_UPDATE_CAMPAIGN_ID, '2026-12-android-native-2.2.5-20');
+    assert.notEqual(api(r).ANDROID_UPDATE_CAMPAIGN_ID, LEGACY);
+    assert.notEqual(api(r).ANDROID_UPDATE_CAMPAIGN_ID, IPHONE);
+    assert.equal(api(r).shouldCheckAndroidRequiredUpdate(), EXPECT_ENABLED);
+    assert.equal(await api(r).detectAndroidRequiredUpdatePopup(), null);
     assert.equal(r.calls.appInfo, EXPECT_ENABLED ? 1 : 0, 'Native version lookup follows the deployed flag');
   });
   await test('disabled flag preserves existing Android latest, optional history and mandatory minimum', async () => {
@@ -278,17 +278,27 @@ function event(key) { return { key, prevented: false, stopped: false, preventDef
   });
   await test('enabled Android campaign blocks older versions/builds, never current or newer binaries', async () => {
     const sample = createRuntime(ROOT, { enableAndroidCampaign: true }), prompt = androidPrompt(sample);
-    assert.equal(api(sample).shouldCheckAndroid224RequiredUpdate(), true);
+    assert.equal(api(sample).shouldCheckAndroidRequiredUpdate(), true);
     for (const [version, build, expected] of [
       ['2.0.0', '1', prompt], ['2.0.1', '11', prompt], ['2.2.3', '18', prompt],
-      ['2.2.4', '18', prompt], ['2.2.4', '19', null], ['2.2.4', '20', null],
-      ['2.2.5', '1', null], ['2.10.0', '1', null], ['version unknown', '19', null],
-      ['2.2.4', 'unknown', null],
+      ['2.2.4', '18', prompt], ['2.2.4', '19', prompt], ['2.2.4', '20', prompt],
+      ['2.2.5', '1', prompt], ['2.2.5', '19', prompt], ['2.2.5', '20', null],
+      ['2.2.5', '21', null], ['2.2.6', '21', null], ['2.10.0', '1', null],
+      ['version unknown', '19', null],
+      ['2.2.5', 'unknown', null],
     ]) {
       await detect({ enableAndroidCampaign: true, version, build }, expected);
-      await detect({ enableAndroidCampaign: true, version, build }, expected, 'detectAndroid224RequiredUpdatePopup');
+      await detect({ enableAndroidCampaign: true, version, build }, expected, 'detectAndroidRequiredUpdatePopup');
     }
-    await detect({ enableAndroidCampaign: true, version: '2.2.3', build: '18', appInfoError: true }, null);
+    await detect({ enableAndroidCampaign: true, version: '2.2.4', build: '19', appInfoError: true }, null);
+  });
+  await test('release settings agree on Home and other routes for the previous and current Play builds', async () => {
+    const prompt = androidPrompt(createRuntime(ROOT));
+    for (const method of ['detectOneTimeUpdatePopup', 'detectAndroidRequiredUpdatePopup']) {
+      await detect({ version: '2.2.4', build: '19' }, EXPECT_ENABLED ? prompt : null, method);
+      await detect({ version: '2.2.5', build: '20' }, null, method);
+      await detect({ native: false, platform: 'android', version: '2.2.4', build: '19' }, null, method);
+    }
   });
   await test('iPhone, iPad, Mac, web and unsupported platforms retain baseline results with either flag', async () => {
     const cases = [
@@ -303,10 +313,12 @@ function event(key) { return { key, prevented: false, stopped: false, preventDef
       [{ ...iPad, version: '2.2.1', build: '16' }, null],
       [{ ...Mac, version: '2.2.0', build: '15' }, oldOptional('ios')],
       [{ ...Mac, version: '2.2.1', build: '16' }, null],
+      [{ ...iPad, version: '2.2.2', build: '17' }, null],
+      [{ ...Mac, version: '2.2.2', build: '17' }, null],
     ];
     for (const enableAndroidCampaign of [false, true]) for (const [options, expected] of cases) {
       await detect({ ...options, enableAndroidCampaign }, expected);
-      const r = await detect({ ...options, enableAndroidCampaign }, null, 'detectAndroid224RequiredUpdatePopup');
+      const r = await detect({ ...options, enableAndroidCampaign }, null, 'detectAndroidRequiredUpdatePopup');
       assert.equal(r.calls.appInfo, 0, 'Android-only detector must not read another platform');
     }
   });
@@ -314,7 +326,7 @@ function event(key) { return { key, prevented: false, stopped: false, preventDef
     const previewOptions = { enableAndroidCampaign: false, native: false, platform: 'web', href: 'http://localhost:3000/?previewAndroidUpdate=1' };
     const sample = createRuntime(ROOT, previewOptions), prompt = androidPrompt(sample);
     assert.equal((await detect(previewOptions, prompt)).calls.appInfo, 0);
-    assert.equal((await detect(previewOptions, prompt, 'detectAndroid224RequiredUpdatePopup')).calls.appInfo, 0);
+    assert.equal((await detect(previewOptions, prompt, 'detectAndroidRequiredUpdatePopup')).calls.appInfo, 0);
     await detect({ enableAndroidCampaign: false, native: false, platform: 'web', href: 'https://www.christian-roots.com/?previewAndroidUpdate=1' }, null);
     await detect({ enableAndroidCampaign: false, version: '2.2.3', build: '18', href: 'https://www.christian-roots.com/?previewAndroidUpdate=1' }, null);
   });
@@ -349,7 +361,7 @@ function event(key) { return { key, prevented: false, stopped: false, preventDef
     assert.equal(show({ requiredUpdatePrompt: hard, loading: true }).visibleRequiredUpdatePrompt, null);
   });
   await test('global Android gate stays silent when disabled and hands Home back to its existing queue', async () => {
-    const disabled = createRuntime(ROOT, { enableAndroidCampaign: false, pathname: '/community', version: '2.2.3', build: '18' });
+    const disabled = createRuntime(ROOT, { enableAndroidCampaign: false, pathname: '/community', version: '2.2.4', build: '19' });
     const first = disabled.mount(disabled.load('components/AndroidRequiredUpdateGate.tsx').default);
     await first.flush(); assert.equal(first.node, null); assert.equal(disabled.calls.appInfo, 0); assert.equal(disabled.calls.listeners.length, 0); first.unmount();
     const home = createRuntime(ROOT, { enableAndroidCampaign: true, pathname: '/', version: '2.2.3', build: '18' });
@@ -357,15 +369,19 @@ function event(key) { return { key, prevented: false, stopped: false, preventDef
     await second.flush(); assert.equal(second.node, null); assert.equal(home.calls.appInfo, 0); assert.equal(home.calls.listeners.length, 0); second.unmount();
   });
   await test('actual global gate blocks old Android routes and rechecks on foreground after store return', async () => {
-    const r = createRuntime(ROOT, { enableAndroidCampaign: true, pathname: '/community', version: '2.2.3', build: '18' });
+    const r = createRuntime(ROOT, { enableAndroidCampaign: true, pathname: '/community', version: '2.2.4', build: '19' });
     const view = r.mount(r.load('components/AndroidRequiredUpdateGate.tsx').default);
     await view.flush(); assert.equal(view.node.props.mandatory, true); assert.equal(view.node.props.platform, 'android');
     assert.equal(view.node.props.campaignId, androidPrompt(r).campaignId);
     view.node.props.onClose(); await view.flush(); assert(view.node, 'Close callback cannot bypass mandatory update');
     view.node.props.onUpdate(); assert.deepEqual(r.calls.navigations, ['https://play.google.com/store/apps/details?id=com.rootspuce.app']);
     const before = r.calls.appInfo; r.emit('appStateChange', { isActive: false }); await view.flush(); assert.equal(r.calls.appInfo, before);
-    r.state.version = '2.2.4'; r.state.build = '19'; r.emit('appStateChange', { isActive: true }); await view.flush(); assert.equal(view.node, null);
-    assert.equal(r.calls.appInfo, before + 1);
+    r.emit('appStateChange', { isActive: true }); await view.flush();
+    assert.equal(view.node.props.mandatory, true, 'Returning without installing must keep the gate');
+    r.state.version = '2.2.5'; r.state.build = '20';
+    r.emit('appStateChange', { isActive: true }); await view.flush();
+    assert.equal(view.node, null);
+    assert.equal(r.calls.appInfo, before + 2);
     view.unmount(); assert(r.calls.listeners.every(listener => listener.removed)); assert.deepEqual(r.calls.writes, []);
   });
   await test('route changes and unmount ignore stale version results and clean late listener handles', async () => {
