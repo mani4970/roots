@@ -795,89 +795,102 @@ function ProfileContent({ user, lang, cache }: { user: ProfileAccount; lang: Lan
 
     // 기존 기록이 이미 조건을 채웠는데 배지 컬럼만 false인 경우를 보정합니다.
     // This work is intentionally background-only; it must not block the profile tab.
-    try {
-      const { data: groupBadgeAward, error: groupBadgeAwardError } = await supabase.rpc(
-        "award_own_group_activity_badges",
-        {
-          p_user_id: userId,
-          p_created_group_id: null,
-        },
-      );
-      if (groupBadgeAwardError) throw groupBadgeAwardError;
+    // Only trust explicit flags from this user's fresh profile. Each RPC can
+    // repair several badges, so a partially earned group still needs its check.
+    const owned = userId && baseProfile?.id === userId ? baseProfile : undefined;
+    if (owned?.badge_roots_together !== true) {
+      try {
+        const { data: groupBadgeAward, error: groupBadgeAwardError } = await supabase.rpc(
+          "award_own_group_activity_badges",
+          {
+            p_user_id: userId,
+            p_created_group_id: null,
+          },
+        );
+        if (groupBadgeAwardError) throw groupBadgeAwardError;
 
-      const awardedBadges = new Set(
-        Array.isArray(groupBadgeAward?.awarded_badges)
-          ? groupBadgeAward.awarded_badges.map((key: unknown) => String(key))
-          : [],
-      );
-      recordActivityBadgeAwards(supabase, userId, Array.from(awardedBadges));
-      if (awardedBadges.has("badge_roots_together")) {
-        setProfile((current: any) => ({
-          ...(current ?? baseProfile),
-          badge_roots_together: true,
-        }));
+        const awardedBadges = new Set(
+          Array.isArray(groupBadgeAward?.awarded_badges)
+            ? groupBadgeAward.awarded_badges.map((key: unknown) => String(key))
+            : [],
+        );
+        recordActivityBadgeAwards(supabase, userId, Array.from(awardedBadges));
+        if (awardedBadges.has("badge_roots_together")) {
+          setProfile((current: any) => ({
+            ...(current ?? baseProfile),
+            badge_roots_together: true,
+          }));
+        }
+      } catch (groupBadgeRepairError) {
+        console.warn("동역 배지 보정 실패:", groupBadgeRepairError);
       }
-    } catch (groupBadgeRepairError) {
-      console.warn("동역 배지 보정 실패:", groupBadgeRepairError);
+    }
+
+    if (
+      owned?.badge_joseph !== true ||
+      owned?.badge_qt_bird !== true ||
+      owned?.badge_word_peace !== true
+    ) {
+      try {
+        const { data: qtShareBadgeAward, error: qtShareBadgeAwardError } = await supabase.rpc(
+          "award_own_qt_share_badges",
+          {
+            p_user_id: userId,
+            // 프로필의 기존 과거 기록 보정 기준은 visibility 공유만 셉니다.
+            p_include_partner_recipients: false,
+          },
+        );
+        if (qtShareBadgeAwardError) throw qtShareBadgeAwardError;
+
+        const awardedBadges = new Set(
+          Array.isArray(qtShareBadgeAward?.awarded_badges)
+            ? qtShareBadgeAward.awarded_badges.map((key: unknown) => String(key))
+            : [],
+        );
+        recordActivityBadgeAwards(supabase, userId, Array.from(awardedBadges));
+        const qtShareBadgeUpdates: Record<string, boolean> = {};
+        if (awardedBadges.has("badge_joseph")) qtShareBadgeUpdates.badge_joseph = true;
+        if (awardedBadges.has("badge_qt_bird")) qtShareBadgeUpdates.badge_qt_bird = true;
+        if (awardedBadges.has("badge_word_peace")) qtShareBadgeUpdates.badge_word_peace = true;
+        if (Object.keys(qtShareBadgeUpdates).length > 0) {
+          setProfile((current: any) => ({ ...(current ?? baseProfile), ...qtShareBadgeUpdates }));
+        }
+      } catch (error) {
+        console.warn("QT 나눔 배지 보정 실패:", error);
+      }
+    }
+
+    if (owned?.badge_prayer_ember !== true || owned?.badge_prayer_warrior !== true) {
+      try {
+        const { data: prayerBadgeAward, error: prayerBadgeAwardError } = await supabase.rpc(
+          "award_own_prayer_share_badges",
+          {
+            p_user_id: userId,
+            // 프로필의 기존 과거 기록 보정 기준은 visibility 공유만 셉니다.
+            p_include_partner_recipients: false,
+          },
+        );
+        if (prayerBadgeAwardError) throw prayerBadgeAwardError;
+
+        const awardedBadges = new Set(
+          Array.isArray(prayerBadgeAward?.awarded_badges)
+            ? prayerBadgeAward.awarded_badges.map((key: unknown) => String(key))
+            : [],
+        );
+        recordActivityBadgeAwards(supabase, userId, Array.from(awardedBadges));
+        const prayerBadgeUpdates: Record<string, boolean> = {};
+        if (awardedBadges.has("badge_prayer_ember")) prayerBadgeUpdates.badge_prayer_ember = true;
+        if (awardedBadges.has("badge_prayer_warrior")) prayerBadgeUpdates.badge_prayer_warrior = true;
+        if (Object.keys(prayerBadgeUpdates).length > 0) {
+          setProfile((current: any) => ({ ...(current ?? baseProfile), ...prayerBadgeUpdates }));
+        }
+      } catch (error) {
+        console.warn("기도 공유 배지 보정 실패:", error);
+      }
     }
 
     try {
-      const { data: qtShareBadgeAward, error: qtShareBadgeAwardError } = await supabase.rpc(
-        "award_own_qt_share_badges",
-        {
-          p_user_id: userId,
-          // 프로필의 기존 과거 기록 보정 기준은 visibility 공유만 셉니다.
-          p_include_partner_recipients: false,
-        },
-      );
-      if (qtShareBadgeAwardError) throw qtShareBadgeAwardError;
-
-      const awardedBadges = new Set(
-        Array.isArray(qtShareBadgeAward?.awarded_badges)
-          ? qtShareBadgeAward.awarded_badges.map((key: unknown) => String(key))
-          : [],
-      );
-      recordActivityBadgeAwards(supabase, userId, Array.from(awardedBadges));
-      const qtShareBadgeUpdates: Record<string, boolean> = {};
-      if (awardedBadges.has("badge_joseph")) qtShareBadgeUpdates.badge_joseph = true;
-      if (awardedBadges.has("badge_qt_bird")) qtShareBadgeUpdates.badge_qt_bird = true;
-      if (awardedBadges.has("badge_word_peace")) qtShareBadgeUpdates.badge_word_peace = true;
-      if (Object.keys(qtShareBadgeUpdates).length > 0) {
-        setProfile((current: any) => ({ ...(current ?? baseProfile), ...qtShareBadgeUpdates }));
-      }
-    } catch (error) {
-      console.warn("QT 나눔 배지 보정 실패:", error);
-    }
-
-    try {
-      const { data: prayerBadgeAward, error: prayerBadgeAwardError } = await supabase.rpc(
-        "award_own_prayer_share_badges",
-        {
-          p_user_id: userId,
-          // 프로필의 기존 과거 기록 보정 기준은 visibility 공유만 셉니다.
-          p_include_partner_recipients: false,
-        },
-      );
-      if (prayerBadgeAwardError) throw prayerBadgeAwardError;
-
-      const awardedBadges = new Set(
-        Array.isArray(prayerBadgeAward?.awarded_badges)
-          ? prayerBadgeAward.awarded_badges.map((key: unknown) => String(key))
-          : [],
-      );
-      recordActivityBadgeAwards(supabase, userId, Array.from(awardedBadges));
-      const prayerBadgeUpdates: Record<string, boolean> = {};
-      if (awardedBadges.has("badge_prayer_ember")) prayerBadgeUpdates.badge_prayer_ember = true;
-      if (awardedBadges.has("badge_prayer_warrior")) prayerBadgeUpdates.badge_prayer_warrior = true;
-      if (Object.keys(prayerBadgeUpdates).length > 0) {
-        setProfile((current: any) => ({ ...(current ?? baseProfile), ...prayerBadgeUpdates }));
-      }
-    } catch (error) {
-      console.warn("기도 공유 배지 보정 실패:", error);
-    }
-
-    try {
-      const newRewardBadgeUpdates = await repairNewRewardBadges(supabase, userId);
+      const newRewardBadgeUpdates = await repairNewRewardBadges(supabase, userId, owned);
       if (Object.keys(newRewardBadgeUpdates).length > 0) {
         setProfile((current: any) => ({ ...(current ?? baseProfile), ...newRewardBadgeUpdates }));
       }

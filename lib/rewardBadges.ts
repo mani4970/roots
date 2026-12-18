@@ -96,12 +96,17 @@ export async function checkAndAwardDailyWordBadge(_supabase: SupabaseLike, _user
   return null;
 }
 
-export async function repairNewRewardBadges(supabase: SupabaseLike, userId: string) {
+export async function repairNewRewardBadges(
+  supabase: SupabaseLike,
+  userId: string,
+  profile?: { id: string } & Partial<Record<NewRewardBadgeKey, boolean | null>>,
+) {
+  const owned = userId && profile?.id === userId ? profile : undefined;
   const awarded = await Promise.all([
-    checkAndAwardQtReactionBadge(supabase, userId),
-    checkAndAwardAnsweredPrayerBadge(supabase, userId),
-    checkAndAwardCompanionBadge(supabase, userId),
-    checkAndAwardPrayTogetherBadge(supabase, userId),
+    owned?.badge_jesus_love === true ? null : checkAndAwardQtReactionBadge(supabase, userId),
+    owned?.badge_jesus_and_me === true ? null : checkAndAwardAnsweredPrayerBadge(supabase, userId),
+    owned?.badge_receive_my_love === true ? null : checkAndAwardCompanionBadge(supabase, userId),
+    owned?.badge_prayer_cheer === true ? null : checkAndAwardPrayTogetherBadge(supabase, userId),
   ]);
 
   return awarded.filter(Boolean).reduce<Record<string, boolean>>((acc, key) => {
