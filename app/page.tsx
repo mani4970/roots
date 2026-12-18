@@ -20,6 +20,7 @@ import HomeCharacterPreview from "@/components/HomeCharacterPreview";
 import HomeLoveHeartShop from "@/components/HomeLoveHeartShop";
 import HomeHeader from "@/components/HomeHeader";
 import HomeLoadingScreen from "@/components/HomeLoadingScreen";
+import TabLoadingScreen, { preparingTabClass, tabBodyClass, useTabReveal } from "@/components/TabLoadingScreen";
 import { isChristmasLoadingDate } from "@/lib/christmasLoading";
 import AdventHomeTile from "@/components/AdventHomeTile";
 import { AdventCalendarDialog, AdventGiftDialog } from "@/components/AdventCalendarDialogs";
@@ -218,6 +219,7 @@ export default function HomePage() {
   const [profile, setProfile] = useState<any>(null);
   const [todayDone, setTodayDone] = useState({ qt: false, prayerDate: "" });
   const [loading, setLoading] = useState(true);
+  const [homeDetailsSettled, setHomeDetailsSettled] = useState(false);
   const [homeLoadFailed, setHomeLoadFailed] = useState(false);
   const homeLoadGenerationRef = useRef(0);
   const homeDataDateRef = useRef<string | null>(null);
@@ -991,6 +993,7 @@ export default function HomePage() {
     verifiedHomeWalletUser.current = null;
     setHomeCharacterItemsOwner(null);
     setLoading(true);
+    setHomeDetailsSettled(false);
     setHomeLoadFailed(false);
     setCompanionAcceptanceNotice(null);
     setCompanionAcceptanceCheckReady(false);
@@ -1123,10 +1126,9 @@ export default function HomePage() {
       }
       setLoading(false);
 
-      const background = (label: string, task: () => Promise<void>) => {
-        void task().catch(error => { if (isCurrentLoad()) console.warn(label, error); });
-      };
-      background("홈 사랑 상점 아이템 조회 실패:", async () => {
+      const background = (label: string, task: () => Promise<void>) =>
+        task().catch(error => { if (isCurrentLoad()) console.warn(label, error); });
+      const homeItems = background("홈 사랑 상점 아이템 조회 실패:", async () => {
         const items = await loadOwnedHeartShopItems(supabase);
         if (!isCurrentLoad() || verifiedHomeWalletUser.current !== user.id) return;
         const enabledItemIds = items.filter(item => item.isEnabled).map(item => item.itemId);
@@ -1200,7 +1202,7 @@ export default function HomePage() {
         if (error) throw error;
         if (isCurrentLoad()) setPendingCompanionRequestCount((data ?? []).length);
       });
-      background("홈 기도 상태 조회 실패:", async () => {
+      const homePrayer = background("홈 기도 상태 조회 실패:", async () => {
         const { data, error } = await withQtDraftTimeout(supabase.from("daily_prayer_completions").select("id")
           .eq("user_id", user.id).eq("date", today).maybeSingle(), 8_000, "home prayer status");
         if (error) throw error;
@@ -1208,6 +1210,10 @@ export default function HomePage() {
         if (data && getLocalDateString() === today) setTodayDone(previous => ({ ...previous, prayerDate: today }));
       });
       background("홈 묵상 본문 일정 조회 실패:", async () => { await getHomeSchedule(today); });
+      // Observe existing reads only. A failed read is settled, not a positive result.
+      void Promise.all([homeItems, homePrayer]).then(() => {
+        if (isCurrentLoad() && verifiedHomeWalletUser.current === user.id) setHomeDetailsSettled(true);
+      });
     } catch (error) {
       if (!isCurrentLoad()) return;
       console.error("홈 정보 조회 실패:", error);
@@ -2154,10 +2160,12 @@ export default function HomePage() {
     return false;
   });
 
-  // A full-screen loader also hides navigation when returning from another tab.
-  if (loading) return (
-    <HomeLoadingScreen lang={lang} christmas={showChristmasWeather} />
-  );
+  const preparingHome = useTabReveal(homePopupsReady,
+    !homeDetailsSettled && !homeShopEntryBlocked && !showRootsMan && !isPostReflectionHome && !isGiftNotificationHome);
+  const homeLoader = hasShownNavigation
+    ? <TabLoadingScreen lang={lang} />
+    : <HomeLoadingScreen lang={lang} christmas={showChristmasWeather} />;
+  if (loading) return homeLoader;
 
   if (homeLoadFailed || !profile) return (
     <>
@@ -2187,8 +2195,9 @@ export default function HomePage() {
 
   return (
     <>
-    <div className="page roots-home-phase1 roots-desktop-page roots-desktop-home">
-      {showChristmasWeather && <AdventSnow />}
+    {preparingHome && homeLoader}
+    <div className={`page roots-home-phase1 roots-desktop-page roots-desktop-home${preparingHome ? " " + preparingTabClass : ""}`}>
+      {showChristmasWeather && !preparingHome && <AdventSnow />}
       {toast && (
         <div className="roots-elevation-toast" style={{ position: "fixed", top: "calc(18px + var(--safe-area-top))", left: "50%", transform: "translateX(-50%)", zIndex: 300, background: "var(--surface-card)", color: "var(--text)", border: "1px solid var(--border)", borderRadius: 999, padding: "10px 16px", fontSize: 13, fontWeight: 700, whiteSpace: "nowrap", maxWidth: "calc(100vw - 32px)", overflow: "hidden", textOverflow: "ellipsis" }}>
           {toast}
@@ -2621,6 +2630,7 @@ export default function HomePage() {
       />
       </ObservationPopup>
 
+      <div className={tabBodyClass}>
       <HomeHeader
         profileName={profile?.name?.trim() || t("profile_default_name", lang)}
         avatarUrl={profile?.avatar_url}
@@ -2805,8 +2815,9 @@ export default function HomePage() {
           </div>
         </div>
       </div>
+      </div>
     </div>
-    <BottomNav lang={lang} />
+    {!preparingHome && <BottomNav lang={lang} />}
     </>
   );
 }

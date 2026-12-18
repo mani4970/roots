@@ -1,0 +1,71 @@
+.screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--bg);
+  gap: 14px;
+  padding-bottom: var(--safe-area-bottom, 0px);
+  /* The taller launch artwork uses an iPad offset. Keep this loader in its viewport. */
+  transform: none !important;
+}
+
+.screen[data-with-nav="true"] {
+  padding-bottom: calc(56px + var(--bottom-nav-bottom-padding));
+}
+
+@media (min-width: 960px) {
+  :global(html[data-roots-desktop="wide"]) .screen[data-with-nav="true"] {
+    margin-left: var(--desktop-nav-width);
+    padding-bottom: var(--safe-area-bottom, 0px);
+  }
+}
+
+.dots {
+  display: flex;
+  gap: 6px;
+}
+
+.dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--sage);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dots i { animation: pulse 1.2s ease-in-out infinite; }
+  .dots i:nth-child(2) { animation-delay: 0.16s; }
+  .dots i:nth-child(3) { animation-delay: 0.32s; }
+}
+
+@keyframes pulse {
+  0%, 80%, 100% { opacity: 0.35; }
+  40% { opacity: 1; }
+}
+
+/* Keep the measured width, but don't add the desktop or native page's
+   minimum height, safe areas or padding below the loader. */
+.preparing,
+:global(html[data-native-platform] body) > .preparing:global(.page.roots-desktop-page),
+:global(html[data-roots-desktop] body) > .preparing:global(.page.roots-desktop-page) {
+  height: 0;
+  min-height: 0 !important;
+  padding-block: 0 !important;
+  border-block-width: 0 !important;
+  overflow: hidden;
+}
+
+.body {
+  display: contents;
+}
+
+/* Home popups (including pending gifts) live outside the dashboard. */
+.preparing > .body,
+.preparing > .body *,
+.preparing:global(.roots-desktop-profile),
+.preparing:global(.roots-desktop-profile) * {
+  visibility: hidden !important;
+}

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { Capacitor } from "@capacitor/core";
 import { Camera as NativeCamera, CameraResultType, CameraSource } from "@capacitor/camera";
 import BottomNav from "@/components/BottomNav";
+import TabLoadingScreen, { preparingTabClass, useTabReveal } from "@/components/TabLoadingScreen";
 import HomeHubDialog from "@/components/HomeHubDialog";
 import { isDesktopLayout, useDesktopLayout } from "@/lib/desktopLayout";
 import { rememberProfileDocumentNavigation } from "@/lib/profileDocumentNavigation";
@@ -162,14 +163,6 @@ function ProfileLoadNotice({ lang, onRetry, message = "common_load_error" }: {
     <div role="status" style={{ padding: 10 }}>
       <p style={{ marginBottom: 6 }}>{t(message, lang)}</p>
       <button type="button" className="btn-outline" onClick={onRetry}>{t("common_retry", lang)}</button>
-    </div>
-  );
-}
-
-function ProfileLoader() {
-  return (
-    <div className="roots-native-tablet-viewport roots-native-centered-loader" style={{ minHeight: "100vh", background: "var(--bg)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-      <Loader2 size={24} style={{ color: "var(--sage)" }} className="spin" />
     </div>
   );
 }
@@ -367,7 +360,7 @@ export default function ProfilePage() {
       <BottomNav />
     </div>
   );
-  if (!account || !lastRead || lastRead.userId !== account.id) return <ProfileLoader />;
+  if (!account || !lastRead || lastRead.userId !== account.id) return <TabLoadingScreen lang={lang} />;
   return <ProfileContent key={account.id} user={account} lang={lang} cache={lastRead} />;
 }
 
@@ -427,6 +420,8 @@ function ProfileContent({ user, lang, cache }: { user: ProfileAccount; lang: Lan
   const [walletAttempt, setWalletAttempt] = useState(0);
   const [ownedHeartShopItems, setOwnedHeartShopItems] = useState<OwnedHeartShopItem[]>([]);
   const [ownedHeartShopItemsReady, setOwnedHeartShopItemsReady] = useState(false);
+  const [wardrobeReadFailed, setWardrobeReadFailed] = useState(false);
+  const [avatarSettled, setAvatarSettled] = useState(false);
   const [showAvatarChoiceModal, setShowAvatarChoiceModal] = useState(false);
   const [showHeartShop, setShowHeartShop] = useState(false);
   const [giftItemKey, setGiftItemKey] = useState<string | null>(null);
@@ -733,9 +728,13 @@ function ProfileContent({ user, lang, cache }: { user: ProfileAccount; lang: Lan
     setLoading(true);
     const supabase = createClient();
     const revision = ++wardrobeRevision.current;
+    setWardrobeReadFailed(false);
     void loadOwnedHeartShopItems(supabase).then(items => {
       if (isCurrent() && revision === wardrobeRevision.current) updateOwnedHeartShopItems(items);
-    }).catch(error => console.warn("프로필 캐릭터 아이템 조회 실패:", error));
+    }).catch(error => {
+      if (isCurrent() && revision === wardrobeRevision.current) setWardrobeReadFailed(true);
+      console.warn("프로필 캐릭터 아이템 조회 실패:", error);
+    });
 
     try {
       const [profileResult, avatarPreferenceResult] = await Promise.all([
@@ -1788,7 +1787,14 @@ function ProfileContent({ user, lang, cache }: { user: ProfileAccount; lang: Lan
     ? getRewardMapStage(currentRewardMapCycle).stageNumber
     : null;
 
-  if (loading) return <ProfileLoader />;
+  // Direct links need their original focus, scroll and dialog timing.
+  const directEntry = showHeartShop || showGroupChallengeBadgeGallery
+    || (typeof window !== "undefined" && !!(window.location.hash || window.location.search));
+  const previewPending = desktop ? qtRecords === undefined && loadingQtCalendar : loadingMonthlyBadges;
+  const preparingProfile = useTabReveal(!loading && !profileReadFailed && !!profile,
+    !directEntry && (previewPending || (loveHeartBalance === null && !walletFailed)
+      || (!ownedHeartShopItemsReady && !wardrobeReadFailed) || (!!profile?.avatar_url && !avatarSettled)));
+  if (loading) return <TabLoadingScreen lang={lang} />;
   if (profileReadFailed) return (
     <div className="page roots-desktop-page">
       {cache.header && <div className="card">
@@ -1850,7 +1856,9 @@ function ProfileContent({ user, lang, cache }: { user: ProfileAccount; lang: Lan
   );
 
   return (
-    <div className="page roots-profile-phase2b2 roots-desktop-profile roots-desktop-page" style={{ paddingBottom: 80 }}>
+    <>
+    {preparingProfile && <TabLoadingScreen lang={lang} />}
+    <div className={`page roots-profile-phase2b2 roots-desktop-profile roots-desktop-page${preparingProfile ? " " + preparingTabClass : ""}`} style={{ paddingBottom: 80 }}>
       {toast && (
         <div style={{ position: "fixed", top: "calc(18px + var(--safe-area-top))", left: "50%", transform: "translateX(-50%)", zIndex: 300, background: "var(--profile-modal-surface)", color: "var(--text)", border: "1px solid var(--border)", borderRadius: 999, padding: "10px 16px", fontSize: 13, fontWeight: 700, boxShadow: "var(--shadow-toast)", whiteSpace: "nowrap", maxWidth: "calc(100vw - 32px)", overflow: "hidden", textOverflow: "ellipsis" }}>
           {toast}
@@ -2244,7 +2252,9 @@ function ProfileContent({ user, lang, cache }: { user: ProfileAccount; lang: Lan
           <div style={{ position: "relative", flexShrink: 0 }}>
             <div style={{ width: 68, height: 68, borderRadius: "50%", background: "var(--sage-light)", border: "2px solid var(--sage)", overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center" }}>
               {profile?.avatar_url ? (
-                <img src={profile.avatar_url} alt={t("nav_profile", lang)} decoding="async" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                <img src={profile.avatar_url} alt={t("nav_profile", lang)} decoding="async"
+                  onLoad={() => setAvatarSettled(true)} onError={() => setAvatarSettled(true)}
+                  style={{ width: "100%", height: "100%", objectFit: "cover" }} />
               ) : (
                 <img src="/roots-logo-transparent-96.png" alt="Roots" width={42} height={42} style={{ objectFit: "contain", imageRendering: "pixelated" }} />
               )}
@@ -2643,7 +2653,7 @@ function ProfileContent({ user, lang, cache }: { user: ProfileAccount; lang: Lan
       </footer>
 
       <div className="profile-nav-spacer" style={{ height: 80 }} />
-      <BottomNav />
+      {!preparingProfile && <BottomNav />}
 
 
       {/* 프로필 사진 관리 메뉴 */}
@@ -2824,5 +2834,6 @@ function ProfileContent({ user, lang, cache }: { user: ProfileAccount; lang: Lan
         </div>
       ))}
     </div>
+    </>
   );
 }
