@@ -79,12 +79,14 @@ async function ensurePushPermission(): Promise<PermissionStatus> {
   return PushNotifications.requestPermissions();
 }
 
-async function waitForRegistrationToken(): Promise<string> {
+async function waitForRegistrationToken(timeout = PUSH_REGISTRATION_TIMEOUT_MS): Promise<string> {
   let registrationHandle: PluginListenerHandle | null = null;
   let errorHandle: PluginListenerHandle | null = null;
   let timeoutId: number | null = null;
+  let done = false;
 
   const cleanup = () => {
+    done = true;
     if (timeoutId !== null) {
       window.clearTimeout(timeoutId);
       timeoutId = null;
@@ -97,7 +99,7 @@ async function waitForRegistrationToken(): Promise<string> {
     timeoutId = window.setTimeout(() => {
       cleanup();
       reject(new Error("Push registration timed out."));
-    }, PUSH_REGISTRATION_TIMEOUT_MS);
+    }, timeout);
 
     try {
       registrationHandle = await PushNotifications.addListener("registration", (token: Token) => {
@@ -109,11 +111,13 @@ async function waitForRegistrationToken(): Promise<string> {
         }
       });
 
+      if (done) { void registrationHandle.remove(); return; }
       errorHandle = await PushNotifications.addListener("registrationError", (error) => {
         cleanup();
         reject(new Error(error?.error || "Push registration failed."));
       });
 
+      if (done) { void errorHandle.remove(); return; }
       await PushNotifications.register();
     } catch (error) {
       cleanup();
@@ -122,28 +126,94 @@ async function waitForRegistrationToken(): Promise<string> {
   });
 }
 
-async function upsertPushToken(userId: string, platform: "ios" | "android", token: string) {
-  const tokenProvider = tokenProviderForPlatform(platform);
-  const supabase = createClient();
-  const now = new Date().toISOString();
+// A random installation key survives account switches. No account data or
+// provider token is stored here. Reserve the revision BEFORE any async work.
+type PushPlatform = "ios" | "android";
+type PushOperation = { installation: string; revision: number; platform: PushPlatform };
+let pushGeneration = 0;
+let logoutDepth = 0;
 
-  const { error } = await supabase
-    .from("notification_push_tokens")
-    .upsert(
-      {
-        user_id: userId,
-        platform,
-        token_provider: tokenProvider,
-        token,
-        enabled: true,
-        last_seen_at: now,
-        updated_at: now,
-      },
-      { onConflict: "user_id,token_provider,token" }
-    );
+function randomInstallKey() {
+  const b = window.crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 15) | 64;
+  b[8] = (b[8] & 63) | 128;
+  return Array.from(b, (v, i) => ([4, 6, 8, 10].includes(i) ? "-" : "") + v.toString(16).padStart(2, "0")).join("");
+}
 
-  if (error) throw error;
-  return tokenProvider;
+function reserveOperation(platform: PushPlatform): PushOperation {
+  const key = "roots:push-installation:v1:" + platform;
+  const raw = window.localStorage.getItem(key);
+  const old = raw ? JSON.parse(raw) : null;
+  const installation = old?.installation ?? randomInstallKey();
+  const revision = (old?.revision ?? 0) + 1;
+  if (!Number.isSafeInteger(revision) || revision < 1 || typeof installation !== "string") {
+    throw new Error("Invalid push installation state");
+  }
+  window.localStorage.setItem(key, JSON.stringify({ installation, revision }));
+  return { installation, revision, platform };
+}
+
+async function syncDevice(op: PushOperation, userId: string, token: string | null, release = token === null) {
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), release ? 3500 : 10000);
+  try {
+    const { data, error } = await createClient().rpc("roots_sync_push_device", {
+      p_user: userId,
+      p_installation: op.installation,
+      p_revision: op.revision,
+      p_platform: op.platform,
+      p_token: token,
+      p_release: release,
+    }).abortSignal(controller.signal);
+    if (error) throw new Error("Push device sync failed");
+    return data as string;
+  } finally {
+    window.clearTimeout(timeout);
+  }
+}
+
+async function releasePushBinding(platform: PushPlatform, logout = false) {
+  const generation = pushGeneration;
+  const op = reserveOperation(platform);
+  const { data, error } = await createClient().auth.getSession();
+  if (error || !data.session) throw new Error("Missing push session");
+  const userId = data.session.user.id;
+  const result = await syncDevice(op, userId, null);
+  if (!logout || result !== "unbound" || !isNativePushNotificationsAvailable()) return result;
+  // First logout after migration, before the first registration linked this
+  // installation. Use only a previously granted permission. Never ask here.
+  if ((await PushNotifications.checkPermissions()).receive !== "granted") return result;
+  if (generation !== pushGeneration) return "stale";
+  const fallback = reserveOperation(platform);
+  const token = await waitForRegistrationToken(1800);
+  if (generation !== pushGeneration) return "stale";
+  return syncDevice(fallback, userId, token, true);
+}
+
+// Invalidate callbacks immediately, including a registration pending at logout.
+export function cancelPushRegistration() {
+  pushGeneration++;
+}
+
+export async function detachPushForLogout() {
+  logoutDepth++;
+  cancelPushRegistration();
+  const platform = getNativePushPlatform();
+  if (!platform) return;
+  try {
+    const result = await releasePushBinding(platform, true);
+    if (result === "released" || result === "stale") return;
+  } catch {
+    // Older, unlinked or offline device. Never fall back to disabling all devices.
+    console.warn("Could not confirm push detachment on this installation");
+  }
+  if (isNativePushNotificationsAvailable()) {
+    await PushNotifications.unregister();
+  }
+}
+
+export function finishPushLogout() {
+  logoutDepth = Math.max(0, logoutDepth - 1);
 }
 
 export async function registerCurrentDeviceForPushNotifications(): Promise<RootsPushTokenRegistrationResult> {
@@ -152,12 +222,18 @@ export async function registerCurrentDeviceForPushNotifications(): Promise<Roots
     return { ok: false, status: "unavailable" };
   }
 
+  const generation = pushGeneration;
+  const cancelled = () => generation !== pushGeneration || logoutDepth > 0;
+  if (cancelled()) return { ok: false, status: "missing_user", platform };
   try {
+    const op = reserveOperation(platform);
     const userId = await getCurrentUserId();
-    if (!userId) return { ok: false, status: "missing_user", platform };
+    if (!userId || cancelled()) return { ok: false, status: "missing_user", platform };
 
     const permission = await ensurePushPermission();
+    if (cancelled()) return { ok: false, status: "missing_user", platform };
     if (permission.receive !== "granted") {
+      await syncDevice(op, userId, null);
       return {
         ok: false,
         status: "permission_denied",
@@ -168,7 +244,16 @@ export async function registerCurrentDeviceForPushNotifications(): Promise<Roots
     }
 
     const token = await waitForRegistrationToken();
-    const tokenProvider = await upsertPushToken(userId, platform, token);
+    if (cancelled()) return { ok: false, status: "missing_user", platform };
+    const current = await createClient().auth.getSession();
+    if (cancelled() || current.error || current.data.session?.user.id !== userId) {
+      return { ok: false, status: "missing_user", platform };
+    }
+    const result = await syncDevice(op, userId, token);
+    if (result === "disabled") return { ok: false, status: "disabled_by_user", platform };
+    if (result === "stale" || cancelled()) return { ok: false, status: "missing_user", platform };
+    if (result !== "registered") throw new Error("Push registration not confirmed");
+    const tokenProvider = tokenProviderForPlatform(platform);
 
     return {
       ok: true,
@@ -191,9 +276,20 @@ export async function registerCurrentDeviceForPushNotifications(): Promise<Roots
 
 export async function syncDefaultPushNotificationRegistration(): Promise<RootsPushTokenRegistrationResult> {
   try {
+    const generation = pushGeneration;
+    if (logoutDepth) return { ok: false, status: "missing_user" };
     const preferences = await ensureDefaultPushNotificationPreferences();
+    if (generation !== pushGeneration || logoutDepth) return { ok: false, status: "missing_user" };
     if (!preferences) return { ok: false, status: "missing_user" };
-    if (!preferences.pushEnabled) return { ok: false, status: "disabled_by_user" };
+    if (!preferences.pushEnabled) {
+      const platform = getNativePushPlatform();
+      if (platform && await releasePushBinding(platform) === "unbound"
+        && generation === pushGeneration && isNativePushNotificationsAvailable()) {
+        // A signed-in, opted-out account must not inherit a legacy subscription.
+        await PushNotifications.unregister();
+      }
+      return { ok: false, status: "disabled_by_user" };
+    }
     return registerCurrentDeviceForPushNotifications();
   } catch (error) {
     console.warn("Roots default push registration sync failed", error);
@@ -205,7 +301,9 @@ export async function syncDefaultPushNotificationRegistration(): Promise<RootsPu
   }
 }
 
+// Only the explicit account-wide news switch uses this path.
 export async function disableCurrentUserPushTokens() {
+  cancelPushRegistration();
   const supabase = createClient();
   const { data, error: userError } = await supabase.auth.getUser();
   if (userError) throw userError;

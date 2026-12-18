@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { sendCommentNotificationPush } from "@/lib/notifications/serverPush";
+import { sendQueuedNotificationPush } from "@/lib/notifications/serverPush";
 import {
   commentNotificationMessage,
   getCommentNotificationText,
@@ -64,7 +64,7 @@ export async function dispatchCommentNotifications(
       for (let offset = 0; offset < tokens.length; offset += 4) {
         await Promise.all(
           tokens.slice(offset, offset + 4).map(async (token: any) => {
-            const result = await sendCommentNotificationPush(token, {
+            const result = await sendQueuedNotificationPush(admin, token, {
               id: job.id,
               recipient_id: job.recipient_id,
               type:
@@ -80,13 +80,14 @@ export async function dispatchCommentNotifications(
               push_status: "pending",
               collapseKey: job.id,
             });
-            if (!result.configured) {
+            if (result === "skip") return;
+            if (result === "retry") {
               retry = true;
               return;
             }
-            const state = result.result.ok
+            const state = result.ok
               ? "sent"
-              : result.result.shouldDisableToken
+              : result.shouldDisableToken
                 ? "disabled"
                 : "failed";
             const saved = await admin.rpc(
@@ -96,7 +97,7 @@ export async function dispatchCommentNotifications(
                 p_claim: job.claim_id,
                 p_token: token.id,
                 p_state: state,
-                p_error: result.result.error ?? null,
+                p_error: result.error ?? null,
               },
             );
             if (saved.error || saved.data !== true)

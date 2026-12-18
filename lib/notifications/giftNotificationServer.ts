@@ -1,4 +1,4 @@
-import { sendGiftNotificationPush } from "@/lib/notifications/serverPush";
+import { sendQueuedNotificationPush } from "@/lib/notifications/serverPush";
 import { giftNotificationMessage } from "@/lib/notifications/giftNotificationText";
 
 type Target = { senderId: string; requestId: string };
@@ -34,16 +34,17 @@ export async function dispatchGiftNotifications(admin: any, target: Target | nul
       const tokens = (context.tokens ?? []).slice(0, 8);
       for (let offset = 0; offset < tokens.length; offset += 4) {
         await Promise.all(tokens.slice(offset, offset + 4).map(async (token: any) => {
-          const push = await sendGiftNotificationPush(token, {
+          const push = await sendQueuedNotificationPush(admin, token, {
             id: job.id, recipient_id: job.recipient_id, type: "heart_shop_gift_received", scope: "gift",
             title: message.title, body: message.body,
             deep_link: `/?giftId=${encodeURIComponent(job.id)}&giftRecipient=${encodeURIComponent(job.recipient_id)}`,
             push_status: "pending", collapseKey: job.id,
           });
-          if (!push.configured) { retry = true; return; }
-          const state = push.result.ok ? "sent" : push.result.shouldDisableToken ? "disabled" : "failed";
+          if (push === "skip") return;
+          if (push === "retry") { retry = true; return; }
+          const state = push.ok ? "sent" : push.shouldDisableToken ? "disabled" : "failed";
           const saved = await admin.rpc("record_heart_shop_gift_push_delivery", {
-            p_id: job.id, p_claim: job.claim_id, p_token: token.id, p_state: state, p_error: push.result.error ?? null,
+            p_id: job.id, p_claim: job.claim_id, p_token: token.id, p_state: state, p_error: push.error ?? null,
           });
           if (saved.error || saved.data !== true) throw saved.error ?? new Error("Gift delivery lease expired");
           if (state === "sent") delivered = true;

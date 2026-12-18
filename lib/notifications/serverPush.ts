@@ -1,5 +1,6 @@
 import { connect } from "node:http2";
 import { createSign } from "node:crypto";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 type PushTokenProvider = "apns" | "fcm";
 
@@ -148,6 +149,7 @@ function getFcmConfig(): FcmConfig | null {
 function notificationPayload(row: PendingNotificationRow) {
   return {
     notificationId: row.id,
+    recipientId: row.recipient_id,
     deepLink: row.deep_link,
     type: row.type,
     scope: row.scope,
@@ -288,9 +290,7 @@ async function getFcmAccessToken(config: FcmConfig, signal?: AbortSignal) {
   return data.access_token;
 }
 
-async function sendFcmPush(token: string, row: PendingNotificationRow, config: FcmConfig): Promise<ProviderSendResult> {
-  const signal = row.collapseKey ? AbortSignal.timeout(PUSH_TIMEOUT_MS) : undefined;
-  const accessToken = await getFcmAccessToken(config, signal);
+async function sendFcmPush(token: string, row: PendingNotificationRow, config: FcmConfig, accessToken: string, signal?: AbortSignal): Promise<ProviderSendResult> {
   const response = await fetch(`https://fcm.googleapis.com/v1/projects/${encodeURIComponent(config.projectId)}/messages:send`, {
     ...(signal ? { signal } : {}),
     method: "POST",
@@ -339,30 +339,42 @@ async function sendFcmPush(token: string, row: PendingNotificationRow, config: F
   };
 }
 
-async function sendProviderPush(token: PushTokenRow, row: PendingNotificationRow, configs: { apns: ApnsConfig | null; fcm: FcmConfig | null }) {
-  if (token.token_provider === "apns") {
-    if (!configs.apns) return { configured: false as const };
-    return { configured: true as const, result: await sendApnsPush(token.token, row, configs.apns) };
-  }
+// Neither a stale destination nor a failed ownership check is a provider attempt.
+type PushAttempt = ProviderSendResult | "skip" | "retry";
 
-  if (!configs.fcm) return { configured: false as const };
-  return { configured: true as const, result: await sendFcmPush(token.token, row, configs.fcm) };
+async function sendProviderPush(
+  admin: SupabaseClient, token: PushTokenRow, row: PendingNotificationRow,
+  { apns, fcm }: { apns: ApnsConfig | null; fcm: FcmConfig | null },
+): Promise<PushAttempt> {
+  if (!token.enabled || !token.token || !token.id || !row.recipient_id || token.user_id !== row.recipient_id) return "skip";
+  if (token.token_provider !== "fcm" && token.token_provider !== "apns") return "skip";
+  if (token.token_provider === "apns" ? !apns : !fcm) return "retry";
+
+  // An account switch can happen while waiting for OAuth, even after the job was claimed.
+  const signal = row.collapseKey ? AbortSignal.timeout(PUSH_TIMEOUT_MS) : undefined;
+  const accessToken = token.token_provider === "fcm" && fcm ? await getFcmAccessToken(fcm, signal) : null;
+  try {
+    const { data, error } = await admin.rpc("roots_push_target_current", {
+      p_id: token.id, p_recipient: row.recipient_id, p_provider: token.token_provider, p_token: token.token,
+    }).abortSignal(signal ?? AbortSignal.timeout(PUSH_TIMEOUT_MS));
+    if (error || typeof data !== "boolean") return "retry";
+    if (!data) return "skip";
+  } catch {
+    return "retry";
+  }
+  if (token.token_provider === "apns" && apns) return sendApnsPush(token.token, row, apns);
+  if (accessToken && fcm) return sendFcmPush(token.token, row, fcm, accessToken, signal);
+  return "retry";
 }
 
 function compactError(errors: string[]) {
   return errors.filter(Boolean).slice(0, 3).join(" | ").slice(0, 500) || null;
 }
 
-/** Comment-only entry point. Existing share/nudge dispatch keeps its behavior. */
-export async function sendCommentNotificationPush(token: PushTokenRow, row: PendingNotificationRow) {
-  try { return await sendProviderPush(token, row, { apns: getApnsConfig(), fcm: getFcmConfig() }); }
-  catch { return { configured: true as const, result: { ok: false, provider: token.token_provider, error: "Temporary provider error" } as ProviderSendResult }; }
-}
-
-/** Gift-only entry point using the same configured native providers. */
-export async function sendGiftNotificationPush(token: PushTokenRow, row: PendingNotificationRow) {
-  try { return await sendProviderPush(token, row, { apns: getApnsConfig(), fcm: getFcmConfig() }); }
-  catch { return { configured: true as const, result: { ok: false, provider: token.token_provider, error: "Temporary provider error" } as ProviderSendResult }; }
+/** Comments and gifts share the same per-device check and bounded queue retries. */
+export async function sendQueuedNotificationPush(admin: SupabaseClient, token: PushTokenRow, row: PendingNotificationRow): Promise<PushAttempt> {
+  try { return await sendProviderPush(admin, token, row, { apns: getApnsConfig(), fcm: getFcmConfig() }); }
+  catch { return { ok: false, provider: token.token_provider, error: "Temporary provider error" }; }
 }
 
 export async function dispatchNotificationsByIds(admin: any, notificationIds: string[]): Promise<PushDispatchSummary> {
@@ -426,26 +438,27 @@ export async function dispatchNotificationsByIds(admin: any, notificationIds: st
 
     let attemptedForNotification = 0;
     let sentForNotification = 0;
-    let providerMissing = 0;
+    let deferred = false;
     const errors: string[] = [];
 
     for (const token of tokens) {
-      const send = await sendProviderPush(token, notification, { apns, fcm });
-      if (!send.configured) {
-        providerMissing += 1;
+      const send = await sendProviderPush(admin, token, notification, { apns, fcm });
+      if (send === "skip") continue;
+      if (send === "retry") {
+        deferred = true;
         continue;
       }
 
       attemptedForNotification += 1;
       summary.attempted += 1;
 
-      if (send.result.ok) {
+      if (send.ok) {
         sentForNotification += 1;
         continue;
       }
 
-      if (send.result.error) errors.push(send.result.error);
-      if (send.result.shouldDisableToken) {
+      if (send.error) errors.push(send.error);
+      if (send.shouldDisableToken) {
         await admin
           .from("notification_push_tokens")
           .update({ enabled: false, updated_at: new Date().toISOString() })
@@ -463,8 +476,18 @@ export async function dispatchNotificationsByIds(admin: any, notificationIds: st
       continue;
     }
 
-    if (attemptedForNotification === 0 && providerMissing > 0) {
+    if (deferred) {
       summary.pending += 1;
+      continue;
+    }
+
+    if (attemptedForNotification === 0) {
+      summary.skipped += 1;
+      await admin
+        .from("notifications")
+        .update({ push_status: "skipped", push_error: "No current push target." })
+        .eq("id", notification.id)
+        .eq("push_status", "pending");
       continue;
     }
 

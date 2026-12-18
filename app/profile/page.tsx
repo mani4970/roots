@@ -28,7 +28,7 @@ import ProfileCharacterViewer from "@/components/ProfileCharacterViewer";
 import dynamic from "next/dynamic";
 import type { ProfileYearVerseCache } from "@/components/ProfileYearVerse2027";
 import MonthlyBadgeYears from "@/components/MonthlyBadgeYears";
-import { disableCurrentUserPushTokens } from "@/lib/notifications/pushTokens";
+import { detachPushForLogout, finishPushLogout } from "@/lib/notifications/pushTokens";
 import { NEW_REWARD_BADGES, repairNewRewardBadges } from "@/lib/rewardBadges";
 import { recordActivityBadgeAwards } from "@/lib/activityBadgePresentations";
 import { getLoveHeartBalance } from "@/lib/loveHearts";
@@ -1337,9 +1337,9 @@ function ProfileContent({ user, lang, cache }: { user: ProfileAccount; lang: Lan
   async function logout() {
     try {
       try {
-        await disableCurrentUserPushTokens();
-      } catch (pushError) {
-        console.warn("푸시 알림 토큰 비활성화 실패:", pushError);
+        await detachPushForLogout();
+      } catch {
+        console.warn("현재 기기 푸시 해제 실패");
       }
 
       const supabase = createClient();
@@ -1348,6 +1348,8 @@ function ProfileContent({ user, lang, cache }: { user: ProfileAccount; lang: Lan
     } catch (e) {
       console.error(e);
       router.push("/welcome");
+    } finally {
+      finishPushLogout();
     }
   }
 

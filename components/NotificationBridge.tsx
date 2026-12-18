@@ -12,8 +12,8 @@ import {
   syncTodayBibleReflectionCompletionForNotifications,
   type NotificationTarget,
 } from "@/lib/localNotifications";
-import { syncDefaultPushNotificationRegistration } from "@/lib/notifications/pushTokens";
-import { COMMENT_NOTIFICATION_INTENT, isCommentNotificationId, publishCommentNotificationChange } from "@/lib/notifications/commentNotifications";
+import { cancelPushRegistration, syncDefaultPushNotificationRegistration } from "@/lib/notifications/pushTokens";
+import { COMMENT_NOTIFICATION_INTENT, commentNotificationLink, isCommentNotificationId, publishCommentNotificationChange } from "@/lib/notifications/commentNotifications";
 import { clearGiftHomeIntent, markGiftHomeIntent, readGiftHomeLink } from "@/lib/giftHomeEntry";
 
 function routeForTarget(target: NotificationTarget) {
@@ -25,14 +25,45 @@ function routeForTarget(target: NotificationTarget) {
 function safeInAppPath(value: unknown) {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
-  if (!trimmed || !trimmed.startsWith("/") || trimmed.startsWith("//")) return null;
-  return trimmed;
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.includes("\\")) return null;
+  try {
+    const url = new URL(trimmed, window.location.origin);
+    return url.origin === window.location.origin && !url.pathname.startsWith("//") ? trimmed : null;
+  } catch {
+    return null;
+  }
 }
 
-function getPushDeepLink(data: unknown) {
+// A delivered notification can outlive the account that received it.
+async function resolvePushTap(client: ReturnType<typeof createClient>, data: unknown) {
   if (!data || typeof data !== "object") return null;
   const record = data as Record<string, unknown>;
-  return safeInAppPath(record.deepLink) || safeInAppPath(record.deep_link);
+  const deepLink = safeInAppPath(record.deepLink) || safeInAppPath(record.deep_link);
+  const id = record.notificationId;
+  if (!deepLink || !isCommentNotificationId(id)) return null;
+  const url = new URL(deepLink, window.location.origin);
+  const gift = readGiftHomeLink(deepLink);
+  const commentId = url.searchParams.get("commentNotificationId");
+  if (commentId !== null && (commentId !== id || deepLink !== commentNotificationLink(id))) return null;
+  if (!gift && (url.searchParams.has("giftId") || url.searchParams.has("giftRecipient"))) return null;
+
+  const { data: { user }, error } = await client.auth.getUser();
+  if (error || !user) return null;
+  if (record.recipientId !== undefined && record.recipientId !== user.id) return null;
+  if (gift) {
+    if (gift.recipientId !== user.id || gift.giftId !== id) return null;
+  } else if (record.recipientId === undefined) {
+    // Older payloads lack recipientId. Verify the original row under the current user's RLS.
+    const result = commentId
+      ? await client.from("qt_comment_notifications").select("id")
+          .eq("id", id).eq("recipient_id", user.id).maybeSingle()
+      : await client.from("notifications").select("id")
+          .eq("id", id).eq("recipient_id", user.id).eq("deep_link", deepLink).maybeSingle();
+    if (result.error || result.data?.id !== id) return null;
+  }
+  const current = await client.auth.getSession();
+  if (current.error || current.data.session?.user.id !== user.id) return null;
+  return { deepLink, gift, commentId };
 }
 
 function isNativePushAvailable() {
@@ -53,6 +84,7 @@ export default function NotificationBridge() {
     let syncInFlight = false;
     let syncPending = false;
     let syncTimer: number | null = null;
+    let lastPushUser: string | null = null;
 
     const syncNotifications = () => {
       if (!active) return;
@@ -81,6 +113,10 @@ export default function NotificationBridge() {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_OUT" || (session?.user && lastPushUser && lastPushUser !== session.user.id)) {
+        cancelPushRegistration();
+      }
+      lastPushUser = session?.user?.id ?? null;
       if (event !== "SIGNED_IN" || !session?.user || !active) return;
       if (syncTimer !== null) window.clearTimeout(syncTimer);
       syncTimer = window.setTimeout(syncNotifications, 0);
@@ -152,13 +188,20 @@ export default function NotificationBridge() {
     let mounted = true;
     let listener: { remove: () => Promise<void> } | undefined;
 
-    PushNotifications.addListener("pushNotificationActionPerformed", (event) => {
-      const deepLink = getPushDeepLink(event.notification?.data);
-      if (!deepLink) {
-        router.push("/");
-        return;
-      }
-      const gift = readGiftHomeLink(deepLink);
+    const client = createClient();
+    let tapRevision = 0;
+    let activeUser: string | null | undefined;
+    const { data: { subscription } } = client.auth.onAuthStateChange((event, session) => {
+      const next = session?.user?.id ?? null;
+      if (event === "SIGNED_OUT" || (activeUser !== undefined && next !== activeUser)) tapRevision++;
+      activeUser = next;
+    });
+
+    PushNotifications.addListener("pushNotificationActionPerformed", async (event) => {
+      const revision = ++tapRevision;
+      const target = await resolvePushTap(client, event.notification?.data).catch(() => null);
+      if (!mounted || revision !== tapRevision || !target) return;
+      const { deepLink, gift, commentId } = target;
       if (gift) {
         try { sessionStorage.removeItem(COMMENT_NOTIFICATION_INTENT); } catch {}
         markGiftHomeIntent(gift);
@@ -167,8 +210,7 @@ export default function NotificationBridge() {
       }
       clearGiftHomeIntent();
       try {
-        const id = new URL(deepLink, window.location.origin).searchParams.get("commentNotificationId");
-        if (isCommentNotificationId(id)) sessionStorage.setItem(COMMENT_NOTIFICATION_INTENT, id);
+        if (commentId) sessionStorage.setItem(COMMENT_NOTIFICATION_INTENT, commentId);
       } catch { /* Routing still works when session storage is unavailable. */ }
       router.push(deepLink);
     }).then((handle) => {
@@ -183,6 +225,7 @@ export default function NotificationBridge() {
 
     return () => {
       mounted = false;
+      subscription.unsubscribe();
       void listener?.remove();
     };
   }, [router]);
