@@ -12,6 +12,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useDesktopLayout } from "@/lib/desktopLayout";
 import BottomNav from "@/components/BottomNav";
 import OverviewTabLoading, { useInitialOverviewWait } from "@/components/OverviewTabLoading";
+import { useTabReveal } from "@/components/TabLoadingScreen";
+import { useChallengeLocalDate } from "@/lib/useChallengeLocalDate";
 import "./desktop-community.css";
 import "./group-challenge.css";
 import PrayerCardDeck, { type PrayerCardEntry } from "@/components/PrayerCardDeck";
@@ -976,6 +978,99 @@ type CommunityModalHistoryKind = "qt-detail" | "qt-over-feed" | "photo-viewer" |
 type CommunityMainTab = "partner" | "group" | "all";
 type CommunityMainLoadState = "idle" | "loading" | "ready" | "error";
 
+// One response covers both lists. Keep it only for this page, viewer and day.
+function useReflectionNudgeStatus(
+  userId: string | null,
+  tab: CommunityMainTab,
+  sending: boolean,
+) {
+  // The day hook schedules midnight/resume renders. A tab switch can also
+  // follow a device clock change before either of those events fires.
+  const observedDate = useChallengeLocalDate();
+  const localDate = observedDate ? getLocalDateString() : "";
+  const [membershipVersion, setMembershipVersion] = useState(0);
+  const key = userId && localDate ? `${userId}:${localDate}:${membershipVersion}` : "";
+  const [snapshot, setSnapshot] = useState<{
+    key: string;
+    status: ReflectionNudgeStatus | null;
+  } | null>(null);
+  const request = useRef<AbortController | null>(null);
+  const current = snapshot?.key === key ? snapshot : null;
+  const ready = !!current?.status;
+
+  // Switching subtabs must leave a shared request in flight. Changing its
+  // scope or leaving Community retires it, including any late JSON response.
+  useEffect(() => {
+    setSnapshot(null);
+    return () => {
+      request.current?.abort();
+      request.current = null;
+    };
+  }, [key]);
+
+  useEffect(() => {
+    if (!key || tab === "all" || ready || sending) return;
+    async function load() {
+      if (request.current) return;
+      const controller = new AbortController();
+      request.current = controller;
+      try {
+        const params = new URLSearchParams({ localDate });
+        const response = await fetch(`/api/reflection-nudges?${params}`, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error("Reflection nudge status failed");
+        const result = await response.json();
+        if (result?.ok !== true || result.localDate !== localDate) {
+          throw new Error("Invalid reflection nudge status");
+        }
+        const readIds = (field: keyof ReflectionNudgeStatus): string[] => {
+          const ids: unknown = result[field];
+          if (!Array.isArray(ids) || !ids.every(id => typeof id === "string" && id.length > 0)) {
+            throw new Error("Invalid reflection nudge ids");
+          }
+          return Array.from(new Set(ids));
+        };
+        const status = {
+          partnerCompletedIds: readIds("partnerCompletedIds"),
+          groupUnavailableIds: readIds("groupUnavailableIds"),
+          partnerSentIds: readIds("partnerSentIds"),
+          groupSentIds: readIds("groupSentIds"),
+        };
+        if (!controller.signal.aborted) setSnapshot({ key, status });
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        console.warn("묵상 넛지 상태 조회 실패:", error);
+        // Keep buttons disabled. Re-entry or reconnect can retry a failed read.
+        setSnapshot({ key, status: null });
+      } finally {
+        if (request.current === controller) request.current = null;
+      }
+    }
+    void load();
+    window.addEventListener("online", load);
+    return () => window.removeEventListener("online", load);
+  }, [key, localDate, tab, ready, sending]);
+
+  function addId(field: keyof ReflectionNudgeStatus, id: string) {
+    setSnapshot(previous => {
+      if (previous?.key !== key || !previous.status) return previous;
+      const status = previous.status;
+      return { key, status: { ...status, [field]: Array.from(new Set([...status[field], id])) } };
+    });
+  }
+
+  return {
+    localDate,
+    status: current?.status ?? EMPTY_REFLECTION_NUDGE_STATUS,
+    ready,
+    pending: !!key && !current,
+    addId,
+    invalidateMembership: () => setMembershipVersion(version => version + 1),
+  };
+}
+
 function CommunityPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -989,10 +1084,7 @@ function CommunityPageContent() {
   const [loveHeartToast, setLoveHeartToast] = useState<string | null>(null);
   const loveHeartToastTimerRef = useRef<number | null>(null);
   const loveHeartHapticPendingRef = useRef<Set<string>>(new Set());
-  const [reflectionNudgeStatus, setReflectionNudgeStatus] =
-    useState<ReflectionNudgeStatus>(EMPTY_REFLECTION_NUDGE_STATUS);
-  const [reflectionNudgeStatusLoaded, setReflectionNudgeStatusLoaded] =
-    useState(false);
+  const nudgeSendLocks = useRef(new Set<string>());
   const [reflectionNudgeSendingKeys, setReflectionNudgeSendingKeys] = useState<
     string[]
   >([]);
@@ -1048,6 +1140,14 @@ function CommunityPageContent() {
   const [partnerQtLoadError, setPartnerQtLoadError] = useState(false);
   const [partnerPrayerLoadError, setPartnerPrayerLoadError] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
+  const {
+    localDate: nudgeDate,
+    status: reflectionNudgeStatus,
+    ready: reflectionNudgeStatusLoaded,
+    pending: nudgeStatusPending,
+    addId: addReflectionNudgeStatusId,
+    invalidateMembership: refreshNudgeMembership,
+  } = useReflectionNudgeStatus(userId, tab, reflectionNudgeSendingKeys.length > 0);
   const [answerPrayer, setAnswerPrayer] = useState<PrayerTestimonyTarget | null>(null);
   const { badgePopup, enqueueAwardedBadges, closeBadgePopup } = useActivityBadgePopupQueue({ userId, lang, enabled: !answerPrayer });
 
@@ -1214,12 +1314,23 @@ function CommunityPageContent() {
   // Only a normal entry via the main navigation waits for the partner list.
   // Notifications, details and explicit subtab links have their own UI.
   const [photosPrepared, setPhotosPrepared] = useState(false);
+  // Use the existing bounded first reveal, alongside avatar preparation.
+  // Never hold a notification, a detail view or the public feed for nudges.
+  const preparingNudges = useTabReveal(
+    !loading && !loadError && !notificationDirectOpenPending && !commentNotificationStatus
+      && !commentInboxOpen && !selectedPartner && !selectedGroup && !detailQt
+      && !searchParams.has("partnerId") && !searchParams.has("groupId")
+      && !searchParams.has("commentNotificationId")
+      && ((tab === "partner" && partners.length > 0)
+        || (tab === "group" && groups.some(group => group.isMember))),
+    nudgeStatusPending,
+  );
   const preparingOverview = useInitialOverviewWait(
     tab === "partner" && !searchParams.has("tab") && !searchParams.has("commentNotificationId")
     && !searchParams.has("partnerId") && !searchParams.has("groupId")
     && !notificationDirectOpenPending && !commentNotificationStatus && !commentInboxOpen
     && !selectedPartner && !selectedGroup && !detailQt && !badgePopup && !loadError
-    && (loading || !photosPrepared),
+    && (loading || !photosPrepared || preparingNudges),
   );
   useEffect(() => {
     if (!preparingOverview || loading) return;
@@ -1487,58 +1598,6 @@ function CommunityPageContent() {
     );
   }
 
-  function normalizeStringArray(value: unknown) {
-    if (!Array.isArray(value)) return [];
-    return Array.from(
-      new Set(
-        value.filter(
-          (item): item is string =>
-            typeof item === "string" && item.length > 0,
-        ),
-      ),
-    );
-  }
-
-  async function loadReflectionNudgeStatus() {
-    setReflectionNudgeStatusLoaded(false);
-    try {
-      const params = new URLSearchParams({
-        localDate: getLocalDateString(),
-      });
-      const response = await fetch(`/api/reflection-nudges?${params}`, {
-        cache: "no-store",
-      });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        throw new Error(result?.error || "Reflection nudge status failed");
-      }
-      setReflectionNudgeStatus({
-        partnerCompletedIds: normalizeStringArray(
-          result?.partnerCompletedIds,
-        ),
-        groupUnavailableIds: normalizeStringArray(
-          result?.groupUnavailableIds,
-        ),
-        partnerSentIds: normalizeStringArray(result?.partnerSentIds),
-        groupSentIds: normalizeStringArray(result?.groupSentIds),
-      });
-      setReflectionNudgeStatusLoaded(true);
-    } catch (error) {
-      console.warn("묵상 넛지 상태 조회 실패:", error);
-      setReflectionNudgeStatus(EMPTY_REFLECTION_NUDGE_STATUS);
-    }
-  }
-
-  function addReflectionNudgeStatusId(
-    key: keyof ReflectionNudgeStatus,
-    id: string,
-  ) {
-    setReflectionNudgeStatus((current) => ({
-      ...current,
-      [key]: Array.from(new Set([...current[key], id])),
-    }));
-  }
-
   async function sendReflectionNudge(
     scope: "group" | "partner",
     targetId: string,
@@ -1550,11 +1609,13 @@ function CommunityPageContent() {
     const sendingKey = `${scope}:${targetId}`;
     if (
       !reflectionNudgeStatusLoaded ||
-      reflectionNudgeSendingKeys.includes(sendingKey)
+      nudgeDate !== getLocalDateString() ||
+      nudgeSendLocks.current.has(sendingKey)
     ) {
       return;
     }
 
+    nudgeSendLocks.current.add(sendingKey);
     setReflectionNudgeSendingKeys((current) => [
       ...current,
       sendingKey,
@@ -1576,7 +1637,7 @@ function CommunityPageContent() {
         body: JSON.stringify({
           scope,
           targetId,
-          localDate: getLocalDateString(),
+          localDate: nudgeDate,
         }),
       });
       const result = await response.json().catch(() => ({}));
@@ -1622,6 +1683,7 @@ function CommunityPageContent() {
       console.warn("묵상 넛지 발송 실패:", error);
       showReflectionNudgeToast(reflectionNudgeText.failed);
     } finally {
+      nudgeSendLocks.current.delete(sendingKey);
       setReflectionNudgeSendingKeys((current) =>
         current.filter((key) => key !== sendingKey),
       );
@@ -4741,7 +4803,6 @@ function CommunityPageContent() {
 
         setPartners(sortPartnersForDisplay(completePartners));
         if (!markMainTabReady(targetTab, requestId)) return;
-        void loadReflectionNudgeStatus();
 
         // Moderation/prayer metadata is needed by detail views, not by the
         // first companion-list paint. Start it only after the list is visible.
@@ -4924,7 +4985,6 @@ function CommunityPageContent() {
 
       setGroups(sortGroupsForDisplay(completeGroups));
       if (!markMainTabReady(targetTab, requestId)) return;
-      void loadReflectionNudgeStatus();
 
       // Detail-only metadata stays off the critical group-list path.
       void ensureCommunityViewerMeta(supabase, user.id).catch((error) =>
@@ -5472,6 +5532,7 @@ function CommunityPageContent() {
     setGroupDesc("");
     setShowGroupForm(false);
     setSavingGroup(false);
+    refreshNudgeMembership();
     void loadData({ targetTab: "group", force: true });
   }
 
@@ -5500,6 +5561,7 @@ function CommunityPageContent() {
       console.warn("그룹 참여 후 숨김 해제 실패:", unhideError.message);
     }
     clearSharePromptOptionsCache();
+    refreshNudgeMembership();
     const joinedAt = new Date().toISOString();
     const joinedSelectedGroup = selectedGroupAtJoin
       ? {
@@ -5861,6 +5923,7 @@ function CommunityPageContent() {
         targetUserId: memberRemovalTarget.id,
       });
 
+      refreshNudgeMembership();
       setGroupMemberProfiles((current) =>
         current.filter((member) => member.id !== memberRemovalTarget.id),
       );
@@ -9120,7 +9183,7 @@ function CommunityPageContent() {
   );
 
   function renderList() {
-    return loading ? (
+    return loading || preparingNudges ? (
           <div
             style={{ display: "flex", justifyContent: "center", padding: 40 }}
           >
