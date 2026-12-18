@@ -232,7 +232,7 @@ function runHomeAction(runtime, action, prompt, userId = 'user-a') {
 const ROOT = path.resolve(process.env.ROOTS_UPDATE_TEST_ROOT || path.join(__dirname, '..'));
 const EXPECT_ENABLED = !process.argv.includes('--expect-disabled');
 const LEGACY = '2026-09-native-2.2';
-const IPHONE = '2026-10-iphone-native-2.2.2-17';
+const IPHONE = '2026-12-ios-native-2.2.3-18';
 const oldOptional = platform => ({ platform, mandatory: false, campaignId: LEGACY });
 const oldMinimum = platform => ({ platform, mandatory: true, campaignId: 'minimum-2.0.1' });
 const iphonePrompt = { platform: 'ios', mandatory: true, campaignId: IPHONE };
@@ -307,14 +307,19 @@ function event(key) { return { key, prevented: false, stopped: false, preventDef
       [{ platform: 'desktop' }, null],
       [{ ...iPhone, version: '2.2.1', build: '16' }, iphonePrompt],
       [{ ...iPhone, version: '2.2.2', build: '16' }, iphonePrompt],
-      [{ ...iPhone, version: '2.2.2', build: '17' }, null],
-      [{ ...iPad, version: '2.0.1', build: '11' }, oldMinimum('ios')],
-      [{ ...iPad, version: '2.2.0', build: '15' }, oldOptional('ios')],
-      [{ ...iPad, version: '2.2.1', build: '16' }, null],
-      [{ ...Mac, version: '2.2.0', build: '15' }, oldOptional('ios')],
-      [{ ...Mac, version: '2.2.1', build: '16' }, null],
-      [{ ...iPad, version: '2.2.2', build: '17' }, null],
-      [{ ...Mac, version: '2.2.2', build: '17' }, null],
+      [{ ...iPad, version: '2.0.1', build: '11' }, iphonePrompt],
+      [{ ...iPad, version: '2.2.0', build: '15' }, iphonePrompt],
+      [{ ...iPad, version: '2.2.1', build: '16' }, iphonePrompt],
+      [{ ...Mac, version: '2.2.0', build: '15' }, iphonePrompt],
+      [{ ...Mac, version: '2.2.1', build: '16' }, iphonePrompt],
+      ...[iPhone, iPad, Mac].flatMap(device => [
+        [{ ...device, version: '2.2.2', build: '17' }, iphonePrompt],
+        [{ ...device, version: '2.2.3', build: '17' }, iphonePrompt],
+        [{ ...device, version: '2.2.3', build: '18' }, null],
+        [{ ...device, version: '2.2.3', build: '19' }, null],
+        [{ ...device, version: '2.2.4', build: '1' }, null],
+        [{ ...device, version: '2.2.2', build: '17', native: false }, null],
+      ]),
     ];
     for (const enableAndroidCampaign of [false, true]) for (const [options, expected] of cases) {
       await detect({ ...options, enableAndroidCampaign }, expected);

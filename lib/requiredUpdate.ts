@@ -9,10 +9,11 @@ export type NativeUpdatePrompt = {
   campaignId: string;
 };
 
-// Keep this off until 2.2.2 (17) is available to download from the App Store.
+// Retain the original export names used by the existing gate, popup and translations.
 export const IPHONE_222_REQUIRED_UPDATE_ENABLED = true;
-export const IPHONE_222_UPDATE_CAMPAIGN_ID = "2026-10-iphone-native-2.2.2-17";
-const IPHONE_222_NATIVE_VERSION = { version: "2.2.2", build: 17 };
+const IOS_NATIVE_VERSION = { version: "2.2.3", build: 18 };
+export const IPHONE_222_UPDATE_CAMPAIGN_ID =
+  `2026-12-ios-native-${IOS_NATIVE_VERSION.version}-${IOS_NATIVE_VERSION.build}`;
 
 // Raise the Android minimum only after a full Google Play rollout.
 export const ANDROID_REQUIRED_UPDATE_ENABLED = true;
@@ -108,31 +109,25 @@ function isInstalledBelow(
   return installedBuild < target.build;
 }
 
-// Older binaries cannot expose the new status-bar capability flag. Require
-// explicit phone evidence and leave iPad, Mac and ambiguous runtimes unchanged.
+// The same App Store binary runs on iPhone, iPad and compatible Apple silicon Macs.
+// Require the native iOS bridge, regardless of screen size or browser user agent.
 export function shouldCheckIPhone222RequiredUpdate(): boolean {
-  if (!IPHONE_222_REQUIRED_UPDATE_ENABLED || typeof window === "undefined") return false;
-  if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "ios") return false;
-  const { userAgent, platform, maxTouchPoints } = window.navigator;
-  if (!/iPhone/i.test(userAgent) || /iPad|Macintosh/i.test(userAgent) || /iPad|Mac/i.test(platform)) return false;
-  const width = window.screen?.width;
-  const height = window.screen?.height;
-  return maxTouchPoints > 0 && Number.isFinite(width) && Number.isFinite(height)
-    && width > 0 && height > 0 && Math.min(width, height) < 700;
+  return IPHONE_222_REQUIRED_UPDATE_ENABLED && typeof window !== "undefined"
+    && Capacitor.isNativePlatform() && Capacitor.getPlatform() === "ios";
 }
 
-function getIPhone222RequiredUpdate(appInfo: { version: string; build: string }): NativeUpdatePrompt | null {
-  if (isInstalledBelow(appInfo.version, appInfo.build, IPHONE_222_NATIVE_VERSION) !== true) return null;
+function getIOSRequiredUpdate(appInfo: { version: string; build: string }): NativeUpdatePrompt | null {
+  if (isInstalledBelow(appInfo.version, appInfo.build, IOS_NATIVE_VERSION) !== true) return null;
   return { platform: "ios", mandatory: true, campaignId: IPHONE_222_UPDATE_CAMPAIGN_ID };
 }
 
-/** New iPhone campaign only. Used outside Home without changing legacy rules. */
+/** Non-Home routes use the same iOS minimum as the Home popup queue. */
 export async function detectIPhone222RequiredUpdatePopup(): Promise<NativeUpdatePrompt | null> {
   const previewPrompt = getLocalPreviewPrompt();
   if (previewPrompt?.campaignId === IPHONE_222_UPDATE_CAMPAIGN_ID) return previewPrompt;
   try {
     if (!shouldCheckIPhone222RequiredUpdate()) return null;
-    return getIPhone222RequiredUpdate(await App.getInfo());
+    return getIOSRequiredUpdate(await App.getInfo());
   } catch {
     return null;
   }
@@ -193,8 +188,8 @@ export async function detectOneTimeUpdatePopup(userId: string): Promise<NativeUp
 
     const appInfo = await App.getInfo();
     if (shouldCheckIPhone222RequiredUpdate()) {
-      const iPhonePrompt = getIPhone222RequiredUpdate(appInfo);
-      if (iPhonePrompt) return iPhonePrompt;
+      const iosPrompt = getIOSRequiredUpdate(appInfo);
+      if (iosPrompt) return iosPrompt;
     }
     if (shouldCheckAndroidRequiredUpdate()) {
       const androidPrompt = getAndroidRequiredUpdate(appInfo);
