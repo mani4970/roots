@@ -5,6 +5,8 @@ import { Capacitor } from "@capacitor/core";
 import { Camera as NativeCamera, CameraResultType, CameraSource } from "@capacitor/camera";
 import BottomNav from "@/components/BottomNav";
 import TabLoadingScreen, { preparingTabClass, useTabReveal } from "@/components/TabLoadingScreen";
+import { useBottomNavSession } from "@/components/BottomNavSessionProvider";
+import tabStyles from "@/components/TabLoadingScreen.module.css";
 import HomeHubDialog from "@/components/HomeHubDialog";
 import { isDesktopLayout, useDesktopLayout } from "@/lib/desktopLayout";
 import { rememberProfileDocumentNavigation } from "@/lib/profileDocumentNavigation";
@@ -156,6 +158,124 @@ type ProfileReadCache = ProfileYearVerseCache & {
 };
 let lastRead: ProfileReadCache | null = null;
 
+const PROFILE_RETRY_MS = 10_000;
+const PROFILE_WAIT_TEXT = {
+  ko: { slow: "불러오는 데 시간이 걸리고 있어요.", open: "프로필 보기" },
+  en: { slow: "Loading is taking a little longer.", open: "View profile" },
+  de: { slow: "Das Laden dauert etwas länger.", open: "Profil anzeigen" },
+  fr: { slow: "Le chargement prend un peu de temps.", open: "Voir le profil" },
+  es: { slow: "La carga está tardando un poco más.", open: "Ver perfil" },
+} as const;
+
+function ProfileWait({ lang, since, failed, onRetry, onOpen }: {
+  lang: Lang; since: number; failed?: boolean; onRetry: () => void; onOpen?: () => void;
+}) {
+  const { hasShownNavigation } = useBottomNavSession();
+  const [slow, setSlow] = useState(false);
+  const retrying = useRef(false);
+  useEffect(() => {
+    if (failed) return;
+    const timer = window.setTimeout(() => setSlow(true), Math.max(0, since + PROFILE_RETRY_MS - performance.now()));
+    return () => window.clearTimeout(timer);
+  }, [since, failed]);
+  if (!slow && !failed) return <TabLoadingScreen lang={lang} />;
+  return (
+    <>
+      <div className={`${tabStyles.screen} roots-native-tablet-viewport roots-native-centered-loader`} data-with-nav={hasShownNavigation}>
+        <img src="/roots-logo-transparent-160.png" width={82} height={82} alt="" draggable={false} />
+        <div style={{ display: "grid", gap: 12, width: "min(86%, 300px)", textAlign: "center" }}>
+          <p role={failed ? "alert" : "status"} style={{ fontSize: 14, color: "var(--text2)", lineHeight: 1.6 }}>
+            {failed ? t("common_load_error", lang) : PROFILE_WAIT_TEXT[lang].slow}
+          </p>
+          <button type="button" className="btn-sage" onClick={() => {
+            if (retrying.current) return;
+            retrying.current = true;
+            onRetry();
+          }}>{t("common_retry", lang)}</button>
+          {onOpen && <button type="button" className="btn-outline" onClick={onOpen}>{PROFILE_WAIT_TEXT[lang].open}</button>}
+        </div>
+      </div>
+      {hasShownNavigation && <BottomNav lang={lang} />}
+    </>
+  );
+}
+
+type SpecialSource = "group" | "companion" | "personal" | "advent";
+type PreviewRead = "pending" | "ready" | "error";
+
+// Keep the initial repair sequence independent of retries for the visible list.
+// The latest read for each source owns its result, including a valid empty list.
+function useSpecialPreviewReads() {
+  const [states, setStates] = useState<Record<SpecialSource, PreviewRead>>({
+    group: "pending", companion: "pending", personal: "pending", advent: "pending",
+  });
+  const remaining = useRef<Partial<Record<SpecialSource, () => void>>>({});
+  useEffect(() => () => { remaining.current = {}; }, []);
+
+  async function read<T>(source: SpecialSource, query: () => Promise<T>, publish: (value: T) => void) {
+    const retry = () => { void read(source, query, publish); };
+    remaining.current[source] = retry;
+    setStates(previous => previous[source] === "pending" ? previous : { ...previous, [source]: "pending" });
+    try {
+      const value = await query();
+      if (remaining.current[source] !== retry) return;
+      publish(value);
+      delete remaining.current[source];
+      setStates(previous => ({ ...previous, [source]: "ready" }));
+    } catch (error) {
+      if (remaining.current[source] !== retry) return;
+      console.warn("Profile badge preview failed", source, error);
+      setStates(previous => ({ ...previous, [source]: "error" }));
+    }
+  }
+  return {
+    read,
+    ready: Object.values(states).every(state => state === "ready"),
+    failed: Object.values(states).includes("error"),
+    retry: (includePending: boolean) => {
+      for (const source of Object.keys(remaining.current) as SpecialSource[]) {
+        if (includePending || states[source] === "error") remaining.current[source]?.();
+      }
+    },
+  };
+}
+
+// Use the actual preview elements, so the existing badge definitions, sort
+// order, locked artwork and error fallbacks stay the only source of truth.
+function waitForBadgeImages(page: HTMLElement, reveal: () => void) {
+  const images = Array.from(page.querySelectorAll<HTMLImageElement>("img[data-profile-badge-preview]"));
+  let active = true;
+  let frame = 0;
+  function check() {
+    if (images.some(image => !image.complete)) return;
+    const sources = images.map(image => image.src);
+    // A failed image must not trap the user. Recheck after the existing
+    // special-badge error handler has had a chance to change the source.
+    void Promise.allSettled(images.map(async image => {
+      if (image.naturalWidth) await image.decode?.();
+    })).then(() => {
+      if (active && images.every((image, i) => image.complete && image.src === sources[i])) reveal();
+    });
+  }
+  function schedule() {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(check);
+  }
+  for (const image of images) {
+    image.addEventListener("load", schedule);
+    image.addEventListener("error", schedule);
+  }
+  schedule();
+  return () => {
+    active = false;
+    cancelAnimationFrame(frame);
+    for (const image of images) {
+      image.removeEventListener("load", schedule);
+      image.removeEventListener("error", schedule);
+    }
+  };
+}
+
 function ProfileLoadNotice({ lang, onRetry, message = "common_load_error" }: {
   lang: Lang; onRetry: () => void; message?: TKey;
 }) {
@@ -306,6 +426,7 @@ export default function ProfilePage() {
   const [account, setAccount] = useState<ProfileAccount | null>(null);
   const [readFailed, setReadFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [startedAt, setStartedAt] = useState(() => performance.now());
 
   useEffect(() => {
     const supabase = createClient();
@@ -354,17 +475,22 @@ export default function ProfilePage() {
     return () => { active = false; subscription.unsubscribe(); };
   }, [router, attempt]);
 
+  function retryAccount() {
+    setStartedAt(performance.now());
+    setReadFailed(false);
+    setAttempt(value => value + 1);
+  }
   if (!account && readFailed) return (
     <div className="page roots-desktop-page">
-      <ProfileLoadNotice lang={lang} onRetry={() => { setReadFailed(false); setAttempt(value => value + 1); }} />
+      <ProfileLoadNotice lang={lang} onRetry={retryAccount} />
       <BottomNav />
     </div>
   );
-  if (!account || !lastRead || lastRead.userId !== account.id) return <TabLoadingScreen lang={lang} />;
-  return <ProfileContent key={account.id} user={account} lang={lang} cache={lastRead} />;
+  if (!account || !lastRead || lastRead.userId !== account.id) return <ProfileWait key={attempt} lang={lang} since={startedAt} onRetry={retryAccount} />;
+  return <ProfileContent key={account.id} user={account} lang={lang} cache={lastRead} startedAt={startedAt} />;
 }
 
-function ProfileContent({ user, lang, cache }: { user: ProfileAccount; lang: Lang; cache: ProfileReadCache }) {
+function ProfileContent({ user, lang, cache, startedAt }: { user: ProfileAccount; lang: Lang; cache: ProfileReadCache; startedAt: number }) {
   const router = useRouter();
   const desktop = useDesktopLayout();
   // Whole-pixel desktop sizes also use the existing native Mac font adjustments.
@@ -373,6 +499,10 @@ function ProfileContent({ user, lang, cache }: { user: ProfileAccount; lang: Lan
   const [loading, setLoading] = useState(true);
   const [profileAttempt, setProfileAttempt] = useState(0);
   const [profileReadFailed, setProfileReadFailed] = useState(false);
+  const [waitSince, setWaitSince] = useState(startedAt);
+  const specialReads = useSpecialPreviewReads();
+  const [previewsShown, setPreviewsShown] = useState(false);
+  const profilePage = useRef<HTMLDivElement>(null);
   const [editingName, setEditingName] = useState(false);
   const [newName, setNewName] = useState("");
   const [savingName, setSavingName] = useState(false);
@@ -584,14 +714,11 @@ function ProfileContent({ user, lang, cache }: { user: ProfileAccount; lang: Lan
     if (!profileUserId || loading) return;
     const supabase = createClient();
     let active = true;
-    const loadBadge = async () => {
+    const loadBadge = () => {
       if (!active) return;
-      try {
-        const awardedAt = await loadAdventBadge(supabase, profileUserId);
+      void specialReads.read("advent", () => loadAdventBadge(supabase, profileUserId), awardedAt => {
         if (active) setAdventBadge({ userId: profileUserId, awardedAt });
-      } catch (error) {
-        if (active) console.warn("성탄 달력 배지 조회 실패:", error);
-      }
+      });
     };
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if ((event === "SIGNED_OUT" || event === "SIGNED_IN") && session?.user.id !== profileUserId) {
@@ -898,7 +1025,11 @@ function ProfileContent({ user, lang, cache }: { user: ProfileAccount; lang: Lan
     }
   }
 
-  async function loadGroupChallengeBadgesForProfile(userId: string) {
+  function loadGroupChallengeBadgesForProfile(userId: string) {
+    return specialReads.read("group", () => readGroupChallengeBadges(userId), setGroupChallengeBadges);
+  }
+
+  async function readGroupChallengeBadges(userId: string): Promise<GroupChallengeProfileBadge[]> {
     const supabase = createClient();
     const primaryResult = await supabase.from("group_challenge_awards")
       .select("id, challenge_id, group_id, badge_name, badge_description, badge_image_path, challenge_title, group_name, awarded_at")
@@ -925,17 +1056,10 @@ function ProfileContent({ user, lang, cache }: { user: ProfileAccount; lang: Lan
       error = fallback.error;
     }
 
-    if (error) {
-      console.warn("그룹 챌린지 배지 조회 실패:", error);
-      setGroupChallengeBadges([]);
-      return;
-    }
+    if (error) throw error;
 
     const awardRows = (awards ?? []) as any[];
-    if (awardRows.length === 0) {
-      setGroupChallengeBadges([]);
-      return;
-    }
+    if (awardRows.length === 0) return [];
 
     const challengeIds = Array.from(new Set(awardRows.map(row => row.challenge_id).filter(Boolean)));
     const groupIds = Array.from(new Set(awardRows.map(row => row.group_id).filter(Boolean)));
@@ -967,7 +1091,7 @@ function ProfileContent({ user, lang, cache }: { user: ProfileAccount; lang: Lan
     const challengeTitleMap = new Map(challengeRows.map(row => [row.id, row.title]));
     const groupNameMap = new Map(groupRows.map(row => [row.id, row.name]));
 
-    setGroupChallengeBadges(awardRows.map(row => ({
+    return awardRows.map(row => ({
       id: row.id,
       challengeId: row.challenge_id ?? null,
       groupId: row.group_id ?? null,
@@ -976,27 +1100,24 @@ function ProfileContent({ user, lang, cache }: { user: ProfileAccount; lang: Lan
       badgeName: row.badge_name || "",
       badgeImagePath: row.badge_image_path ?? null,
       awardedAt: row.awarded_at,
-    })));
+    }));
   }
 
-  async function loadCompanionChallengeBadgesForProfile(userId: string) {
+  function loadCompanionChallengeBadgesForProfile(userId: string) {
+    return specialReads.read("companion", () => readCompanionChallengeBadges(userId), setCompanionChallengeBadges);
+  }
+
+  async function readCompanionChallengeBadges(userId: string): Promise<CompanionChallengeProfileBadge[]> {
     const supabase = createClient();
     const { data: awards, error } = await supabase.from("companion_challenge_awards")
       .select("id, challenge_id, companion_user_id, badge_name, badge_description, badge_image_path, hearts_awarded, awarded_at")
       .eq("user_id", userId)
       .order("awarded_at", { ascending: false });
 
-    if (error) {
-      console.warn("동역자 챌린지 배지 조회 실패:", error);
-      setCompanionChallengeBadges([]);
-      return;
-    }
+    if (error) throw error;
 
     const awardRows = (awards ?? []) as any[];
-    if (awardRows.length === 0) {
-      setCompanionChallengeBadges([]);
-      return;
-    }
+    if (awardRows.length === 0) return [];
 
     const challengeIds = Array.from(new Set(awardRows.map(row => row.challenge_id).filter(Boolean)));
     const companionUserIds = Array.from(new Set(awardRows.map(row => row.companion_user_id).filter(Boolean)));
@@ -1044,7 +1165,7 @@ function ProfileContent({ user, lang, cache }: { user: ProfileAccount; lang: Lan
       completedCompanionNamesByChallenge.set(challengeId, names);
     }));
 
-    setCompanionChallengeBadges(awardRows.map(row => {
+    return awardRows.map(row => {
       const legacyCompanionName = row.companion_user_id
         ? (companionNameMap.get(row.companion_user_id) || t("profile_default_name", lang))
         : "";
@@ -1068,17 +1189,13 @@ function ProfileContent({ user, lang, cache }: { user: ProfileAccount; lang: Lan
         heartsAwarded: Number(row.hearts_awarded ?? 0),
         awardedAt: row.awarded_at,
       };
-    }));
+    });
   }
 
-  async function loadPersonalChallengeBadgesForProfile(userId: string) {
-    try {
-      const awards = await loadPersonalChallengeBadges(createClient(), userId);
+  function loadPersonalChallengeBadgesForProfile(userId: string) {
+    return specialReads.read("personal", () => loadPersonalChallengeBadges(createClient(), userId), awards => {
       if (profileRef.current?.id === userId) setPersonalChallengeBadges(awards);
-    } catch (error) {
-      // A temporary failure must not hide already-loaded special badges.
-      console.warn("개인 묵상 챌린지 배지 조회 실패:", error);
-    }
+    });
   }
 
   async function loadMonthlyBadgeRecords(userId: string, preserveExisting = false) {
@@ -1791,17 +1908,44 @@ function ProfileContent({ user, lang, cache }: { user: ProfileAccount; lang: Lan
   const directEntry = showHeartShop || showGroupChallengeBadgeGallery
     || (typeof window !== "undefined" && !!(window.location.hash || window.location.search));
   const previewPending = desktop ? qtRecords === undefined && loadingQtCalendar : loadingMonthlyBadges;
-  const preparingProfile = useTabReveal(!loading && !profileReadFailed && !!profile,
+  const profileLoaded = !loading && !profileReadFailed && !!profile;
+  const preparingDetails = useTabReveal(profileLoaded,
     !directEntry && (previewPending || (loveHeartBalance === null && !walletFailed)
       || (!ownedHeartShopItemsReady && !wardrobeReadFailed) || (!!profile?.avatar_url && !avatarSettled)));
-  if (loading) return <TabLoadingScreen lang={lang} />;
+  const monthlyFailed = !loadingMonthlyBadges && monthlyBadgeRecords === null;
+  const preparingProfile = profileLoaded && !previewsShown && !directEntry;
+  useEffect(() => {
+    if (!profileLoaded || previewsShown) return;
+    if (directEntry) { setPreviewsShown(true); return; }
+    if (preparingDetails || !specialReads.ready || loadingMonthlyBadges || !monthlyBadgeRecords || !profilePage.current) return;
+    return waitForBadgeImages(profilePage.current, () => setPreviewsShown(true));
+  }, [profileLoaded, previewsShown, directEntry, preparingDetails, specialReads.ready, loadingMonthlyBadges,
+    monthlyBadgeRecords, monthlyBadgeReadMonth, waitSince]);
+
+  function retryPreviews() {
+    const delayed = (!monthlyFailed && !specialReads.failed) || performance.now() - waitSince >= PROFILE_RETRY_MS;
+    setWaitSince(performance.now());
+    // Never call loadProfileSupplementalData or repairProfileBadges on a preview retry.
+    specialReads.retry(delayed);
+    if (monthlyFailed || (delayed && loadingMonthlyBadges)) void loadMonthlyBadgeRecords(profileUserId, true);
+    if (delayed) {
+      profilePage.current?.querySelectorAll<HTMLImageElement>("img[data-profile-badge-preview]").forEach(image => {
+        if (!image.complete) image.src = image.src;
+      });
+    }
+  }
+  function retryProfile() {
+    setWaitSince(performance.now());
+    setProfileAttempt(value => value + 1);
+  }
+  if (loading) return <ProfileWait key={waitSince} lang={lang} since={waitSince} onRetry={retryProfile} />;
   if (profileReadFailed) return (
     <div className="page roots-desktop-page">
       {cache.header && <div className="card">
         <h1>{cache.header.name ?? t("profile_default_name", lang)}</h1>
         <p>{t("profile_streak", lang, { n: cache.header.streakDays })}</p>
       </div>}
-      <ProfileLoadNotice lang={lang} onRetry={() => setProfileAttempt(value => value + 1)} />
+      <ProfileLoadNotice lang={lang} onRetry={retryProfile} />
       <BottomNav />
     </div>
   );
@@ -1857,8 +2001,9 @@ function ProfileContent({ user, lang, cache }: { user: ProfileAccount; lang: Lan
 
   return (
     <>
-    {preparingProfile && <TabLoadingScreen lang={lang} />}
-    <div className={`page roots-profile-phase2b2 roots-desktop-profile roots-desktop-page${preparingProfile ? " " + preparingTabClass : ""}`} style={{ paddingBottom: 80 }}>
+    {preparingProfile && <ProfileWait key={waitSince} lang={lang} since={waitSince}
+      failed={specialReads.failed || monthlyFailed} onRetry={retryPreviews} onOpen={() => setPreviewsShown(true)} />}
+    <div ref={profilePage} className={`page roots-profile-phase2b2 roots-desktop-profile roots-desktop-page${preparingProfile ? " " + preparingTabClass : ""}`} style={{ paddingBottom: 80 }}>
       {toast && (
         <div style={{ position: "fixed", top: "calc(18px + var(--safe-area-top))", left: "50%", transform: "translateX(-50%)", zIndex: 300, background: "var(--profile-modal-surface)", color: "var(--text)", border: "1px solid var(--border)", borderRadius: 999, padding: "10px 16px", fontSize: 13, fontWeight: 700, boxShadow: "var(--shadow-toast)", whiteSpace: "nowrap", maxWidth: "calc(100vw - 32px)", overflow: "hidden", textOverflow: "ellipsis" }}>
           {toast}
@@ -2337,9 +2482,10 @@ function ProfileContent({ user, lang, cache }: { user: ProfileAccount; lang: Lan
       </div>
 
       {/* 월별 배지 */}
+      {monthlyFailed ? <ProfileLoadNotice lang={lang} onRetry={retryPreviews} /> :
       <MonthlyBadgeYears variant="preview" lang={lang} now={monthlyBadgeNow}
         records={monthlyBadgeRecords} loading={loadingMonthlyBadges} textSize={profileTextSize}
-        onViewAll={() => setShowMonthlyBadgeGallery(true)} />
+        onViewAll={() => setShowMonthlyBadgeGallery(true)} />}
 
       {/* 내 캐릭터 */}
       <div className="profile-panel profile-character" style={{ padding: "14px 16px 0" }}>
@@ -2452,6 +2598,7 @@ function ProfileContent({ user, lang, cache }: { user: ProfileAccount; lang: Lan
         </div>
       </div>
 
+      {specialReads.failed && <ProfileLoadNotice lang={lang} onRetry={retryPreviews} />}
       {specialBadges.length > 0 && (
         <div className="profile-panel" id="special-badges" style={{ padding: "14px 16px 0", scrollMarginTop: 18 }}>
           <div className="sec-label" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
@@ -2479,7 +2626,8 @@ function ProfileContent({ user, lang, cache }: { user: ProfileAccount; lang: Lan
                     <img
                       src={getSpecialProfileBadgeImg(item)}
                       alt={item.badgeName || item.title}
-                      loading="lazy"
+                      data-profile-badge-preview=""
+                      loading="eager"
                       decoding="async"
                       onError={(event) => {
                         const fallback = item.kind === "personal" || item.kind === "advent" ? LOCKED_FAITH_BADGE_IMG : "/badge_roots_together.webp";

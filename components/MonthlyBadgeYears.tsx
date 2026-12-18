@@ -48,7 +48,13 @@ export default function MonthlyBadgeYears({ lang, now, records, loading, variant
               style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", minWidth: 0 }}>
               <div style={{ width: gallery ? 68 : 62, height: gallery ? 68 : 62, marginBottom: 6, display: "flex", alignItems: "center", justifyContent: "center" }}>
                 <img src={mystery ? MYSTERY_IMAGE : badge.image} alt={mystery ? copy.mysteryAlt : monthLabel}
-                  loading={gallery ? undefined : "lazy"} decoding={gallery ? undefined : "async"}
+                  data-profile-badge-preview={gallery ? undefined : ""}
+                  loading={gallery ? undefined : "eager"} decoding={gallery ? undefined : "async"}
+                  onError={gallery ? undefined : event => {
+                    // A missing file says nothing about whether this month was earned.
+                    const fallback = "/roots-logo-transparent-96.png";
+                    if (!event.currentTarget.src.endsWith(fallback)) event.currentTarget.src = fallback;
+                  }}
                   style={{ width: "100%", height: "100%", objectFit: "contain", opacity: mystery ? .62 : missed ? .76 : 1,
                     filter: missed ? "grayscale(1) brightness(0.48) contrast(0.92)" : "none", imageRendering: mystery ? "pixelated" : "auto" }} />
               </div>
