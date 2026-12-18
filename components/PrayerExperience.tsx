@@ -3,6 +3,9 @@ import { useDesktopLayout } from "@/lib/desktopLayout";
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import BottomNav from "@/components/BottomNav";
+import { useBottomNavSession } from "./BottomNavSessionProvider";
+import TabLoadingScreen from "./TabLoadingScreen";
+import tabStyles from "./TabLoadingScreen.module.css";
 import PrayerCardDeck, { type PrayerCardEntry } from "@/components/PrayerCardDeck";
 import { getPrayerCardText } from "@/lib/prayerCardText";
 import { removeIntercessionFromList } from "@/lib/prayerIntercession";
@@ -11,7 +14,7 @@ import Celebration from "@/components/Celebration";
 import ConfettiBurst from "@/components/ConfettiBurst";
 import { createClient } from "@/lib/supabase";
 import { useLang } from "@/lib/useLang";
-import { t, type TKey } from "@/lib/i18n";
+import { t, type Lang, type TKey } from "@/lib/i18n";
 import { getDateLocale, getLocalDateString } from "@/lib/date";
 import { Plus, CheckCircle, Loader2, Send, Pencil, X, Check, MoreHorizontal, Trash2, UserRound } from "lucide-react";
 import SharePromptModal, { type ShareTargetPartner } from "@/components/SharePromptModal";
@@ -61,6 +64,57 @@ function prayerViewFromHistory(state: any): PrayerView | null {
 }
 
 type PrayerLoadState = "loading" | "ready" | "error";
+const PRAYER_TAB_RETRY_MS = 10_000;
+const PRAYER_TAB_SLOW: Record<Lang, string> = {
+  ko: "불러오는 데 시간이 걸리고 있어요.",
+  de: "Das Laden dauert etwas länger.",
+  en: "Loading is taking a little longer.",
+  fr: "Le chargement prend un peu de temps.",
+  es: "La carga está tardando un poco más.",
+};
+
+function PrayerTabWait({ lang, failed, onRetry, available, onOpen }: {
+  lang: Lang;
+  failed: boolean;
+  onRetry: () => void;
+  available: PrayerCategory | null;
+  onOpen: (category: PrayerCategory) => void;
+}) {
+  const { hasShownNavigation } = useBottomNavSession();
+  const [delayed, setDelayed] = useState(false);
+  const retrying = useRef(false);
+  useEffect(() => {
+    if (failed) return;
+    // Keep listening for a late success. Only a tap starts another read.
+    const timer = window.setTimeout(() => setDelayed(true), PRAYER_TAB_RETRY_MS);
+    return () => window.clearTimeout(timer);
+  }, [failed]);
+
+  if (!delayed && !failed) return <TabLoadingScreen lang={lang} />;
+  const text = getPrayerCardText(lang);
+  return (
+    <>
+      <div className={`${tabStyles.screen} roots-native-tablet-viewport roots-native-centered-loader`} data-with-nav={hasShownNavigation}>
+        <img src="/roots-logo-transparent-160.png" width={82} height={82} alt="" draggable={false} />
+        <div style={{ display: "grid", gap: 12, width: "min(86%, 300px)", textAlign: "center" }}>
+          <p role={failed ? "alert" : "status"} style={{ fontSize: 14, color: "var(--text2)", lineHeight: 1.6 }}>
+            {failed ? text.error : PRAYER_TAB_SLOW[lang]}
+          </p>
+          <button type="button" className="btn-sage" onClick={() => {
+            if (retrying.current) return;
+            retrying.current = true;
+            onRetry();
+          }}>{text.retry}</button>
+          {failed && available && (
+            <button type="button" className="btn-outline" onClick={() => onOpen(available)}>{text[available]}</button>
+          )}
+        </div>
+      </div>
+      {hasShownNavigation && <BottomNav lang={lang} />}
+    </>
+  );
+}
+
 const PRAYER_PROFILE_WAIT_MS = 6_000;
 const PRAYER_AVATAR_WAIT_MS = 3_000;
 type PrayerAuthorProfile = Pick<ProfileCard, "id" | "name" | "avatar_url">;
@@ -109,6 +163,11 @@ export default function PrayerExperience({
   const [savingEdit, setSavingEdit] = useState(false);
   const router = useRouter();
   const searchParams = useSearchParams();
+  const directEntry = isPopup || !!initialAnswerId || searchParams.get("compose") === "1"
+    || searchParams.has("tab") || searchParams.has("prayerId");
+  const [tabRevealed, setTabRevealed] = useState(directEntry);
+  const [tabAttempt, setTabAttempt] = useState(0);
+  const tabRead = useRef<AbortController | null>(null);
   const cardText = getPrayerCardText(lang);
   const bulkSelectionLabels = getSharePromptBulkSelectionLabels(lang);
   const [prayers, setPrayers] = useState<any[]>([]);
@@ -452,10 +511,13 @@ export default function PrayerExperience({
         else router.push("/login");
       }, 0);
     });
+    if (!directEntry) tabRead.current = new AbortController();
     void loadPrayers();
     return () => {
       mountedRef.current = false;
       prayerLoadRequest.current += 1;
+      tabRead.current?.abort();
+      tabRead.current = null;
       clearCardPreparation();
       shareOptionsRequest.current += 1;
       shareOptionsReady.current = false;
@@ -674,6 +736,7 @@ export default function PrayerExperience({
 
   function discardAccountData() {
     prayerLoadRequest.current += 1;
+    if (tabRead.current) resetTabRead();
     clearCardPreparation();
     authorProfilesRef.current = {};
     presentedDeckRef.current = false;
@@ -725,6 +788,28 @@ export default function PrayerExperience({
     }));
   }
 
+  function resetTabRead() {
+    tabRead.current?.abort();
+    tabRead.current = new AbortController();
+    setTabAttempt(previous => previous + 1);
+  }
+
+  function retryFirstRead() {
+    if (!mountedRef.current || !tabRead.current) return;
+    resetTabRead();
+    profileRequestsRef.current.forEach(controller => controller.abort());
+    // Re-read both counts. Do not mix a completed list from the first
+    // attempt with a replacement list, or replay a write/share action.
+    setCategoryLoad({ mine: "loading", intercession: "loading" });
+    setPrayers([]);
+    setIntercessionPrayers([]);
+    if (!selectionTouched.current) {
+      initialDeckSelected.current = false;
+      setView({ status: "ongoing", category: "mine" });
+    }
+    void loadPrayers();
+  }
+
   async function loadPrayers(
     observation?: PrayerObservationAttempt,
     createdPrayerToSelect?: { userId: string; id: string },
@@ -732,7 +817,8 @@ export default function PrayerExperience({
     if (!mountedRef.current) return;
     if (observation) prayerObservationEvent(observation, "stage_started", "refresh");
     const request = ++prayerLoadRequest.current;
-    const isCurrentRequest = () => mountedRef.current && request === prayerLoadRequest.current;
+    const signal = tabRead.current?.signal;
+    const isCurrentRequest = () => mountedRef.current && request === prayerLoadRequest.current && !signal?.aborted;
     // A refresh must not replace an already visible card with a spinner or
     // discard its known author while the fresh prayer rows are on the way.
     setCategoryLoad(previous => ({
@@ -818,9 +904,10 @@ export default function PrayerExperience({
           let query = supabase.from("prayer_items").select("*").eq("user_id", user.id)
             .order("created_at", { ascending: false });
           if (isPopup) query = query.or("is_answered.eq.false,is_answered.is.null");
+          const recipients = supabase.from("prayer_item_recipients").select("prayer_item_id").eq("owner_id", user.id);
           const [ownResult, recipientResult] = await Promise.all([
-            query,
-            supabase.from("prayer_item_recipients").select("prayer_item_id").eq("owner_id", user.id),
+            signal ? query.abortSignal(signal) : query,
+            signal ? recipients.abortSignal(signal) : recipients,
           ]);
           if (!isCurrentRequest()) return false;
           if (ownResult.error) throw ownResult.error;
@@ -842,8 +929,9 @@ export default function PrayerExperience({
       })();
       const intercessionPromise = (async () => {
         try {
-          const { data: logs, error: logError } = await supabase.from("user_prayer_logs")
+          const logQuery = supabase.from("user_prayer_logs")
             .select("prayer_id").eq("user_id", user.id);
+          const { data: logs, error: logError } = await (signal ? logQuery.abortSignal(signal) : logQuery);
           if (logError) throw logError;
           if (!isCurrentRequest()) return false;
           const ids = Array.from(new Set((logs ?? []).map((log: any) => log.prayer_id).filter(Boolean)));
@@ -852,7 +940,7 @@ export default function PrayerExperience({
             let query = supabase.from("prayer_items").select("*").in("id", ids)
               .order("is_answered", { ascending: true }).order("created_at", { ascending: false });
             if (isPopup) query = query.or("is_answered.eq.false,is_answered.is.null");
-            const { data, error } = await query;
+            const { data, error } = await (signal ? query.abortSignal(signal) : query);
             if (error) throw error;
             if (!isCurrentRequest()) return false;
             intercessionRows = withKnownAuthors(data ?? []);
@@ -1476,6 +1564,31 @@ export default function PrayerExperience({
   useEffect(() => {
     if (showDeck && activeCardReady) presentedDeckRef.current = true;
   }, [showDeck, activeCardReady]);
+
+  // Both counts are visible even on a phone. Wait for the selected card,
+  // not every card in the deck, and never cover an already open tab.
+  const firstAnswer = (wideDesktop || status === "answered") && panels.answered === "intercession"
+    ? intercessionAnsweredList[0] : undefined;
+  const tabReady = categoryLoad.mine === "ready" && categoryLoad.intercession === "ready"
+    && !waitingForInitialIntercession && (!showDeck || activeCardReady)
+    && (!firstAnswer || firstAnswer.is_anonymous || firstAnswer.profiles !== undefined);
+  const preparingTab = !tabRevealed && !directEntry && !modalOpen && !tabReady;
+  useEffect(() => {
+    if (preparingTab) return;
+    tabRead.current = null;
+    if (!tabRevealed) setTabRevealed(true);
+  }, [preparingTab, tabRevealed]);
+
+  if (preparingTab) {
+    const failed = categoryLoad.mine === "error" || categoryLoad.intercession === "error";
+    const available = categoryLoad.mine === "ready" ? "mine"
+      : categoryLoad.intercession === "ready" ? "intercession" : null;
+    return <PrayerTabWait key={tabAttempt} lang={lang} failed={failed} onRetry={retryFirstRead}
+      available={available} onOpen={next => {
+        selectPrayerView({ status, category: next });
+        setTabRevealed(true);
+      }} />;
+  }
 
   function cardHeader(prayer: any, kind: PrayerCategory) {
     const url = prayer.is_anonymous ? undefined : prayer.profiles?.avatar_url;
