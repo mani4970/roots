@@ -2,6 +2,7 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import "./desktop-overview.css";
 import { QTDesktopContext } from "./QTDesktopContext";
+import OverviewTabLoading, { useInitialOverviewWait } from "@/components/OverviewTabLoading";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase";
 import { storageSet } from "@/lib/clientStorage";
@@ -156,6 +157,7 @@ export default function QTPage() {
   const [todayData, setTodayData] = useState<TodayQT | null>(null);
   const [failedDate, setFailedDate] = useState("");
   const [retryDayRead, setRetryDayRead] = useState(0);
+  const [finishedDay, setFinishedDay] = useState("");
   const overviewOwner = useRef<string | null>(null);
   const lastRequestedDate = useRef("");
   const currentDay = todayData?.date === localDate ? todayData : null;
@@ -380,7 +382,8 @@ export default function QTPage() {
     if (!localDate) return;
     let cancelled = false;
     const isCurrent = () => !cancelled && localDate === getLocalDateString();
-    const firstRead = !lastRequestedDate.current;
+    // A manual retry of a still-pending first read retains draft recovery.
+    const firstRead = !lastRequestedDate.current || (!finishedDay && lastRequestedDate.current === localDate);
     const suppressDraftPopup = activeQTModalRef.current === "catch-up";
     if (!firstRead && lastRequestedDate.current !== localDate && isDailyQTModal(activeQTModalRef.current)) {
       closeQTModal();
@@ -446,11 +449,29 @@ export default function QTPage() {
         } else {
           setFailedDate(localDate);
         }
+      } finally {
+        // A confirmed draft check can precede the passage. No passage is valid too.
+        if (isCurrent()) setFinishedDay(localDate);
       }
     }
     void readToday();
     return () => { cancelled = true; };
   }, [localDate, retryDayRead]);
+
+  const waitingForDay = !localDate || finishedDay !== localDate;
+  const modalOpen = showCatchUpModal || (showDraftPopup && hasDraft) || showGuideModal
+    || showStartModal || showPassageChoiceModal || showPhotoPassageChoiceModal;
+  const preparingOverview = useInitialOverviewWait(
+    !modalOpen && !toast && !dayReadFailed && historyStatus !== "error"
+    && (waitingForDay || historyStatus === "loading"),
+  );
+  if (preparingOverview) {
+    return <OverviewTabLoading lang={lang} insideQTLayout onRetry={() => {
+      if (waitingForDay) setRetryDayRead(attempt => attempt + 1);
+      // Until an owner is known, readToday starts the initial history query.
+      if (historyStatus === "loading" && overviewOwner.current) void loadHistory();
+    }} />;
+  }
 
   function canStartToday() {
     return !!currentDay && currentDay.date === getLocalDateString() && !currentDay.done;

@@ -11,6 +11,7 @@ import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useDesktopLayout } from "@/lib/desktopLayout";
 import BottomNav from "@/components/BottomNav";
+import OverviewTabLoading, { useInitialOverviewWait } from "@/components/OverviewTabLoading";
 import "./desktop-community.css";
 import "./group-challenge.css";
 import PrayerCardDeck, { type PrayerCardEntry } from "@/components/PrayerCardDeck";
@@ -1210,13 +1211,45 @@ function CommunityPageContent() {
   const communityPrayerContextRef = useRef({ userId, tab, partnerId: selectedPartner?.partner_id, groupId: selectedGroup?.id });
   communityPrayerContextRef.current = { userId, tab, partnerId: selectedPartner?.partner_id, groupId: selectedGroup?.id };
 
+  // Only a normal entry via the main navigation waits for the partner list.
+  // Notifications, details and explicit subtab links have their own UI.
+  const [photosPrepared, setPhotosPrepared] = useState(false);
+  const preparingOverview = useInitialOverviewWait(
+    tab === "partner" && !searchParams.has("tab") && !searchParams.has("commentNotificationId")
+    && !searchParams.has("partnerId") && !searchParams.has("groupId")
+    && !notificationDirectOpenPending && !commentNotificationStatus && !commentInboxOpen
+    && !selectedPartner && !selectedGroup && !detailQt && !badgePopup && !loadError
+    && (loading || !photosPrepared),
+  );
+  useEffect(() => {
+    if (!preparingOverview || loading) return;
+    // Let the first few avatars decode together, without waiting on the entire list.
+    const urls = new Set(partners.slice(0, 8).map(p => p.profile?.avatar_url).filter(Boolean));
+    if (!urls.size) {
+      setPhotosPrepared(true);
+      return;
+    }
+    let active = true;
+    const finish = () => { if (active) setPhotosPrepared(true); };
+    const timer = window.setTimeout(finish, 700);
+    void Promise.allSettled(Array.from(urls, async url => {
+      const photo = new window.Image();
+      photo.src = url;
+      await photo.decode();
+    })).then(finish);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [preparingOverview, loading, partners]);
+
   const swipeViewKey = selectedPartner
     ? `partner:${selectedPartner.partner_id}:${partnerDetailTab}`
     : selectedGroup ? `group:${selectedGroup.id}:${groupDetailTab}` : `main:${tab}`;
   const communitySwipeRef = useCommunitySwipeNavigation({
     viewKey: swipeViewKey,
     blocked: Boolean(
-      isDesktopSplit || notificationDirectOpenPending || commentInboxOpen || commentNotificationStatus
+      preparingOverview || isDesktopSplit || notificationDirectOpenPending || commentInboxOpen || commentNotificationStatus
       || photoViewer || badgePopup || prayerAdded || prayerJoinError || answerPrayer
       || safetyConfirm || actionMenu || manageModal || profileModal || detailQt
       || showDeleteGroupConfirm || memberRemovalTarget || showLeadershipTransfer
@@ -9620,6 +9653,18 @@ function CommunityPageContent() {
         );
   }
 
+  // Keep the same root mounted: the iPhone swipe listeners attach to this node.
+  if (preparingOverview) {
+    return (
+      <div ref={communitySwipeRef}>
+        <OverviewTabLoading lang={lang} onRetry={loading
+          ? () => { void loadData({ targetTab: "partner", force: true }); }
+          : undefined} />
+        <BottomNav key="navigation" lang={lang} />
+      </div>
+    );
+  }
+
   const activeTab = TABS.find((item) => item.id === tab)!;
   // A new selection starts at the top of the reader without remounting the list.
   const detailId = selectedPartner?.partner_id ?? selectedGroup?.id ?? (isInlineQt ? detailQt.id : "");
@@ -9789,7 +9834,7 @@ function CommunityPageContent() {
         </div>
       )}
       {!selectedPartner && detailQt && !isInlineQt && renderQTDetailModal(detailQt, closeQtDetail)}
-      <BottomNav lang={lang} />
+      <BottomNav key="navigation" lang={lang} />
     </div>
   );
 }
