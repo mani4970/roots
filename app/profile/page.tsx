@@ -4,9 +4,8 @@ import { useRouter } from "next/navigation";
 import { Capacitor } from "@capacitor/core";
 import { Camera as NativeCamera, CameraResultType, CameraSource } from "@capacitor/camera";
 import BottomNav from "@/components/BottomNav";
-import TabLoadingScreen, { preparingTabClass, useTabReveal } from "@/components/TabLoadingScreen";
-import { useBottomNavSession } from "@/components/BottomNavSessionProvider";
-import tabStyles from "@/components/TabLoadingScreen.module.css";
+import { preparingTabClass, useTabReveal } from "@/components/TabLoadingScreen";
+import HomeProfileWait, { TAB_RETRY_MS, retryPendingImages } from "@/components/HomeProfileWait";
 import HomeHubDialog from "@/components/HomeHubDialog";
 import { isDesktopLayout, useDesktopLayout } from "@/lib/desktopLayout";
 import { rememberProfileDocumentNavigation } from "@/lib/profileDocumentNavigation";
@@ -157,48 +156,6 @@ type ProfileReadCache = ProfileYearVerseCache & {
   months: Record<string, QtRecord[]>;
 };
 let lastRead: ProfileReadCache | null = null;
-
-const PROFILE_RETRY_MS = 10_000;
-const PROFILE_WAIT_TEXT = {
-  ko: { slow: "불러오는 데 시간이 걸리고 있어요.", open: "프로필 보기" },
-  en: { slow: "Loading is taking a little longer.", open: "View profile" },
-  de: { slow: "Das Laden dauert etwas länger.", open: "Profil anzeigen" },
-  fr: { slow: "Le chargement prend un peu de temps.", open: "Voir le profil" },
-  es: { slow: "La carga está tardando un poco más.", open: "Ver perfil" },
-} as const;
-
-function ProfileWait({ lang, since, failed, onRetry, onOpen }: {
-  lang: Lang; since: number; failed?: boolean; onRetry: () => void; onOpen?: () => void;
-}) {
-  const { hasShownNavigation } = useBottomNavSession();
-  const [slow, setSlow] = useState(false);
-  const retrying = useRef(false);
-  useEffect(() => {
-    if (failed) return;
-    const timer = window.setTimeout(() => setSlow(true), Math.max(0, since + PROFILE_RETRY_MS - performance.now()));
-    return () => window.clearTimeout(timer);
-  }, [since, failed]);
-  if (!slow && !failed) return <TabLoadingScreen lang={lang} />;
-  return (
-    <>
-      <div className={`${tabStyles.screen} roots-native-tablet-viewport roots-native-centered-loader`} data-with-nav={hasShownNavigation}>
-        <img src="/roots-logo-transparent-160.png" width={82} height={82} alt="" draggable={false} />
-        <div style={{ display: "grid", gap: 12, width: "min(86%, 300px)", textAlign: "center" }}>
-          <p role={failed ? "alert" : "status"} style={{ fontSize: 14, color: "var(--text2)", lineHeight: 1.6 }}>
-            {failed ? t("common_load_error", lang) : PROFILE_WAIT_TEXT[lang].slow}
-          </p>
-          <button type="button" className="btn-sage" onClick={() => {
-            if (retrying.current) return;
-            retrying.current = true;
-            onRetry();
-          }}>{t("common_retry", lang)}</button>
-          {onOpen && <button type="button" className="btn-outline" onClick={onOpen}>{PROFILE_WAIT_TEXT[lang].open}</button>}
-        </div>
-      </div>
-      {hasShownNavigation && <BottomNav lang={lang} />}
-    </>
-  );
-}
 
 type SpecialSource = "group" | "companion" | "personal" | "advent";
 type PreviewRead = "pending" | "ready" | "error";
@@ -486,7 +443,7 @@ export default function ProfilePage() {
       <BottomNav />
     </div>
   );
-  if (!account || !lastRead || lastRead.userId !== account.id) return <ProfileWait key={attempt} lang={lang} since={startedAt} onRetry={retryAccount} />;
+  if (!account || !lastRead || lastRead.userId !== account.id) return <HomeProfileWait key={attempt} lang={lang} since={startedAt} onRetry={retryAccount} />;
   return <ProfileContent key={account.id} user={account} lang={lang} cache={lastRead} startedAt={startedAt} />;
 }
 
@@ -1923,22 +1880,20 @@ function ProfileContent({ user, lang, cache, startedAt }: { user: ProfileAccount
     monthlyBadgeRecords, monthlyBadgeReadMonth, waitSince]);
 
   function retryPreviews() {
-    const delayed = (!monthlyFailed && !specialReads.failed) || performance.now() - waitSince >= PROFILE_RETRY_MS;
+    const delayed = (!monthlyFailed && !specialReads.failed) || performance.now() - waitSince >= TAB_RETRY_MS;
     setWaitSince(performance.now());
     // Never call loadProfileSupplementalData or repairProfileBadges on a preview retry.
     specialReads.retry(delayed);
     if (monthlyFailed || (delayed && loadingMonthlyBadges)) void loadMonthlyBadgeRecords(profileUserId, true);
-    if (delayed) {
-      profilePage.current?.querySelectorAll<HTMLImageElement>("img[data-profile-badge-preview]").forEach(image => {
-        if (!image.complete) image.src = image.src;
-      });
+    if (delayed && profilePage.current) {
+      retryPendingImages(profilePage.current.querySelectorAll("img[data-profile-badge-preview]"), Date.now());
     }
   }
   function retryProfile() {
     setWaitSince(performance.now());
     setProfileAttempt(value => value + 1);
   }
-  if (loading) return <ProfileWait key={waitSince} lang={lang} since={waitSince} onRetry={retryProfile} />;
+  if (loading) return <HomeProfileWait key={waitSince} lang={lang} since={waitSince} onRetry={retryProfile} />;
   if (profileReadFailed) return (
     <div className="page roots-desktop-page">
       {cache.header && <div className="card">
@@ -2001,8 +1956,8 @@ function ProfileContent({ user, lang, cache, startedAt }: { user: ProfileAccount
 
   return (
     <>
-    {preparingProfile && <ProfileWait key={waitSince} lang={lang} since={waitSince}
-      failed={specialReads.failed || monthlyFailed} onRetry={retryPreviews} onOpen={() => setPreviewsShown(true)} />}
+    {preparingProfile && <HomeProfileWait key={waitSince} lang={lang} since={waitSince}
+      failed={specialReads.failed || monthlyFailed} onRetry={retryPreviews} />}
     <div ref={profilePage} className={`page roots-profile-phase2b2 roots-desktop-profile roots-desktop-page${preparingProfile ? " " + preparingTabClass : ""}`} style={{ paddingBottom: 80 }}>
       {toast && (
         <div style={{ position: "fixed", top: "calc(18px + var(--safe-area-top))", left: "50%", transform: "translateX(-50%)", zIndex: 300, background: "var(--profile-modal-surface)", color: "var(--text)", border: "1px solid var(--border)", borderRadius: 999, padding: "10px 16px", fontSize: 13, fontWeight: 700, boxShadow: "var(--shadow-toast)", whiteSpace: "nowrap", maxWidth: "calc(100vw - 32px)", overflow: "hidden", textOverflow: "ellipsis" }}>

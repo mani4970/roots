@@ -1,5 +1,6 @@
 "use client";
 import { lazy, Suspense, useCallback, useEffect, useState, useRef, useTransition, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { App as CapacitorApp } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
 import { useRouter } from "next/navigation";
@@ -20,6 +21,7 @@ import HomeCharacterPreview from "@/components/HomeCharacterPreview";
 import HomeLoveHeartShop from "@/components/HomeLoveHeartShop";
 import HomeHeader from "@/components/HomeHeader";
 import HomeLoadingScreen from "@/components/HomeLoadingScreen";
+import HomeProfileWait, { retryPendingImages } from "@/components/HomeProfileWait";
 import TabLoadingScreen, { preparingTabClass, tabBodyClass, useTabReveal } from "@/components/TabLoadingScreen";
 import { isChristmasLoadingDate } from "@/lib/christmasLoading";
 import AdventHomeTile from "@/components/AdventHomeTile";
@@ -132,6 +134,35 @@ const ONBOARDING_DONE_KEY_PREFIX = "onboarding_done_";
 const RECENT_SIGNUP_ONBOARDING_WINDOW_MS = 24 * 60 * 60 * 1000;
 const HOME_PROFILE_RETRY_DELAYS_MS = [300, 800] as const;
 
+const CURRENT_SCENE = "[data-reward-map-kind][data-current] [data-reward-map-scene]";
+
+// Observe the images that TreeGrowth has actually mounted. A different map,
+// a hidden pet or a later animation must not add work to the first frame.
+function observeCurrentMap(section: HTMLElement | null, settled: () => void) {
+  const scene = section?.querySelector(CURRENT_SCENE);
+  if (!scene) { settled(); return; }
+  const images = Array.from(scene.querySelectorAll("img"));
+  let disposed = false;
+  let decoding = false;
+  const check = () => {
+    if (disposed || decoding || images.some(image => !image.complete)) return;
+    decoding = true;
+    // Let failed assets use their usual fallback. Decode only the browser's
+    // selected source, which can differ from src for a responsive background.
+    void Promise.allSettled(images.map(async image => {
+      if (image.naturalWidth && image.decode) await image.decode();
+    })).then(() => { if (!disposed) settled(); });
+  };
+  scene.addEventListener("load", check, true);
+  scene.addEventListener("error", check, true);
+  check();
+  return () => {
+    disposed = true;
+    scene.removeEventListener("load", check, true);
+    scene.removeEventListener("error", check, true);
+  };
+}
+
 function getScopedStorageKey(prefix: string, userId: string, date: string) {
   return `${prefix}${userId}_${date}`;
 }
@@ -220,6 +251,14 @@ export default function HomePage() {
   const [todayDone, setTodayDone] = useState({ qt: false, prayerDate: "" });
   const [loading, setLoading] = useState(true);
   const [homeDetailsSettled, setHomeDetailsSettled] = useState(false);
+  const [homeWaitSince, setHomeWaitSince] = useState(() => performance.now());
+  const retryHomeItems = useRef<(() => void) | null>(null);
+  const homePageRef = useRef<HTMLDivElement>(null);
+  const [homeRevealed, setHomeRevealed] = useState(false);
+  const revealHome = useCallback(() => setHomeRevealed(true), []);
+  const [homeItemsFailed, setHomeItemsFailed] = useState(false);
+  const [characterSettledFor, setCharacterSettledFor] = useState<string | null>(null);
+  const [mapSettledFor, setMapSettledFor] = useState<string | null>(null);
   const [homeLoadFailed, setHomeLoadFailed] = useState(false);
   const homeLoadGenerationRef = useRef(0);
   const homeDataDateRef = useRef<string | null>(null);
@@ -988,10 +1027,15 @@ export default function HomePage() {
   async function load() {
     const generation = ++homeLoadGenerationRef.current;
     const isCurrentLoad = () => homeLoadGenerationRef.current === generation;
+    retryHomeItems.current = null;
+    setHomeWaitSince(performance.now());
     initialActivityBadgeReadRef.current = null;
     closeHomeRoutine();
     verifiedHomeWalletUser.current = null;
     setHomeCharacterItemsOwner(null);
+    setHomeItemsFailed(false);
+    setCharacterSettledFor(null);
+    setMapSettledFor(null);
     setLoading(true);
     setHomeDetailsSettled(false);
     setHomeLoadFailed(false);
@@ -1057,7 +1101,15 @@ export default function HomePage() {
         if (!response.data) throw response.error ?? new Error("Home profile unavailable");
         return response.data;
       };
-      const [p, qtDay] = await Promise.all([loadProfile(), readHomeQTDay(supabase, user.id, today)]);
+      const snapshot = Promise.all([loadProfile(), readHomeQTDay(supabase, user.id, today)]);
+      // Start the existing read once, behind the two essential reads. Only
+      // apply it below, for the confirmed account and the same Home visit.
+      const readOutfit = () => loadOwnedHeartShopItems(supabase).catch(error => {
+        if (isCurrentLoad()) console.warn("홈 사랑 상점 아이템 조회 실패:", error);
+        return null;
+      });
+      const outfit = readOutfit();
+      const [p, qtDay] = await snapshot;
       if (!isCurrentLoad()) return;
       if (getLocalDateString() !== today) { void load(); return; }
       const confirmedQtRecordId = qtDay.completedRecordId;
@@ -1128,14 +1180,28 @@ export default function HomePage() {
 
       const background = (label: string, task: () => Promise<void>) =>
         task().catch(error => { if (isCurrentLoad()) console.warn(label, error); });
-      const homeItems = background("홈 사랑 상점 아이템 조회 실패:", async () => {
-        const items = await loadOwnedHeartShopItems(supabase);
-        if (!isCurrentLoad() || verifiedHomeWalletUser.current !== user.id) return;
+      // Only a pending item read can be retried here. Keep this visit's QT,
+      // reward and notification work intact, even if the old response arrives last.
+      let outfitAttempt = 0;
+      const applyOutfit = async (initial?: typeof outfit) => {
+        const attempt = ++outfitAttempt;
+        const current = () => isCurrentLoad() && verifiedHomeWalletUser.current === user.id && attempt === outfitAttempt;
+        if (!initial) {
+          const account = await supabase.auth.getSession();
+          if (!current()) return;
+          if (account.error || account.data.session?.user.id !== user.id) { void load(); return; }
+        }
+        const items = await (initial ?? readOutfit());
+        if (!current()) return;
+        retryHomeItems.current = null;
+        if (!items) { setHomeItemsFailed(true); return; }
         const enabledItemIds = items.filter(item => item.isEnabled).map(item => item.itemId);
         setEnabledHeartShopItemIds(enabledItemIds.filter(isHeartShopMapItemId));
         setEnabledProfileCharacterItemIds(enabledItemIds.filter(isHeartShopCharacterItemId));
         setHomeCharacterItemsOwner(user.id);
-      });
+      };
+      retryHomeItems.current = () => { void background("홈 사랑 상점 아이템 조회 실패:", () => applyOutfit()); };
+      const homeItems = background("홈 사랑 상점 아이템 조회 실패:", () => applyOutfit(outfit));
       background("홈 보상 안내 확인 실패:", async () => {
         // This readiness flag only delays the optional new-feature notice.
         // Existing monthly/challenge rewards still prepare independently.
@@ -2160,11 +2226,54 @@ export default function HomePage() {
     return false;
   });
 
-  const preparingHome = useTabReveal(homePopupsReady,
-    !homeDetailsSettled && !homeShopEntryBlocked && !showRootsMan && !isPostReflectionHome && !isGiftNotificationHome);
-  const homeLoader = hasShownNavigation
-    ? <TabLoadingScreen lang={lang} />
-    : <HomeLoadingScreen lang={lang} christmas={showChristmasWeather} />;
+  // Retain the short grace period for prayer status, independent of artwork.
+  // Popups, direct gift links and the reflection return keep their priority.
+  const priorityEntry = homeShopEntryBlocked || showRootsMan || isPostReflectionHome || isGiftNotificationHome;
+  const waitingDetails = useTabReveal(homePopupsReady, !homeDetailsSettled && !priorityEntry);
+  const itemsReady = !!profile?.id && homeCharacterItemsOwner === profile.id;
+  const mapKey = `${profile?.id}:${rewardMapDisplayDays}:${currentAvatarType}`;
+  const preparingHome = homePopupsReady && !homeRevealed && !priorityEntry
+    && (waitingDetails || characterSettledFor !== profile.id || mapSettledFor !== mapKey);
+
+  function retryHome() {
+    if (loading) { void load(); return; }
+    if (!preparingHome) return;
+    setHomeWaitSince(performance.now());
+    retryHomeItems.current?.();
+    const page = homePageRef.current;
+    if (page) retryPendingImages(page.querySelectorAll(CURRENT_SCENE + " img, [data-home-character] img"), Date.now());
+  }
+
+  useEffect(() => {
+    if (!preparingHome || (!itemsReady && !homeItemsFailed)) return;
+    return observeCurrentMap(treeSectionRef.current, () => setMapSettledFor(mapKey));
+  }, [preparingHome, itemsReady, homeItemsFailed, mapKey, homeWaitSince]);
+
+  useEffect(() => {
+    if (!homePopupsReady || homeRevealed) return;
+    if (!preparingHome) { revealHome(); return; }
+    // Ordinary gifts own their own visibility. Release the loader as soon as
+    // the dialog mounts, without touching its queue, focus or acknowledgment.
+    const page = homePageRef.current;
+    if (!page) return;
+    const giftMounted = () => !!page.querySelector(".home-received-gift-backdrop");
+    if (giftMounted()) { revealHome(); return; }
+    const observer = new MutationObserver(() => {
+      if (!giftMounted()) return;
+      observer.disconnect();
+      // This notification runs outside React. Commit before the browser
+      // paints the dialog so the logo never flashes through its backdrop.
+      flushSync(revealHome);
+    });
+    observer.observe(page, { childList: true });
+    return () => observer.disconnect();
+  }, [homePopupsReady, homeRevealed, preparingHome, revealHome]);
+  const homeLoader = (
+    <HomeProfileWait key={homeWaitSince} lang={lang} since={homeWaitSince} onRetry={retryHome}>
+      {hasShownNavigation ? <TabLoadingScreen lang={lang} />
+        : <HomeLoadingScreen lang={lang} christmas={showChristmasWeather} />}
+    </HomeProfileWait>
+  );
   if (loading) return homeLoader;
 
   if (homeLoadFailed || !profile) return (
@@ -2196,7 +2305,7 @@ export default function HomePage() {
   return (
     <>
     {preparingHome && homeLoader}
-    <div className={`page roots-home-phase1 roots-desktop-page roots-desktop-home${preparingHome ? " " + preparingTabClass : ""}`}>
+    <div ref={homePageRef} className={`page roots-home-phase1 roots-desktop-page roots-desktop-home${preparingHome ? " " + preparingTabClass : ""}`}>
       {showChristmasWeather && !preparingHome && <AdventSnow />}
       {toast && (
         <div className="roots-elevation-toast" style={{ position: "fixed", top: "calc(18px + var(--safe-area-top))", left: "50%", transform: "translateX(-50%)", zIndex: 300, background: "var(--surface-card)", color: "var(--text)", border: "1px solid var(--border)", borderRadius: 999, padding: "10px 16px", fontSize: 13, fontWeight: 700, whiteSpace: "nowrap", maxWidth: "calc(100vw - 32px)", overflow: "hidden", textOverflow: "ellipsis" }}>
@@ -2656,7 +2765,7 @@ export default function HomePage() {
             showRootsMan={showRootsMan}
             ownerName={profile?.name ?? t("profile_default_name", lang)}
             avatarType={currentAvatarType}
-            heartShopItemIds={enabledHeartShopItemIds}
+            heartShopItemIds={itemsReady ? enabledHeartShopItemIds : []}
           />
         </div>
 
@@ -2686,7 +2795,9 @@ export default function HomePage() {
                   avatarType={currentAvatarType}
                   alt={getRootsAvatarLabel(currentAvatarType, lang)}
                   layers={homeProfileCharacterLayers}
-                  itemsReady={homeCharacterItemsOwner === profile.id}
+                  itemsReady={itemsReady}
+                  itemsFailed={homeItemsFailed}
+                  onSettled={preparingHome ? setCharacterSettledFor : undefined}
                   lang={lang}
                 />
               </HomeLoveHeartShop>

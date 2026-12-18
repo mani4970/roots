@@ -15,6 +15,8 @@ type HomeCharacterPreviewProps = {
   alt: string;
   layers: readonly ProfileCharacterLayer[];
   itemsReady: boolean;
+  itemsFailed: boolean;
+  onSettled?: (ownerId: string) => void;
   lang: string;
 };
 
@@ -29,8 +31,8 @@ const UNAVAILABLE_TEXT = {
   es: "No se pudo cargar el personaje",
 } as const;
 
-/** Only this character waits for its outfit; Home actions and rewards do not. */
-export default function HomeCharacterPreview({ ownerId, avatarType, alt, layers, itemsReady, lang }: HomeCharacterPreviewProps) {
+/** Report the actual visible layers or their fallback without preloading a second copy. */
+export default function HomeCharacterPreview({ ownerId, avatarType, alt, layers, itemsReady, itemsFailed, onSettled, lang }: HomeCharacterPreviewProps) {
   const previewRef = useRef<HTMLDivElement>(null);
   const [preparation, setPreparation] = useState<{ signature: string; phase: PreviewPhase } | null>(null);
   const visibleLayers = itemsReady ? filterProfileCharacterLayers(layers, avatarType) : [];
@@ -41,12 +43,25 @@ export default function HomeCharacterPreview({ ownerId, avatarType, alt, layers,
     visibleLayers.map(layer => [layer.id, layer.src, layer.slot, layer.zIndex]),
   ]);
   // A new owner/outfit must never inherit the old outfit's ready state.
-  const phase = preparation?.signature === signature ? preparation.phase : "loading";
+  const phase = itemsFailed ? "unavailable" : preparation?.signature === signature ? preparation.phase : "loading";
   const ready = itemsReady && phase === "ready";
   const unavailable = phase === "unavailable";
   const language = lang === "en" || lang === "de" || lang === "fr" || lang === "es" ? lang : "ko";
 
   useEffect(() => {
+    if (ready || unavailable) onSettled?.(ownerId);
+  }, [ready, unavailable, ownerId, onSettled]);
+
+  // The full loading screen already offers retry. Only a visible, independent
+  // character preview (for example during a reward) needs its own fallback.
+  useEffect(() => {
+    if (onSettled || phase !== "loading") return;
+    const timer = window.setTimeout(() => setPreparation({ signature, phase: "unavailable" }), CHARACTER_PREPARATION_TIMEOUT_MS);
+    return () => window.clearTimeout(timer);
+  }, [onSettled, phase, signature]);
+
+  useEffect(() => {
+    if (itemsFailed) return;
     let disposed = false;
     let revision = 0;
     let checkTimer: number | null = null;
@@ -57,9 +72,6 @@ export default function HomeCharacterPreview({ ownerId, avatarType, alt, layers,
         ? previous : { signature, phase: next });
     };
     publish("loading");
-    // A stalled outfit read or image must not leave an endless waiting state.
-    // This is a UI deadline, not a retry or cancellation of the original request.
-    const deadline = window.setTimeout(() => publish("unavailable"), CHARACTER_PREPARATION_TIMEOUT_MS);
 
     const check = () => {
       checkTimer = null;
@@ -80,7 +92,6 @@ export default function HomeCharacterPreview({ ownerId, avatarType, alt, layers,
         if (!stillCurrent()) return;
         if (images.every(image => image.complete && image.naturalWidth > 0
           && (!image.currentSrc || image.currentSrc === image.src))) {
-          window.clearTimeout(deadline);
           publish("ready");
         }
       }).catch(() => {
@@ -106,18 +117,17 @@ export default function HomeCharacterPreview({ ownerId, avatarType, alt, layers,
     return () => {
       disposed = true;
       ++revision;
-      window.clearTimeout(deadline);
       if (checkTimer !== null) window.clearTimeout(checkTimer);
       images.forEach(image => {
         image.removeEventListener("load", scheduleCheck);
         image.removeEventListener("error", scheduleCheck);
       });
     };
-  }, [signature, itemsReady]);
+  }, [signature, itemsReady, itemsFailed]);
 
   return (
     <div aria-busy={phase === "loading"} style={{ position: "relative", width: "var(--home-character-preview-width, clamp(84px, 23.5vw, 104px))", aspectRatio: "1 / 1" }}>
-      <div ref={previewRef} aria-hidden={!ready} style={{ visibility: ready ? "visible" : "hidden" }}>
+      <div ref={previewRef} data-home-character="" aria-hidden={!ready} style={{ visibility: ready ? "visible" : "hidden" }}>
         {itemsReady && (
           <ProfileCharacterPreview key={ownerId} avatarType={avatarType} alt={alt} layers={visibleLayers} forceSquareCanvas />
         )}
