@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { createClient as createSupabaseAdminClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import type { Lang } from "@/lib/i18n";
 import { dispatchNotificationsByIds } from "@/lib/notifications/serverPush";
 import {
@@ -298,10 +298,14 @@ export async function POST(request: NextRequest) {
       visibility = prayer.visibility ?? null;
     }
 
-    const actorProfiles = await loadProfiles(admin, [actorId]);
-    const actorProfile = actorProfiles.get(actorId);
-    const actorName = actorProfile?.name?.trim() || "Roots";
-    const existingKeys = await loadExistingNotificationKeys(admin, eventType, contentColumn, contentId, isGroupType(eventType) ? "group" : "partner");
+    const intercession = eventType === "group_prayer_shared" || eventType === "partner_prayer_shared";
+    // For intercession, read duplicate keys alongside the eligible recipients.
+    // Only the partner template needs the sender's name, in the same profile query.
+    const readKeys = () => loadExistingNotificationKeys(
+      admin, eventType, contentColumn, contentId, isGroupType(eventType) ? "group" : "partner",
+    );
+    const actorProfiles = intercession ? null : await loadProfiles(admin, [actorId]);
+    const priorKeys = intercession ? null : await readKeys();
 
     const rows: NotificationInsertRow[] = [];
     let skipped = 0;
@@ -338,9 +342,10 @@ export async function POST(request: NextRequest) {
             .map((row: any) => String(row.user_id))
             .filter((recipientId) => recipientId && recipientId !== actorId)
           ));
-          const [recipientProfiles, preferences] = await Promise.all([
+          const [recipientProfiles, preferences, existingKeys] = await Promise.all([
             loadProfiles(admin, recipientIds),
             loadPreferences(admin, recipientIds),
+            priorKeys ?? readKeys(),
           ]);
 
           for (const member of memberRows ?? []) {
@@ -417,10 +422,12 @@ export async function POST(request: NextRequest) {
             return requesterId === actorId ? receiverId : requesterId;
           }));
           const allowedRecipientIds = contentRecipientIds.filter((recipientId) => companionRecipientIds.has(recipientId));
-          const [recipientProfiles, preferences] = await Promise.all([
-            loadProfiles(admin, allowedRecipientIds),
+          const [recipientProfiles, preferences, existingKeys] = await Promise.all([
+            loadProfiles(admin, intercession ? [actorId, ...allowedRecipientIds] : allowedRecipientIds),
             loadPreferences(admin, allowedRecipientIds),
+            priorKeys ?? readKeys(),
           ]);
+          const actorName = (actorProfiles ?? recipientProfiles).get(actorId)?.name?.trim() || "Roots";
 
           for (const recipientId of allowedRecipientIds) {
             if (!preferencesAllowNotification(preferences.get(recipientId) ?? null, eventType)) {
@@ -473,11 +480,9 @@ export async function POST(request: NextRequest) {
 
     let pushDispatch = null;
     if (insertedIds.length > 0) {
-      try {
-        pushDispatch = await dispatchNotificationsByIds(admin, insertedIds);
-      } catch (dispatchError) {
+      const delivery = dispatchNotificationsByIds(admin, insertedIds).catch((dispatchError) => {
         console.warn("Roots push dispatch skipped", dispatchError);
-        pushDispatch = {
+        return {
           configured: true,
           attempted: 0,
           sent: 0,
@@ -486,6 +491,17 @@ export async function POST(request: NextRequest) {
           pending: insertedIds.length,
           error: dispatchError instanceof Error ? dispatchError.message : "Push dispatch failed",
         };
+      });
+      if (intercession) {
+        // The notification rows are committed. Start delivery once and keep it
+        // alive after the response. A host without waitUntil awaits that same job.
+        try {
+          after(delivery);
+        } catch {
+          pushDispatch = await delivery;
+        }
+      } else {
+        pushDispatch = await delivery;
       }
     }
 

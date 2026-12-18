@@ -172,6 +172,8 @@ export default function PrayerExperience({
   const [showCreateSharePrompt, setShowCreateSharePrompt] = useState(false);
   const [createShareTargets, setCreateShareTargets] = useState<string[]>([]);
   const [sharingIntercession, setSharingIntercession] = useState(false);
+  // Two taps can arrive before React renders the disabled submit button.
+  const prayerSubmitInFlight = useRef({ create: false, share: false });
   const [actionMenuPrayerId, setActionMenuPrayerId] = useState<string | null>(null);
   const [pendingDeletePrayerId, setPendingDeletePrayerId] = useState<string | null>(null);
   const [deletingPrayer, setDeletingPrayer] = useState(false);
@@ -884,7 +886,7 @@ export default function PrayerExperience({
   }
 
   async function submit(visibility = "private", partnerRecipientIds: string[] = []) {
-    if (!newPrayer.trim() || !userId || saving || !shareOptionsReady.current) return;
+    if (!newPrayer.trim() || !userId || saving || prayerSubmitInFlight.current.create || !shareOptionsReady.current) return;
     const observation = startPrayerObservation("create");
     const awardUserId = userId;
     const awardRoute = window.location.pathname + window.location.search;
@@ -893,6 +895,7 @@ export default function PrayerExperience({
     invalidatePrayerLoad();
     setSaving(true);
     const supabase = createClient();
+    prayerSubmitInFlight.current.create = true;
     try {
       const { data: insertedPrayer, error: insertError } = await supabase.from("prayer_items").insert({
         user_id: userId,
@@ -986,6 +989,7 @@ export default function PrayerExperience({
       console.error("prayer submit failed", error);
       setNotice(c("prayer_error_save"));
     } finally {
+      prayerSubmitInFlight.current.create = false;
       setSaving(false);
     }
   }
@@ -1104,7 +1108,8 @@ export default function PrayerExperience({
 
 
   async function saveIntercessionTargets(privateOnly = false) {
-    if (!sharePrayerId || (!privateOnly && selectedTargets.length === 0) || sharingIntercession || !shareOptionsReady.current) return;
+    if (!sharePrayerId || (!privateOnly && selectedTargets.length === 0)
+      || sharingIntercession || prayerSubmitInFlight.current.share || !shareOptionsReady.current) return;
     const observation = startPrayerObservation("share", String(sharePrayerId));
     const awardRoute = window.location.pathname + window.location.search;
     let observationPhase = "auth";
@@ -1112,6 +1117,7 @@ export default function PrayerExperience({
     invalidatePrayerLoad();
     setSharingIntercession(true);
     const supabase = createClient();
+    prayerSubmitInFlight.current.share = true;
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) {
@@ -1164,19 +1170,24 @@ export default function PrayerExperience({
       }
 
       observationPhase = "notifications";
-      if (!privateOnly) {
-        await createPrayerShareNotificationsBestEffort({
+      // Both checks depend on the saved recipients, not on each other. Keep
+      // the form locked until both settle and never present a badge mid-save.
+      const [notification, badge] = await Promise.allSettled([
+        privateOnly ? null : createPrayerShareNotificationsBestEffort({
           prayerItemId: sharePrayerId,
           visibility: newVisibility,
           partnerRecipientIds,
-        });
-      }
+        }),
+        checkAndAwardPrayerShareBadges(supabase, user.id),
+      ]);
+      if (notification.status === "rejected") throw notification.reason;
 
       // 중보기도 요청 배지는 서버가 실제 공개/그룹/동역자 공유 기록을
       // 다시 확인한 뒤 현재 사용자에게만 원자적으로 지급합니다.
       observationPhase = "badge";
       try {
-        const awardedBadges = await checkAndAwardPrayerShareBadges(supabase, user.id);
+        if (badge.status === "rejected") throw badge.reason;
+        const awardedBadges = badge.value;
         prayerObservationEvent(observation, "stage_succeeded", observationPhase);
         if (canPresentPrayerBadge(user.id, awardRoute)) {
           enqueueAwardedBadges(awardedBadges, user.id);
@@ -1198,6 +1209,7 @@ export default function PrayerExperience({
       console.error("intercession request failed", error);
       setNotice(c("prayer_error_intercession"));
     } finally {
+      prayerSubmitInFlight.current.share = false;
       setSharingIntercession(false);
     }
   }
