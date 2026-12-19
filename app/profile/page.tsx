@@ -1018,8 +1018,12 @@ function ProfileContent({ user, lang, cache, startedAt }: { user: ProfileAccount
     const awardRows = (awards ?? []) as any[];
     if (awardRows.length === 0) return [];
 
-    const challengeIds = Array.from(new Set(awardRows.map(row => row.challenge_id).filter(Boolean)));
-    const groupIds = Array.from(new Set(awardRows.map(row => row.group_id).filter(Boolean)));
+    const challengeIds = Array.from(new Set(
+      awardRows.filter(row => !row.challenge_title).map(row => row.challenge_id).filter(Boolean),
+    ));
+    const groupIds = Array.from(new Set(
+      awardRows.filter(row => !row.group_name).map(row => row.group_id).filter(Boolean),
+    ));
 
     let challengeRows: any[] = [];
     if (challengeIds.length > 0) {
