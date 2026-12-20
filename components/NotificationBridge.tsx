@@ -9,7 +9,7 @@ import { useLang } from "@/lib/useLang";
 import { createClient } from "@/lib/supabase";
 import {
   setupNotificationTapRouting,
-  syncTodayBibleReflectionCompletionForNotifications,
+  createReflectionReminderSync,
   type NotificationTarget,
 } from "@/lib/localNotifications";
 import { cancelPushRegistration, syncDefaultPushNotificationRegistration } from "@/lib/notifications/pushTokens";
@@ -80,30 +80,35 @@ export default function NotificationBridge() {
 
   useEffect(() => {
     const supabase = createClient();
+    const reminders = createReflectionReminderSync(lang);
     let active = true;
     let syncInFlight = false;
-    let syncPending = false;
+    let syncPending: { joined?: Promise<void> } | null = null;
     let syncTimer: number | null = null;
     let lastPushUser: string | null = null;
+    let appStateListener: { remove: () => Promise<void> } | undefined;
 
-    const syncNotifications = () => {
+    const syncNotifications = (joined?: Promise<void>) => {
       if (!active) return;
       if (syncInFlight) {
-        syncPending = true;
+        // Keep push registration serialized. A sign-in during the same
+        // reminder lookup need not start a second lookup when push finishes.
+        syncPending = { joined: reminders.current() };
         return;
       }
       syncInFlight = true;
       void (async () => {
         // Local reminders request the shared system notification permission first.
         // Push registration then reuses that result instead of racing a second prompt.
-        await syncTodayBibleReflectionCompletionForNotifications(lang);
+        await (joined ?? reminders.sync());
         if (!active) return;
         await syncDefaultPushNotificationRegistration();
       })().finally(() => {
         syncInFlight = false;
         if (syncPending) {
-          syncPending = false;
-          syncNotifications();
+          const next = syncPending;
+          syncPending = null;
+          syncNotifications(next.joined);
         }
       });
     };
@@ -113,6 +118,8 @@ export default function NotificationBridge() {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
+      const userId = event === "SIGNED_OUT" ? null : session?.user?.id ?? null;
+      reminders.setUser(userId, event === "SIGNED_IN");
       if (event === "SIGNED_OUT" || (session?.user && lastPushUser && lastPushUser !== session.user.id)) {
         cancelPushRegistration();
       }
@@ -122,31 +129,11 @@ export default function NotificationBridge() {
       syncTimer = window.setTimeout(syncNotifications, 0);
     });
 
-    return () => {
-      active = false;
-      if (syncTimer !== null) window.clearTimeout(syncTimer);
-      subscription.unsubscribe();
-    };
-  }, [lang]);
-
-  useEffect(() => {
-    let mounted = true;
-    let syncInFlight: Promise<void> | null = null;
-    let appStateListener: { remove: () => Promise<void> } | undefined;
-
-    const syncReminderState = () => {
-      if (!mounted || syncInFlight) return;
-      syncInFlight = syncTodayBibleReflectionCompletionForNotifications(lang)
-        .finally(() => {
-          syncInFlight = null;
-        });
-    };
-
     if (Capacitor.isNativePlatform() && Capacitor.isPluginAvailable("App")) {
       CapacitorApp.addListener("appStateChange", ({ isActive }) => {
-        if (isActive) syncReminderState();
+        if (active && isActive) void reminders.sync();
       }).then(handle => {
-        if (!mounted) {
+        if (!active) {
           void handle.remove();
           return;
         }
@@ -157,7 +144,10 @@ export default function NotificationBridge() {
     }
 
     return () => {
-      mounted = false;
+      active = false;
+      reminders.setUser(null);
+      if (syncTimer !== null) window.clearTimeout(syncTimer);
+      subscription.unsubscribe();
       void appStateListener?.remove();
     };
   }, [lang]);

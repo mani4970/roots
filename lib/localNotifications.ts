@@ -395,17 +395,53 @@ export async function markBibleReflectionCompletedForNotifications(completedDate
   await refreshNotificationSchedule(lang);
 }
 
-/**
- * Reconciles today's local reminder state with the server source of truth.
- * This covers app relaunch/resume and a reflection completed on another device.
- * A local notification cannot know about another device until this device opens
- * or resumes, so this sync runs whenever the native app becomes active.
- */
-export async function syncTodayBibleReflectionCompletionForNotifications(lang: Lang) {
+// One instance per mounted NotificationBridge and language. Launch, sign-in
+// and resume may overlap, but a later resume must see other devices' changes.
+export function createReflectionReminderSync(lang: Lang) {
+  let activeUser: string | null | undefined;
+  let pending: { day: string; done: Promise<void> } | undefined;
+
+  function setUser(userId: string | null, signedIn = false) {
+    // The initial session or a token refresh can identify a launch in progress.
+    // An actual sign-in must not join an unverified, possibly signed-out lookup.
+    const changed = activeUser !== userId && (activeUser !== undefined || signedIn);
+    if (!userId || changed) pending = undefined;
+    activeUser = userId;
+  }
+
+  function current() {
+    return pending?.day === getLocalDateString() ? pending.done : undefined;
+  }
+
+  function sync() {
+    const day = getLocalDateString();
+    if (pending?.day === day) return pending.done;
+
+    const isCurrent = (userId: string) => {
+      if (pending?.done !== done || day !== getLocalDateString()) return false;
+      // The initial auth event and getUser can resolve in either order.
+      if (activeUser === undefined) activeUser = userId;
+      return activeUser === userId && getNotificationSettings().enabled;
+    };
+    const done = syncTodayBibleReflectionCompletionForNotifications(lang, day, isCurrent)
+      .finally(() => {
+        if (pending?.done === done) pending = undefined;
+      });
+    pending = { day, done };
+    return done;
+  }
+
+  return { setUser, current, sync };
+}
+
+async function syncTodayBibleReflectionCompletionForNotifications(
+  lang: Lang,
+  today: string,
+  isCurrent: (userId: string) => boolean,
+) {
   const settings = getNotificationSettings();
   if (!settings.enabled || !isNativeNotificationsAvailable()) return;
 
-  const today = getLocalDateString();
   const supabase = createClient();
   let userId: string | null = null;
 
@@ -423,7 +459,7 @@ export async function syncTodayBibleReflectionCompletionForNotifications(lang: L
   }
 
   // Do not request a system notification permission before sign-in.
-  if (!userId) return;
+  if (!userId || !isCurrent(userId)) return;
 
   try {
     const { data, error } = await supabase
@@ -434,6 +470,7 @@ export async function syncTodayBibleReflectionCompletionForNotifications(lang: L
       .eq("is_draft", false)
       .limit(1);
 
+    if (!isCurrent(userId)) return;
     if (error) throw error;
     if ((data ?? []).length > 0) {
       const dates = getCompletedReflectionDates();
@@ -445,9 +482,11 @@ export async function syncTodayBibleReflectionCompletionForNotifications(lang: L
     }
   } catch (error) {
     // Scheduling should remain available even if the reconciliation query fails.
+    if (!isCurrent(userId)) return;
     console.warn("Roots reflection reminder reconciliation failed", error);
   }
 
+  // Once cancellation starts, restore future reminders even across midnight.
   await refreshNotificationSchedule(lang);
 }
 
