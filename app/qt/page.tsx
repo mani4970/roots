@@ -89,6 +89,30 @@ type QTRecord = {
   [key: string]: any;
 };
 
+async function fetchHistoryPreviews(
+  supabase: ReturnType<typeof createClient>,
+  ownerId: string,
+  signal: AbortSignal,
+): Promise<QTRecord[]> {
+  const rpc = "get_own_qt_history_previews";
+  let { data, error } = await supabase.rpc(rpc, { p_expected_user_id: ownerId }).abortSignal(signal);
+
+  // During rollout only a missing SQL 196 function permits the old query.
+  // A slow, denied or cancelled request must not trigger a second download.
+  if (!signal.aborted && error && (error.code === "PGRST202" || error.code === "42883")
+    && [error.message, error.details, error.hint].some(value => value?.includes(rpc))) {
+    ({ data, error } = await supabase.from("qt_records")
+      .select("id,date,bible_ref,key_verse,bible_version,qt_mode,meditation")
+      .eq("user_id", ownerId).eq("is_draft", false)
+      .order("date", { ascending: false })
+      .abortSignal(signal));
+  }
+
+  if (error) throw error;
+  if (!Array.isArray(data)) throw new Error("Invalid reflection history response");
+  return data;
+}
+
 type QTMonthGroup = {
   key: string;
   month: number;
@@ -167,7 +191,7 @@ export default function QTPage() {
   const dayReadFailed = !!localDate && failedDate === localDate;
   const draftCheckPending = !currentDay && !dayReadFailed;
   const [historyStatus, setHistoryStatus] = useState<"loading" | "ready" | "error">("loading");
-  const historyRequest = useRef(0);
+  const historyRequest = useRef<AbortController | null>(null);
   const [selectedYear, setExpandedYear] = useState<number | null>();
   const [monthChoices, setMonthChoices] = useState<Record<string, boolean>>({});
   const pressedBackdrop = useRef<HTMLDivElement | null>(null);
@@ -338,32 +362,32 @@ export default function QTPage() {
     setPreferredTranslation(current => current === nextTranslation ? current : nextTranslation);
   }, [lang, draftCheckPending, hasDraft]);
 
+  useEffect(() => () => {
+    historyRequest.current?.abort();
+    historyRequest.current = null;
+  }, []);
+
   async function loadHistory(supabase = createClient(), userId?: string) {
-    const request = ++historyRequest.current;
+    historyRequest.current?.abort();
+    const request = new AbortController();
+    historyRequest.current = request;
     setHistoryStatus("loading");
     try {
       const ownerId = userId ?? (await getQtDraftSessionUser(supabase))?.id;
       if (request !== historyRequest.current) return;
       if (!ownerId) { router.push("/login"); return; }
 
-      const controller = new AbortController();
-      const { data, error } = await withQtDraftTimeout(
-        supabase.from("qt_records")
-          .select("id,date,bible_ref,key_verse,bible_version,qt_mode,meditation")
-          .eq("user_id", ownerId).eq("is_draft", false)
-          .order("date", { ascending: false })
-          .abortSignal(controller.signal),
-        20_000, "qt overview history", () => controller.abort(),
+      const data = await withQtDraftTimeout(
+        fetchHistoryPreviews(supabase, ownerId, request.signal),
+        20_000, "qt overview history", () => request.abort(),
       );
       if (request !== historyRequest.current) return;
-      if (error || !data) {
-        setHistoryStatus("error");
-        return;
-      }
       setRecords(data);
       setHistoryStatus("ready");
     } catch {
       if (request === historyRequest.current) setHistoryStatus("error");
+    } finally {
+      if (request === historyRequest.current) historyRequest.current = null;
     }
   }
 
