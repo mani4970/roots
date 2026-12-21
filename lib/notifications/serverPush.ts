@@ -24,6 +24,11 @@ type PushTokenRow = {
   enabled: boolean;
 };
 
+type DirectPushTokenRow = PushTokenRow & {
+  device_id: string | null;
+  updated_at: string;
+};
+
 type ProviderSendResult = {
   ok: boolean;
   provider: PushTokenProvider;
@@ -290,7 +295,38 @@ async function getFcmAccessToken(config: FcmConfig, signal?: AbortSignal) {
   return data.access_token;
 }
 
-async function sendFcmPush(token: string, row: PendingNotificationRow, config: FcmConfig, accessToken: string, signal?: AbortSignal): Promise<ProviderSendResult> {
+type DeliveryPath = "direct" | "queued";
+
+type FcmError = {
+  code?: number;
+  status?: string;
+  message?: string;
+  details?: { "@type"?: string; errorCode?: string }[];
+};
+
+function isUnregisteredFcmResponse(status: number, error: FcmError | undefined, text: string) {
+  if (status !== 404 || (error?.code !== undefined && error.code !== 404)) return false;
+  if (error?.status !== undefined && !["NOT_FOUND", "UNREGISTERED", "NotRegistered"].includes(error.status)) return false;
+
+  // Structured FCM details take precedence over free text. Leave ambiguous errors alone.
+  if (error?.details !== undefined) {
+    if (!Array.isArray(error.details)) return false;
+    if (error.details.length > 0) {
+      return error.details.every((detail) =>
+        detail?.["@type"] === "type.googleapis.com/google.firebase.fcm.v1.FcmError" &&
+        detail.errorCode === "UNREGISTERED"
+      );
+    }
+  }
+  const reason = error?.message ?? text;
+  return error?.status === "UNREGISTERED" || error?.status === "NotRegistered" ||
+    (typeof reason === "string" && /^(NotRegistered|UNREGISTERED)$/.test(reason.trim()));
+}
+
+async function sendFcmPush(
+  token: string, row: PendingNotificationRow, config: FcmConfig, accessToken: string,
+  delivery: DeliveryPath, signal?: AbortSignal,
+): Promise<ProviderSendResult> {
   const response = await fetch(`https://fcm.googleapis.com/v1/projects/${encodeURIComponent(config.projectId)}/messages:send`, {
     ...(signal ? { signal } : {}),
     method: "POST",
@@ -323,14 +359,18 @@ async function sendFcmPush(token: string, row: PendingNotificationRow, config: F
   if (response.ok) return { ok: true, provider: "fcm" };
 
   let error = text;
+  let fcmError: FcmError | undefined;
   try {
-    const parsed = JSON.parse(text) as { error?: { status?: string; message?: string } };
-    error = parsed.error?.message || parsed.error?.status || text;
+    fcmError = (JSON.parse(text) as { error?: FcmError }).error;
+    error = fcmError?.message || fcmError?.status || text;
   } catch {
     // keep raw text
   }
 
-  const shouldDisableToken = /UNREGISTERED|INVALID_ARGUMENT|registration token is not/i.test(error);
+  // Comments and gifts retain their existing queue policy.
+  const shouldDisableToken = delivery === "direct"
+    ? isUnregisteredFcmResponse(response.status, fcmError, text)
+    : /UNREGISTERED|INVALID_ARGUMENT|registration token is not/i.test(error);
   return {
     ok: false,
     provider: "fcm",
@@ -344,7 +384,7 @@ type PushAttempt = ProviderSendResult | "skip" | "retry";
 
 async function sendProviderPush(
   admin: SupabaseClient, token: PushTokenRow, row: PendingNotificationRow,
-  { apns, fcm }: { apns: ApnsConfig | null; fcm: FcmConfig | null },
+  { apns, fcm, delivery }: { apns: ApnsConfig | null; fcm: FcmConfig | null; delivery: DeliveryPath },
 ): Promise<PushAttempt> {
   if (!token.enabled || !token.token || !token.id || !row.recipient_id || token.user_id !== row.recipient_id) return "skip";
   if (token.token_provider !== "fcm" && token.token_provider !== "apns") return "skip";
@@ -363,7 +403,7 @@ async function sendProviderPush(
     return "retry";
   }
   if (token.token_provider === "apns" && apns) return sendApnsPush(token.token, row, apns);
-  if (accessToken && fcm) return sendFcmPush(token.token, row, fcm, accessToken, signal);
+  if (accessToken && fcm) return sendFcmPush(token.token, row, fcm, accessToken, delivery, signal);
   return "retry";
 }
 
@@ -373,8 +413,26 @@ function compactError(errors: string[]) {
 
 /** Comments and gifts share the same per-device check and bounded queue retries. */
 export async function sendQueuedNotificationPush(admin: SupabaseClient, token: PushTokenRow, row: PendingNotificationRow): Promise<PushAttempt> {
-  try { return await sendProviderPush(admin, token, row, { apns: getApnsConfig(), fcm: getFcmConfig() }); }
+  try { return await sendProviderPush(admin, token, row, { apns: getApnsConfig(), fcm: getFcmConfig(), delivery: "queued" }); }
   catch { return { ok: false, provider: token.token_provider, error: "Temporary provider error" }; }
+}
+
+async function disableUnregisteredFcmToken(admin: SupabaseClient, token: DirectPushTokenRow) {
+  // SQL 195 can reuse a row id on re-registration. Match the original revision in
+  // the UPDATE itself, without putting the FCM address or arbitrary device ids in its URL.
+  const tag = token.device_id;
+  const registrationTag = /^roots-push:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
+  if (!token.updated_at || (tag !== null && tag !== "" && !registrationTag.test(tag))) return;
+  const update = admin.from("notification_push_tokens")
+    .update({ enabled: false, updated_at: new Date().toISOString() })
+    .eq("id", token.id)
+    .eq("user_id", token.user_id)
+    .eq("platform", "android")
+    .eq("token_provider", "fcm")
+    .eq("enabled", true)
+    .eq("updated_at", token.updated_at);
+  if (tag === null) await update.is("device_id", null);
+  else await update.eq("device_id", tag);
 }
 
 export async function dispatchNotificationsByIds(admin: any, notificationIds: string[]): Promise<PushDispatchSummary> {
@@ -411,14 +469,14 @@ export async function dispatchNotificationsByIds(admin: any, notificationIds: st
   const recipientIds = Array.from(new Set(notifications.map((row) => row.recipient_id)));
   const { data: tokenRows, error: tokenError } = await admin
     .from("notification_push_tokens")
-    .select("id, user_id, token, token_provider, enabled")
+    .select("id, user_id, token, token_provider, enabled, device_id, updated_at")
     .in("user_id", recipientIds)
     .eq("enabled", true);
 
   if (tokenError) throw tokenError;
 
-  const tokensByUser = new Map<string, PushTokenRow[]>();
-  for (const row of (tokenRows ?? []) as PushTokenRow[]) {
+  const tokensByUser = new Map<string, DirectPushTokenRow[]>();
+  for (const row of (tokenRows ?? []) as DirectPushTokenRow[]) {
     const rows = tokensByUser.get(row.user_id) ?? [];
     rows.push(row);
     tokensByUser.set(row.user_id, rows);
@@ -442,7 +500,7 @@ export async function dispatchNotificationsByIds(admin: any, notificationIds: st
     const errors: string[] = [];
 
     for (const token of tokens) {
-      const send = await sendProviderPush(admin, token, notification, { apns, fcm });
+      const send = await sendProviderPush(admin, token, notification, { apns, fcm, delivery: "direct" });
       if (send === "skip") continue;
       if (send === "retry") {
         deferred = true;
@@ -458,7 +516,9 @@ export async function dispatchNotificationsByIds(admin: any, notificationIds: st
       }
 
       if (send.error) errors.push(send.error);
-      if (send.shouldDisableToken) {
+      if (send.shouldDisableToken && token.token_provider === "fcm") {
+        await disableUnregisteredFcmToken(admin, token);
+      } else if (send.shouldDisableToken) {
         await admin
           .from("notification_push_tokens")
           .update({ enabled: false, updated_at: new Date().toISOString() })
