@@ -1,7 +1,6 @@
-import { recordActivityBadgeAwards } from "@/lib/activityBadgePresentations";
+import { recordActivityBadgeAwards, syncFaithBadges } from "@/lib/activityBadgePresentations";
 import { beginObservation, observe, observationError, type ObservationFlow } from "@/lib/appObservation";
 import { createAnsweredPrayerNotificationsBestEffort } from "@/lib/notifications/create";
-import { checkAndAwardAnsweredPrayerBadge } from "@/lib/rewardBadges";
 import { createClient } from "@/lib/supabase";
 
 export type PrayerTestimonyTarget = {
@@ -104,8 +103,8 @@ export async function savePrayerTestimony({ prayer, testimony, userId, source, p
     console.warn("노아 배지를 저장하지 못했어요:", error);
   }
   try {
-    const awarded = await checkAndAwardAnsweredPrayerBadge(supabase, userId);
-    if (awarded) awardedBadges.push(awarded);
+    const { awarded } = await syncFaithBadges(supabase, userId, "answer");
+    awardedBadges.push(...awarded);
   } catch (error) {
     event("stage_failed", "badge", observationError(error));
     console.warn("기도 응답 보상 배지 확인 실패:", error);

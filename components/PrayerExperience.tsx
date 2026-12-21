@@ -20,7 +20,7 @@ import { Plus, CheckCircle, Loader2, Send, Pencil, X, Check, MoreHorizontal, Tra
 import SharePromptModal, { type ShareTargetPartner } from "@/components/SharePromptModal";
 import PrayerTestimonyForm from "@/components/PrayerTestimonyForm";
 import { savePrayerTestimony, type PrayerTestimonyAttempt } from "@/lib/savePrayerTestimony";
-import { checkAndAwardPrayerShareBadges } from "@/lib/activityBadgePresentations";
+import { syncFaithBadges } from "@/lib/activityBadgePresentations";
 import { useActivityBadgePopupQueue } from "@/lib/useActivityBadgePopupQueue";
 import { createPrayerShareNotificationsBestEffort } from "@/lib/notifications/create";
 import { loadProfileCards, mapProfileCards, type ProfileCard } from "@/lib/profileCards";
@@ -1051,12 +1051,12 @@ export default function PrayerExperience({
       // Sharing has committed past every rollback boundary. Badge checks must
       // not delay the existing save/celebration flow or lose simultaneous awards.
       if (insertedPrayer?.id) {
-        void checkAndAwardPrayerShareBadges(supabase, awardUserId).then(awardedBadges => {
+        void syncFaithBadges(supabase, awardUserId, "prayer").then(({ awarded: awardedBadges }) => {
           if (canPresentPrayerBadge(awardUserId, awardRoute)) {
             enqueueAwardedBadges(awardedBadges, awardUserId);
           }
         }).catch(badgeError => {
-          console.warn("기도 공유 배지 확인 실패:", badgeError);
+          console.warn("기도 제목 배지 확인 실패:", badgeError);
         });
       }
 
@@ -1199,7 +1199,6 @@ export default function PrayerExperience({
     if (!sharePrayerId || (!privateOnly && selectedTargets.length === 0)
       || sharingIntercession || prayerSubmitInFlight.current.share || !shareOptionsReady.current) return;
     const observation = startPrayerObservation("share", String(sharePrayerId));
-    const awardRoute = window.location.pathname + window.location.search;
     let observationPhase = "auth";
     let persisted = false;
     invalidatePrayerLoad();
@@ -1258,31 +1257,12 @@ export default function PrayerExperience({
       }
 
       observationPhase = "notifications";
-      // Both checks depend on the saved recipients, not on each other. Keep
-      // the form locked until both settle and never present a badge mid-save.
-      const [notification, badge] = await Promise.allSettled([
-        privateOnly ? null : createPrayerShareNotificationsBestEffort({
+      if (!privateOnly) {
+        await createPrayerShareNotificationsBestEffort({
           prayerItemId: sharePrayerId,
           visibility: newVisibility,
           partnerRecipientIds,
-        }),
-        checkAndAwardPrayerShareBadges(supabase, user.id),
-      ]);
-      if (notification.status === "rejected") throw notification.reason;
-
-      // 중보기도 요청 배지는 서버가 실제 공개/그룹/동역자 공유 기록을
-      // 다시 확인한 뒤 현재 사용자에게만 원자적으로 지급합니다.
-      observationPhase = "badge";
-      try {
-        if (badge.status === "rejected") throw badge.reason;
-        const awardedBadges = badge.value;
-        prayerObservationEvent(observation, "stage_succeeded", observationPhase);
-        if (canPresentPrayerBadge(user.id, awardRoute)) {
-          enqueueAwardedBadges(awardedBadges, user.id);
-        }
-      } catch (badgeError) {
-        prayerObservationEvent(observation, "stage_failed", observationPhase, observationError(badgeError));
-        console.warn("기도 공유 배지를 저장하지 못했어요:", badgeError);
+        });
       }
 
       setShowShareModal(false);

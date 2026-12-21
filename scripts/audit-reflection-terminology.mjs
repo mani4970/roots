@@ -248,9 +248,9 @@ for (const [key, fragments] of [
 
 for (const [key, fragments] of [
   ["badge_rootsman_desc", ["Stille Zeiten", "Bible Reflections", "méditations bibliques"]],
-  ["badge_joseph_desc", ["Stille Zeit", "Bible Reflection", "méditation biblique"]],
-  ["badge_qt_bird_desc", ["Stille Zeiten", "Bible Reflections", "méditations bibliques"]],
-  ["badge_word_peace_desc", ["Stille Zeiten", "Bible Reflections", "méditations bibliques"]],
+  ["badge_word_fruit_desc", ["Stille Zeit", "Bible Reflection", "méditation biblique"]],
+  ["badge_qt_bird_desc", ["Stille Zeit", "Bible Reflection", "méditation biblique"]],
+  ["badge_word_peace_desc", ["Stille Zeit", "Bible Reflection", "méditation biblique"]],
   ["badge_angel_desc", ["Stille Zeiten", "Bible Reflections", "méditations bibliques"]],
   ["garden_badge_100days", ["durch Stille Zeit", "through Bible Reflection", "par la méditation biblique"]],
 ]) {

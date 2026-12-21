@@ -79,12 +79,7 @@ import {
 import { copyText, shareInvite as shareInviteContent } from "@/lib/nativeShare";
 import { ESV_ATTRIBUTION_URL, ESV_TRANSLATION_ID } from "@/lib/esvBible";
 import { clearSharePromptOptionsCache } from "@/lib/sharePromptOptions";
-import {
-  checkAndAwardPrayTogetherBadge,
-  checkAndAwardQtReactionBadge,
-} from "@/lib/rewardBadges";
 import { useActivityBadgePopupQueue } from "@/lib/useActivityBadgePopupQueue";
-import { recordActivityBadgeAwards } from "@/lib/activityBadgePresentations";
 import { awardLoveHeartOnce, type LoveHeartSourceType } from "@/lib/loveHearts";
 import { getLoveHeartToastText } from "@/lib/loveHeartText";
 import {
@@ -5373,15 +5368,6 @@ function CommunityPageContent() {
           return { ...prev, [qtId]: cur };
         });
         void awardCommunityLoveHeart(supabase, "qt_reaction", qtId);
-
-        try {
-          const awarded = await checkAndAwardQtReactionBadge(supabase, user.id);
-          if (awarded) {
-            enqueueAwardedBadges([awarded], user.id);
-          }
-        } catch (error) {
-          console.warn("묵상 리액션 보상 배지 확인 실패:", error);
-        }
       }
     } finally {
       finishLoveHeartTapHaptic(hapticKey);
@@ -5461,29 +5447,6 @@ function CommunityPageContent() {
       );
       void awardCommunityLoveHeart(supabase, "prayer_intercession", id);
 
-      // 바울 뱃지 체크 (함께 기도 30번)
-      try {
-        const { data: paulBadgeAward, error: paulBadgeAwardError } =
-          await supabase.rpc("award_own_paul_badge", {
-            p_user_id: user.id,
-          });
-        if (paulBadgeAwardError) throw paulBadgeAwardError;
-        if (paulBadgeAward?.awarded === true) {
-          recordActivityBadgeAwards(supabase, user.id, ["badge_paul"]);
-          enqueueAwardedBadges(["badge_paul"], user.id);
-        }
-      } catch (e) {}
-
-      try {
-        const awarded = await checkAndAwardPrayTogetherBadge(supabase, user.id);
-        if (awarded) {
-          enqueueAwardedBadges([awarded], user.id);
-        }
-      } catch (error) {
-        console.warn("함께 기도 보상 배지 확인 실패:", error);
-      }
-      // The log is already persisted. Keep the existing heart/badge paths above
-      // intact and queue visual feedback behind any badge popup they awarded.
       // A failed count sync/read must never be presented as a complete success.
       if (rpcError || countError) {
         setPrayerJoinError(prayerCardText.addedRefreshError);
@@ -5531,31 +5494,6 @@ function CommunityPageContent() {
       return;
     }
     clearSharePromptOptionsCache();
-    // 베드로 배지는 첫 그룹 생성, 동행 배지는 그룹 5개 참여 시 지급합니다.
-    try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (user) {
-        const { data: groupBadgeAward, error: groupBadgeAwardError } =
-          await supabase.rpc("award_own_group_activity_badges", {
-            p_user_id: user.id,
-            p_created_group_id: newGroup.id,
-          });
-        if (groupBadgeAwardError) throw groupBadgeAwardError;
-        const awardedBadges = new Set(
-          Array.isArray(groupBadgeAward?.awarded_badges)
-            ? groupBadgeAward.awarded_badges.map((key: unknown) => String(key))
-            : [],
-        );
-        recordActivityBadgeAwards(supabase, user.id, Array.from(awardedBadges));
-        // Keep the existing first popup, then present any other earned badge.
-        enqueueAwardedBadges(
-          ["badge_roots_together", "badge_peter"].filter(key => awardedBadges.has(key)),
-          user.id,
-        );
-      }
-    } catch (e) {}
     setGroupName("");
     setGroupDesc("");
     setShowGroupForm(false);
@@ -5633,29 +5571,6 @@ function CommunityPageContent() {
         console.warn("그룹 참여 후 콘텐츠 조회 실패:", error);
       }
     }
-
-    try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (user) {
-        const { data: groupBadgeAward, error: groupBadgeAwardError } =
-          await supabase.rpc("award_own_group_activity_badges", {
-            p_user_id: user.id,
-            p_created_group_id: null,
-          });
-        if (groupBadgeAwardError) throw groupBadgeAwardError;
-        const awardedBadges = new Set(
-          Array.isArray(groupBadgeAward?.awarded_badges)
-            ? groupBadgeAward.awarded_badges.map((key: unknown) => String(key))
-            : [],
-        );
-        recordActivityBadgeAwards(supabase, user.id, Array.from(awardedBadges));
-        if (awardedBadges.has("badge_roots_together")) {
-          enqueueAwardedBadges(["badge_roots_together"], user.id);
-        }
-      }
-    } catch (e) {}
   }
 
   async function toggleFavoriteGroup(group: any, event?: any) {

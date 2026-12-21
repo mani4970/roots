@@ -6,7 +6,6 @@ import { useDesktopLayout } from "@/lib/desktopLayout";
 import styles from "./CompanionWorkspacePanel.module.css";
 import HomeHubDialog from "@/components/HomeHubDialog";
 import BottomNav from "@/components/BottomNav";
-import ConfettiBurst from "@/components/ConfettiBurst";
 import { createClient } from "@/lib/supabase";
 import { saveLangLocally, useLang } from "@/lib/useLang";
 import { t, type TKey } from "@/lib/i18n";
@@ -23,10 +22,6 @@ import { clearSharePromptOptionsCache } from "@/lib/sharePromptOptions";
 import { loadProfileCards, mapProfileCards } from "@/lib/profileCards";
 import { getLocalDateString } from "@/lib/date";
 import { useAndroidBackHandler } from "@/lib/androidBackNavigation";
-import {
-  checkAndAwardCompanionBadge,
-} from "@/lib/rewardBadges";
-import { useActivityBadgePopupQueue } from "@/lib/useActivityBadgePopupQueue";
 import {
   ArrowLeft,
   Check,
@@ -144,13 +139,8 @@ export function CompanionsContent() {
   const [removeTarget, setRemoveTarget] = useState<CompanionWithProfile | null>(
     null,
   );
-  const { badgePopup, enqueueAwardedBadges, closeBadgePopup } = useActivityBadgePopupQueue({ userId, lang });
 
   useAndroidBackHandler(() => {
-    if (badgePopup) {
-      closeBadgePopup();
-      return true;
-    }
     if (removeTarget) {
       if (!busyIds.includes(removeTarget.id)) setRemoveTarget(null);
       return true;
@@ -379,12 +369,6 @@ export function CompanionsContent() {
 
       clearSharePromptOptionsCache();
       showToast(c("companions_invite_accepted"));
-      try {
-        const awarded = await checkAndAwardCompanionBadge(supabase, userId);
-        if (awarded) enqueueAwardedBadges([awarded], userId);
-      } catch (badgeError) {
-        console.warn("동역자 보상 배지 확인 실패:", badgeError);
-      }
       await loadAll(desktop);
     } catch (error: any) {
       console.error("동행 초대 수락 실패:", error);
@@ -412,12 +396,6 @@ export function CompanionsContent() {
       if (error) throw error;
       if (status === "accepted") {
         clearSharePromptOptionsCache();
-        try {
-          const awarded = await checkAndAwardCompanionBadge(supabase, userId);
-          if (awarded) enqueueAwardedBadges([awarded], userId);
-        } catch (badgeError) {
-          console.warn("동역자 보상 배지 확인 실패:", badgeError);
-        }
       }
       showToast(
         status === "accepted"
@@ -1064,83 +1042,6 @@ export function CompanionsContent() {
           }}
         >
           {toast}
-        </div>
-      )}
-
-      {badgePopup && (
-        <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            zIndex: 5000,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            background: "var(--companions-overlay)",
-            backdropFilter: "blur(4px)",
-            padding: 20,
-          }}
-        >
-          <ConfettiBurst />
-          <div
-            style={{
-              width: "100%",
-              maxWidth: 360,
-              borderRadius: 24,
-              background: "var(--companions-reward-surface)",
-              border: "1px solid var(--companions-reward-border)",
-              padding: "26px 22px",
-              textAlign: "center",
-              boxShadow: "0 20px 60px rgba(0,0,0,0.28)",
-            }}
-          >
-            <div
-              style={{
-                width: 118,
-                height: 118,
-                margin: "0 auto 16px",
-                borderRadius: "50%",
-                background: "var(--companions-reward-gradient)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <img
-                src={badgePopup.img}
-                alt={badgePopup.title}
-                style={{ width: "100%", height: "100%", objectFit: "contain" }}
-              />
-            </div>
-            <h2
-              style={{
-                fontSize: 20,
-                fontWeight: 850,
-                color: "var(--companions-reward-text)",
-                marginBottom: 10,
-                lineHeight: 1.3,
-              }}
-            >
-              {badgePopup.title}
-            </h2>
-            <p
-              style={{
-                fontSize: 14,
-                color: "var(--text)",
-                lineHeight: 1.7,
-                marginBottom: 18,
-              }}
-            >
-              {badgePopup.msg}
-            </p>
-            <button
-              onClick={closeBadgePopup}
-              className="btn-sage"
-              style={{ width: "100%" }}
-            >
-              {t("badge_thanks", lang)}
-            </button>
-          </div>
         </div>
       )}
 

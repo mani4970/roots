@@ -31,8 +31,11 @@ import dynamic from "next/dynamic";
 import type { ProfileYearVerseCache } from "@/components/ProfileYearVerse2027";
 import MonthlyBadgeYears from "@/components/MonthlyBadgeYears";
 import { detachPushForLogout, finishPushLogout } from "@/lib/notifications/pushTokens";
-import { NEW_REWARD_BADGES, repairNewRewardBadges } from "@/lib/rewardBadges";
-import { recordActivityBadgeAwards } from "@/lib/activityBadgePresentations";
+import { NEW_REWARD_BADGES } from "@/lib/rewardBadges";
+import {
+  ACTIVITY_BADGE_KEYS, getCachedLegacyFaithBadges, isActivityBadgeKey,
+  readLegacyFaithBadges, syncFaithBadges, type ActivityBadgeKey,
+} from "@/lib/activityBadgePresentations";
 import { getLoveHeartBalance } from "@/lib/loveHearts";
 import { getRootsAvatarChoiceText, getRootsAvatarLabel, normalizeRootsAvatarType, type RootsAvatarType } from "@/lib/avatar";
 import { getHeartShopText } from "@/lib/heartShopText";
@@ -292,6 +295,7 @@ const SPIRIT_FRUIT_BADGES = [
 ] as const satisfies readonly { key: string; name: string; descKey: TKey; fruit: string }[];
 
 type FaithBadge = (typeof FAITH_BADGES)[number];
+type BadgeDetail = { img?: string; title: string; desc: string; earned: boolean; lockedPlaceholder?: boolean };
 type SpiritFruitBadge = (typeof SPIRIT_FRUIT_BADGES)[number];
 
 type GroupChallengeProfileBadge = {
@@ -526,7 +530,13 @@ function ProfileContent({ user, lang, cache, startedAt }: { user: ProfileAccount
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
-  const [selectedBadge, setSelectedBadge] = useState<null | { img?: string; title: string; desc: string; earned: boolean; lockedPlaceholder?: boolean }>(null);
+  // ProfileContent remounts per account. Keep the definition so an open detail
+  // also updates when ownership, the legacy lookup or the language changes.
+  const [legacyFaithBadges, setLegacyFaithBadges] = useState<ActivityBadgeKey[] | null>(
+    () => getCachedLegacyFaithBadges(profileUserId),
+  );
+  const [badgeSelection, setSelectedBadge] = useState<FaithBadge | BadgeDetail | null>(null);
+  const selectedBadge = badgeSelection && "key" in badgeSelection ? faithBadgeDetail(badgeSelection) : badgeSelection;
   const [showMonthlyBadgeGallery, setShowMonthlyBadgeGallery] = useState(false);
   const [showBadgeGallery, setShowBadgeGallery] = useState(false);
   const [showGroupChallengeBadgeGallery, setShowGroupChallengeBadgeGallery] = useState(false);
@@ -666,6 +676,28 @@ function ProfileContent({ user, lang, cache, startedAt }: { user: ProfileAccount
     profileRef.current = profile;
     if (profile?.id === profileUserId) cache.header = { name: profile.name, streakDays: profile.streak_days ?? 0 };
   }, [profile, profileUserId, cache]);
+
+  // Read alongside the other profile sections, even if all badges are owned
+  // and repair is skipped. A failed read must never guess the earning rule.
+  const needsLegacyLookup = legacyFaithBadges === null && profile?.id === profileUserId
+    && ACTIVITY_BADGE_KEYS.some(key => key !== "badge_noah" && profile[key] === true);
+  useEffect(() => {
+    if (!needsLegacyLookup) return;
+    let active = true;
+    const read = () => {
+      void readLegacyFaithBadges(createClient(), profileUserId).then(keys => {
+        if (active) setLegacyFaithBadges(keys);
+      }).catch(() => { /* Keep the neutral description until recovery. */ });
+    };
+    read();
+    window.addEventListener("online", read);
+    window.addEventListener("focus", read);
+    return () => {
+      active = false;
+      window.removeEventListener("online", read);
+      window.removeEventListener("focus", read);
+    };
+  }, [needsLegacyLookup, profileUserId]);
 
   useEffect(() => {
     if (!profileUserId || loading) return;
@@ -874,111 +906,20 @@ function ProfileContent({ user, lang, cache, startedAt }: { user: ProfileAccount
   }
 
   async function repairProfileBadges(userId: string, baseProfile: any) {
-    const supabase = createClient();
-
-    // 기존 기록이 이미 조건을 채웠는데 배지 컬럼만 false인 경우를 보정합니다.
-    // This work is intentionally background-only; it must not block the profile tab.
-    // Only trust explicit flags from this user's fresh profile. Each RPC can
-    // repair several badges, so a partially earned group still needs its check.
-    const owned = userId && baseProfile?.id === userId ? baseProfile : undefined;
-    if (owned?.badge_roots_together !== true) {
-      try {
-        const { data: groupBadgeAward, error: groupBadgeAwardError } = await supabase.rpc(
-          "award_own_group_activity_badges",
-          {
-            p_user_id: userId,
-            p_created_group_id: null,
-          },
-        );
-        if (groupBadgeAwardError) throw groupBadgeAwardError;
-
-        const awardedBadges = new Set(
-          Array.isArray(groupBadgeAward?.awarded_badges)
-            ? groupBadgeAward.awarded_badges.map((key: unknown) => String(key))
-            : [],
-        );
-        recordActivityBadgeAwards(supabase, userId, Array.from(awardedBadges));
-        if (awardedBadges.has("badge_roots_together")) {
-          setProfile((current: any) => ({
-            ...(current ?? baseProfile),
-            badge_roots_together: true,
-          }));
-        }
-      } catch (groupBadgeRepairError) {
-        console.warn("동역 배지 보정 실패:", groupBadgeRepairError);
-      }
-    }
-
-    if (
-      owned?.badge_joseph !== true ||
-      owned?.badge_qt_bird !== true ||
-      owned?.badge_word_peace !== true
-    ) {
-      try {
-        const { data: qtShareBadgeAward, error: qtShareBadgeAwardError } = await supabase.rpc(
-          "award_own_qt_share_badges",
-          {
-            p_user_id: userId,
-            // 프로필의 기존 과거 기록 보정 기준은 visibility 공유만 셉니다.
-            p_include_partner_recipients: false,
-          },
-        );
-        if (qtShareBadgeAwardError) throw qtShareBadgeAwardError;
-
-        const awardedBadges = new Set(
-          Array.isArray(qtShareBadgeAward?.awarded_badges)
-            ? qtShareBadgeAward.awarded_badges.map((key: unknown) => String(key))
-            : [],
-        );
-        recordActivityBadgeAwards(supabase, userId, Array.from(awardedBadges));
-        const qtShareBadgeUpdates: Record<string, boolean> = {};
-        if (awardedBadges.has("badge_joseph")) qtShareBadgeUpdates.badge_joseph = true;
-        if (awardedBadges.has("badge_qt_bird")) qtShareBadgeUpdates.badge_qt_bird = true;
-        if (awardedBadges.has("badge_word_peace")) qtShareBadgeUpdates.badge_word_peace = true;
-        if (Object.keys(qtShareBadgeUpdates).length > 0) {
-          setProfile((current: any) => ({ ...(current ?? baseProfile), ...qtShareBadgeUpdates }));
-        }
-      } catch (error) {
-        console.warn("QT 나눔 배지 보정 실패:", error);
-      }
-    }
-
-    if (owned?.badge_prayer_ember !== true || owned?.badge_prayer_warrior !== true) {
-      try {
-        const { data: prayerBadgeAward, error: prayerBadgeAwardError } = await supabase.rpc(
-          "award_own_prayer_share_badges",
-          {
-            p_user_id: userId,
-            // 프로필의 기존 과거 기록 보정 기준은 visibility 공유만 셉니다.
-            p_include_partner_recipients: false,
-          },
-        );
-        if (prayerBadgeAwardError) throw prayerBadgeAwardError;
-
-        const awardedBadges = new Set(
-          Array.isArray(prayerBadgeAward?.awarded_badges)
-            ? prayerBadgeAward.awarded_badges.map((key: unknown) => String(key))
-            : [],
-        );
-        recordActivityBadgeAwards(supabase, userId, Array.from(awardedBadges));
-        const prayerBadgeUpdates: Record<string, boolean> = {};
-        if (awardedBadges.has("badge_prayer_ember")) prayerBadgeUpdates.badge_prayer_ember = true;
-        if (awardedBadges.has("badge_prayer_warrior")) prayerBadgeUpdates.badge_prayer_warrior = true;
-        if (Object.keys(prayerBadgeUpdates).length > 0) {
-          setProfile((current: any) => ({ ...(current ?? baseProfile), ...prayerBadgeUpdates }));
-        }
-      } catch (error) {
-        console.warn("기도 공유 배지 보정 실패:", error);
-      }
-    }
-
+    // One background recovery read after initial paint. Never merge across accounts.
+    if (!userId || baseProfile?.id !== userId) return;
+    if (ACTIVITY_BADGE_KEYS.every(key => key === "badge_noah" || baseProfile[key] === true)) return;
     try {
-      const newRewardBadgeUpdates = await repairNewRewardBadges(supabase, userId, owned);
-      if (Object.keys(newRewardBadgeUpdates).length > 0) {
-        setProfile((current: any) => ({ ...(current ?? baseProfile), ...newRewardBadgeUpdates }));
+      const { owned } = await syncFaithBadges(createClient(), userId, "all");
+      const legacy = getCachedLegacyFaithBadges(userId);
+      if (legacy && profileRef.current?.id === userId) setLegacyFaithBadges(current => current ?? legacy);
+      const missing = owned.filter(key => baseProfile[key] !== true);
+      if (missing.length) {
+        const flags = Object.fromEntries(missing.map(key => [key, true]));
+        setProfile((current: any) => current?.id === userId ? { ...current, ...flags } : current);
       }
-    } catch (error) {
-      console.warn("새 보상 배지 보정 실패:", error);
+    } catch {
+      console.warn("신앙의 결실 배지 확인을 다음 접속 때 다시 시도합니다.");
     }
   }
 
@@ -1694,8 +1635,8 @@ function ProfileContent({ user, lang, cache, startedAt }: { user: ProfileAccount
   const isViewingCurrentMonth = isSameCalendarMonth(calendarMonth, new Date());
   const monthlyBadgeText = getMonthlyBadgeText(lang);
   const monthlyBadgeNow = new Date();
-  // Retired Today's Word awards stay visible to their existing owners only.
-  const visibleFaithBadges = FAITH_BADGES.filter(b => b.key !== "badge_word_fruit" || profile?.badge_word_fruit === true);
+  // Word Fruit is now available to all users through Bible Reflection days.
+  const visibleFaithBadges = FAITH_BADGES;
   const sortedFaithBadges = [...visibleFaithBadges].sort((a, b) => {
     const aEarned = profile?.[a.key] ? 1 : 0;
     const bEarned = profile?.[b.key] ? 1 : 0;
@@ -1831,15 +1772,21 @@ function ProfileContent({ user, lang, cache, startedAt }: { user: ProfileAccount
     profileAvatarText.saveFailed,
   ]);
 
-  function openFaithBadgeDetail(b: FaithBadge) {
+  function faithBadgeDescription(b: FaithBadge, earned: boolean) {
+    if (!earned || !isActivityBadgeKey(b.key) || b.key === "badge_noah") return t(b.descKey, lang);
+    if (legacyFaithBadges === null) return "—";
+    return legacyFaithBadges.includes(b.key) ? t(`legacy_${b.key}_desc`, lang) : t(b.descKey, lang);
+  }
+
+  function faithBadgeDetail(b: FaithBadge): BadgeDetail {
     const earned = profile?.[b.key] ?? false;
-    setSelectedBadge({
+    return {
       img: earned ? b.img : LOCKED_FAITH_BADGE_IMG,
       title: t(b.titleKey, lang),
-      desc: t(b.descKey, lang),
+      desc: faithBadgeDescription(b, earned),
       earned,
       lockedPlaceholder: !earned,
-    });
+    };
   }
 
   function openSpiritFruitBadgeDetail(b: SpiritFruitBadge, index: number) {
@@ -2064,14 +2011,14 @@ function ProfileContent({ user, lang, cache, startedAt }: { user: ProfileAccount
                 return (
                   <button
                     key={b.key}
-                    onClick={() => openFaithBadgeDetail(b)}
-                    style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", background: "transparent", border: "none", padding: 0, cursor: "pointer", WebkitTapHighlightColor: "transparent" }}
+                    onClick={() => setSelectedBadge(b)}
+                    style={{ display: "flex", minWidth: 0, overflowWrap: "anywhere", flexDirection: "column", alignItems: "center", textAlign: "center", background: "transparent", border: "none", padding: 0, cursor: "pointer", WebkitTapHighlightColor: "transparent" }}
                   >
-                    <div style={{ width: 72, height: 72, marginBottom: 5, transition: "transform 160ms ease, opacity 160ms ease" }}>
+                    <div style={{ width: 72, maxWidth: "100%", height: 72, marginBottom: 5, transition: "transform 160ms ease, opacity 160ms ease" }}>
                       <img src={earned ? b.img : LOCKED_FAITH_BADGE_IMG} alt={t(b.titleKey, lang)} style={{ width: "100%", height: "100%", objectFit: "contain", transform: earned && b.key === "badge_rootsman" ? "scale(1.15)" : "none", opacity: earned ? 1 : LOCKED_BADGE_IMAGE_OPACITY }} />
                     </div>
                     <div style={{ fontSize: 10, fontWeight: 800, color: earned ? "var(--profile-gold-text)" : "var(--text)", lineHeight: 1.25 }}>{t(b.titleKey, lang)}</div>
-                    <div style={{ fontSize: 9, color: "var(--text2)", marginTop: 2, lineHeight: 1.25 }}>{t(b.descKey, lang)}</div>
+                    <div style={{ fontSize: 9, color: "var(--text2)", marginTop: 2, lineHeight: 1.25 }}>{faithBadgeDescription(b, earned)}</div>
                   </button>
                 );
               })}
@@ -2542,14 +2489,14 @@ function ProfileContent({ user, lang, cache, startedAt }: { user: ProfileAccount
               return (
                 <button
                   key={b.key}
-                  onClick={() => openFaithBadgeDetail(b)}
-                  style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", background: "transparent", border: "none", padding: 0, cursor: "pointer", WebkitTapHighlightColor: "transparent" }}
+                  onClick={() => setSelectedBadge(b)}
+                  style={{ display: "flex", minWidth: 0, overflowWrap: "anywhere", flexDirection: "column", alignItems: "center", textAlign: "center", background: "transparent", border: "none", padding: 0, cursor: "pointer", WebkitTapHighlightColor: "transparent" }}
                 >
-                  <div style={{ width: 72, height: 72, marginBottom: 5, transition: "transform 160ms ease, opacity 160ms ease" }}>
+                  <div style={{ width: 72, maxWidth: "100%", height: 72, marginBottom: 5, transition: "transform 160ms ease, opacity 160ms ease" }}>
                     <img src={earned ? b.img : LOCKED_FAITH_BADGE_IMG} alt={t(b.titleKey, lang)} loading="lazy" decoding="async" style={{ width: "100%", height: "100%", objectFit: "contain", transform: earned && b.key === "badge_rootsman" ? "scale(1.15)" : "none", opacity: earned ? 1 : LOCKED_BADGE_IMAGE_OPACITY }} />
                   </div>
                   <div style={{ fontSize: profileTextSize(10), fontWeight: 800, color: earned ? "var(--profile-gold-text)" : "var(--text)", lineHeight: 1.25 }}>{t(b.titleKey, lang)}</div>
-                  <div style={{ fontSize: profileTextSize(9), color: "var(--text2)", marginTop: 2, lineHeight: 1.25 }}>{t(b.descKey, lang)}</div>
+                  <div style={{ fontSize: profileTextSize(9), color: "var(--text2)", marginTop: 2, lineHeight: 1.25 }}>{faithBadgeDescription(b, earned)}</div>
                 </button>
               );
             })}

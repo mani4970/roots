@@ -1,10 +1,9 @@
 "use client";
-import { useContext, useEffect, useRef, useState, Suspense, type MouseEvent } from "react";
+import { useContext, useEffect, useRef, useState, Suspense } from "react";
 import "./desktop-record.css";
 import { QTDesktopContext } from "../QTDesktopContext";
 import RecordSections from "./RecordSections";
 import { useRouter, useSearchParams } from "next/navigation";
-import ConfettiBurst from "@/components/ConfettiBurst";
 import PhotoViewerModal from "@/components/PhotoViewerModal";
 import SharePromptModal, { type ShareTargetGroup, type ShareTargetPartner } from "@/components/SharePromptModal";
 import { createClient } from "@/lib/supabase";
@@ -22,8 +21,6 @@ import QtExternalShareButton from "@/components/QtExternalShareButton";
 import { ChevronLeft, Loader2, Share2, Check, Copy, Edit3 } from "lucide-react";
 import { createBibleReflectionShareNotificationsBestEffort } from "@/lib/notifications/create";
 import { useAndroidBackHandler } from "@/lib/androidBackNavigation";
-import { checkAndAwardQtShareBadges } from "@/lib/activityBadgePresentations";
-import { useActivityBadgePopupQueue } from "@/lib/useActivityBadgePopupQueue";
 
 
 type QTRecordCopyLang = Lang | "es";
@@ -111,23 +108,10 @@ function RecordDetail({ id }: { id: string | null }) {
   const [reader, setReader] = useState<{ userId: string; visibility: string } | null>(null);
   const currentUserId = reader?.userId ?? null;
   const myPartners = partners.map(partner => partner.name ? partner : { ...partner, name: t("profile_default_name", lang) });
-  const { badgePopup, enqueueAwardedBadges, closeBadgePopup, resetBadgePopups } = useActivityBadgePopupQueue({
-    userId: currentUserId,
-    lang,
-  });
-
-  useEffect(() => {
-    // A route change leaves every unseen badge pending for Home.
-    resetBadgePopups();
-  }, [id, resetBadgePopups]);
 
   useAndroidBackHandler(() => {
     if (photoViewerOpen) {
       setPhotoViewerOpen(false);
-      return true;
-    }
-    if (badgePopup) {
-      closeBadgePopup();
       return true;
     }
     if (showShareModal) {
@@ -304,7 +288,6 @@ function RecordDetail({ id }: { id: string | null }) {
 
   async function saveShareTargets(privateOnly = false) {
     if (!id || shareStatus !== "ready" || !currentUserId || sharing || (!privateOnly && selectedTargets.length === 0)) return;
-    const sharedRecordId = id;
     setSharing(true);
     const supabase = createClient();
     try {
@@ -342,22 +325,6 @@ function RecordDetail({ id }: { id: string | null }) {
 
       setRecord((r: any) => r ? { ...r, visibility: newVisibility, shared_at: sharedAt } : r);
       setSharedTargets(privateOnly ? [] : Array.from(new Set(selectedTargets)));
-      // 요셉(첫 QT 나눔), 말씀 배달부(30회), 말씀의 평안(50회) 배지 체크
-      // 전체/그룹 공유와 동역자 공유 모두 QT 나눔으로 인정합니다.
-      if (!privateOnly) {
-        try {
-          const awardedBadges = await checkAndAwardQtShareBadges(supabase, user.id);
-          if (activeRecordIdRef.current === sharedRecordId) {
-            // Retain the original priority while showing every awarded badge.
-            const awardedKeys = new Set<string>(awardedBadges);
-            const badgePriority = ["badge_word_peace", "badge_qt_bird", "badge_joseph"] as const;
-            enqueueAwardedBadges(badgePriority.filter(key => awardedKeys.has(key)), user.id);
-          }
-        } catch (error) {
-          // A retry marker keeps badge checks separate from the saved share.
-          console.warn("qt share badge check failed", error);
-        }
-      }
       setShowShareModal(false);
     } catch (error) {
       console.error("qt share failed", error);
@@ -501,23 +468,6 @@ function RecordDetail({ id }: { id: string | null }) {
       {notice && (
         <div className="roots-elevation-toast" style={{ position: "fixed", top: "calc(18px + var(--safe-area-top))", left: "50%", transform: "translateX(-50%)", zIndex: 220, background: "var(--surface-card)", color: "var(--text)", border: "1px solid var(--border)", borderRadius: 999, padding: "10px 16px", fontSize: 13, fontWeight: 700, maxWidth: 320, width: "calc(100% - 40px)", textAlign: "center" }}>
           {notice}
-        </div>
-      )}
-      {badgePopup && (
-        <div className="qt-content-backdrop" onClick={closeBadgePopup} style={{ position: "fixed", inset: 0, zIndex: 200, background: "var(--overlay-modal)", backdropFilter: "blur(10px)", display: "flex", alignItems: "center", justifyContent: "center", padding: "0 28px" }}>
-          <ConfettiBurst variant="fixed" zIndex={201} />
-          <div onClick={(e: MouseEvent<HTMLDivElement>) => e.stopPropagation()} className="roots-elevation-modal" style={{ background: "var(--surface-card)", borderRadius: 28, border: "1px solid var(--border-gold-soft)", width: "100%", maxWidth: 340, padding: "32px 24px 28px", textAlign: "center" }}>
-            <div style={{ width: 120, height: 120, margin: "0 auto 16px" }}>
-              <img src={badgePopup.img} alt={badgePopup.title} style={{ width: "100%", height: "100%", objectFit: "contain" }} />
-            </div>
-            <h2 style={{ fontSize: 20, fontWeight: 800, color: "var(--text-gold-strong)", marginBottom: 10, lineHeight: 1.3 }}>{badgePopup.title}</h2>
-            <div style={{ padding: "14px 16px", background: "var(--surface-gold-subtle)", borderRadius: 14, border: "1px solid var(--border-gold-soft)", marginBottom: 20 }}>
-              <p style={{ fontSize: 14, color: "var(--text)", lineHeight: 1.7 }}>{badgePopup.msg}</p>
-            </div>
-            <button onClick={closeBadgePopup} style={{ width: "100%", padding: "13px", background: "var(--gold-200)", color: "var(--gold-900)", border: "none", borderRadius: 14, fontSize: 14, fontWeight: 700, cursor: "pointer" }}>
-              {t("badge_thanks", lang)}
-            </button>
-          </div>
         </div>
       )}
       {wideDesktop && backButton}

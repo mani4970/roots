@@ -69,11 +69,15 @@ import { acknowledgePendingAwardedBadge, recordBibleReflectionProgress } from "@
 import {
   ACTIVITY_BADGE_PRESENTATIONS_EVENT,
   acknowledgeActivityBadges,
+  activeFaithCheck,
   getActivityBadgePopup,
+  getCachedLegacyFaithBadges,
+  readLegacyFaithBadges,
   readActivityBadgeAwardRetries,
   readLocalPendingActivityBadges,
   readPendingActivityBadges,
   retryPendingActivityBadgeAwards,
+  syncFaithBadges,
   type ActivityBadgeKey,
 } from "@/lib/activityBadgePresentations";
 import {
@@ -133,6 +137,7 @@ const CELEBRATED_KEY_PREFIX = "celebrated_";
 const ONBOARDING_DONE_KEY = "onboarding_done";
 const ONBOARDING_DONE_KEY_PREFIX = "onboarding_done_";
 const RECENT_SIGNUP_ONBOARDING_WINDOW_MS = 24 * 60 * 60 * 1000;
+const FAITH_BADGE_PRIORITY_MS = 1_500;
 const HOME_PROFILE_RETRY_DELAYS_MS = [300, 800] as const;
 
 const CURRENT_SCENE = "[data-reward-map-kind][data-current] [data-reward-map-scene]";
@@ -284,12 +289,11 @@ export default function HomePage() {
   const initialActivityBadgeReadRef = useRef<{
     userId: string; loadGeneration: number; promise: Promise<ActivityBadgeKey[]>;
   } | null>(null);
-  const activityBadgeReadInFlightRef = useRef<{ userId: string; generation: number } | null>(null);
   const activityBadgeRetryRef = useRef<{ userId: string; promise: Promise<ActivityBadgeKey[]>; blocking: boolean } | null>(null);
-  const activityBadgesRef = useRef<ActivityBadgeKey[]>([]);
+  const [queuedActivityBadges, setQueuedActivityBadges] = useState<ActivityBadgeKey[]>([]);
+  const [checkedWordMilestone, setCheckedWordMilestone] = useState<string | null>(null);
   const claimedActivityBadgesRef = useRef(new Set<ActivityBadgeKey>());
   const [activityBadgeOwner, setActivityBadgeOwner] = useState<string | null>(null);
-  const [pendingActivityBadgeCount, setPendingActivityBadgeCount] = useState(0);
   const [activeActionReceipt, setActiveActionReceipt] = useState<RewardPresentationReceipt | null>(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [showRootsMan, setShowRootsMan] = useState(false);
@@ -1459,8 +1463,28 @@ export default function HomePage() {
     };
   }, [loading, profile?.id, profile?.last_checkin, profile?.streak_days]);
 
+  // An RPC grant/ACK is already durable locally. Do not fetch the same
+  // receipts again before showing it. A pre-cutover pending receipt can
+  // predate this device's history; recover its wording without guessing.
+  function publishActivityBadges(userId: string): Promise<void> | undefined {
+    if (activityBadgeUserRef.current !== userId) return;
+    const pending = readLocalPendingActivityBadges(userId)
+      .filter(key => !claimedActivityBadgesRef.current.has(key));
+    if (pending.some(key => key !== "badge_noah") && getCachedLegacyFaithBadges(userId) === null) {
+      const generation = homeLoadGenerationRef.current;
+      setQueuedActivityBadges(pending.filter(key => key === "badge_noah"));
+      const classified = readLegacyFaithBadges(createClient(), userId).then(() => {
+        if (generation === homeLoadGenerationRef.current && activityBadgeUserRef.current === userId) {
+          publishActivityBadges(userId);
+        }
+      }).catch(() => { /* Preserve the receipt for online/resume. */ });
+      return pending.includes("badge_noah") ? undefined : classified;
+    }
+    setQueuedActivityBadges(pending);
+  }
+
   async function refreshActivityBadgePresentations(userId: string, retryAwardChecks = false) {
-    if (retryAwardChecks && readActivityBadgeAwardRetries(userId).length > 0
+    if (retryAwardChecks && readActivityBadgeAwardRetries(userId, true).length > 0
       && activityBadgeRetryRef.current?.userId !== userId) {
       const tracked = { userId, promise: retryPendingActivityBadgeAwards(createClient(), userId), blocking: true };
       activityBadgeRetryRef.current = tracked;
@@ -1478,11 +1502,11 @@ export default function HomePage() {
     const usePreparedRead = !retry && readActivityBadgeAwardRetries(userId).length === 0
       && prepared?.userId === userId && prepared.loadGeneration === homeLoadGenerationRef.current;
     if (prepared?.userId === userId) initialActivityBadgeReadRef.current = null;
-    const trackedRead = { userId, generation };
-    activityBadgeReadInFlightRef.current = trackedRead;
-    let keys: ActivityBadgeKey[];
+    // Give reconciliation of an existing device queue its full time budget.
+    // A fresh milestone with no previous local receipts need not wait for it.
+    const freshMilestone = wordMilestone && !retry && !readLocalPendingActivityBadges(userId).length;
     try {
-      keys = await withQtDraftTimeout((async () => {
+      await withQtDraftTimeout((async () => {
         // When a failed award is being recovered, read after that transaction
         // settles. All overlapping reads share the same recovery promise.
         if (retry) await retry;
@@ -1493,24 +1517,26 @@ export default function HomePage() {
           return readLocalPendingActivityBadges(userId);
         }
         return readPendingActivityBadges(supabase, userId);
-      })(), 8_000, "home activity badge receipts");
+      })(), freshMilestone ? FAITH_BADGE_PRIORITY_MS : 8_000, "home activity badge receipts");
     } catch {
       if (retry && activityBadgeRetryRef.current?.promise === retry) {
         // The UI wait is bounded even if the underlying RPC keeps running.
         // Its eventual grant stays durable and must not interrupt an animation.
         activityBadgeRetryRef.current.blocking = false;
       }
-      keys = readLocalPendingActivityBadges(userId);
-    } finally {
-      if (activityBadgeReadInFlightRef.current === trackedRead) activityBadgeReadInFlightRef.current = null;
     }
     if (activityBadgeUserRef.current !== userId || generation !== activityBadgeReadGenerationRef.current
       || loadGeneration !== homeLoadGenerationRef.current) return;
     // The server read has merged into local state. Include any award/ACK event
     // received during its final promise handoff before publishing the queue.
-    keys = readLocalPendingActivityBadges(userId);
-    activityBadgesRef.current = keys;
-    setPendingActivityBadgeCount(keys.filter(key => !claimedActivityBadgesRef.current.has(key)).length);
+    const classified = publishActivityBadges(userId);
+    if (classified) {
+      // A cold device may already have the award, but not the earning rule.
+      // Let that pending popup precede the action without blocking Home.
+      await withQtDraftTimeout(classified, FAITH_BADGE_PRIORITY_MS, "badge history").catch(() => {});
+      if (activityBadgeUserRef.current !== userId || generation !== activityBadgeReadGenerationRef.current
+        || loadGeneration !== homeLoadGenerationRef.current) return;
+    }
     setActivityBadgeOwner(userId);
     setRootsManRequestToken(token => token + 1);
   }
@@ -1520,25 +1546,22 @@ export default function HomePage() {
     if (loading || !userId) return;
     if (activityBadgeUserRef.current !== userId) {
       activityBadgeUserRef.current = userId;
-      activityBadgesRef.current = [];
+      setQueuedActivityBadges([]);
       claimedActivityBadgesRef.current.clear();
       setActivityBadgeOwner(null);
-      setPendingActivityBadgeCount(0);
+      setCheckedWordMilestone(null);
     }
     let cancelled = false;
     const refresh = (event?: Event) => {
       if (cancelled || (event?.type === "visibilitychange" && document.visibilityState !== "visible")) return;
       if (event?.type === ACTIVITY_BADGE_PRESENTATIONS_EVENT) {
         if ((event as CustomEvent<{ userId?: string }>).detail?.userId !== userId) return;
-        const reading = activityBadgeReadInFlightRef.current;
-        // The active read merges current local awards/ACKs before returning.
-        // Its own cache-change notification must not start a second server read.
-        if (reading && activityBadgeUserRef.current === userId && reading.userId === userId
-          && reading.generation === activityBadgeReadGenerationRef.current) return;
+        publishActivityBadges(userId);
+        return;
       }
-      // Unfinished or failed checks queued by a successful share are retried.
+      // Retry checks only after a saved activity. Never retry a social award.
       // Reading/acknowledging a popup never invokes the progress RPC.
-      void refreshActivityBadgePresentations(userId, event?.type !== ACTIVITY_BADGE_PRESENTATIONS_EVENT);
+      void refreshActivityBadgePresentations(userId, true);
     };
     refresh();
     window.addEventListener(ACTIVITY_BADGE_PRESENTATIONS_EVENT, refresh);
@@ -1555,11 +1578,10 @@ export default function HomePage() {
       // screen while the route's ordinary account refresh is completing.
       activityBadgeUserRef.current = null;
       activityBadgeReadGenerationRef.current += 1;
-      activityBadgeReadInFlightRef.current = null;
-      activityBadgesRef.current = [];
+      setQueuedActivityBadges([]);
       claimedActivityBadgesRef.current.clear();
       setActivityBadgeOwner(null);
-      setPendingActivityBadgeCount(0);
+      setCheckedWordMilestone(null);
       setBadgePopup(previous => previous?.activityBadgeKey ? null : previous);
     });
     let appStateListener: { remove: () => Promise<void> } | null = null;
@@ -1576,7 +1598,6 @@ export default function HomePage() {
     return () => {
       cancelled = true;
       activityBadgeReadGenerationRef.current += 1;
-      activityBadgeReadInFlightRef.current = null;
       window.removeEventListener(ACTIVITY_BADGE_PRESENTATIONS_EVENT, refresh);
       window.removeEventListener("online", refresh);
       document.removeEventListener("visibilitychange", refresh);
@@ -1607,6 +1628,70 @@ export default function HomePage() {
     document.addEventListener("visibilitychange", markWelcomeShown);
     return () => document.removeEventListener("visibilitychange", markWelcomeShown);
   }, [visibleWelcomeBack, welcomeBackStorageKey]);
+
+  // Check only plausible milestones, off the save path. A stale local hint
+  // cannot award a badge: the server checks the owner's committed records.
+  const faithDays = Number(profile?.streak_days ?? 0);
+  const gratitudeDays = gratitudeCount.days ?? 0;
+  const needsWordBadge = (faithDays >= 180 && !profile?.badge_word_fruit)
+    || (faithDays >= 365 && !profile?.badge_word_peace)
+    || (faithDays >= 730 && !profile?.badge_qt_bird);
+  const needsGratitudeBadge = (gratitudeDays >= 7 && !profile?.badge_receive_my_love)
+    || (gratitudeDays >= 20 && !profile?.badge_roots_together)
+    || (gratitudeDays >= 35 && !profile?.badge_jesus_love);
+  const personalAwardId = profile?.badge_prayer_cheer ? null : personalChallenge.rewards[0]?.awardId;
+  // Check in parallel with receipt restoration. Only a plausible, unowned
+  // milestone can briefly hold the next map action. Never gate Save or Home.
+  const wordMilestone = !loading && !homeLoadFailed && profile?.id && needsWordBadge
+    ? `${profile.id}:${homeLoadGenerationRef.current}:${faithDays}` : null;
+  const wordCheckPending = !!wordMilestone && wordMilestone !== checkedWordMilestone;
+  useEffect(() => {
+    const owner = profile?.id;
+    if (!wordMilestone || !owner || activityBadgeUserRef.current !== owner) return;
+    let active = true;
+    const check = activeFaithCheck(owner, "reflection")
+      ?? (readActivityBadgeAwardRetries(owner).includes("reflection")
+        ? Promise.resolve() : syncFaithBadges(createClient(), owner, "reflection"));
+    // A slow connection cannot freeze the map. The original request keeps
+    // its receipt and the existing per-owner recovery outbox.
+    const release = (newKeys: readonly ActivityBadgeKey[] = []) => {
+      if (!active || activityBadgeUserRef.current !== owner) return;
+      publishActivityBadges(owner);
+      // The server just issued these keys. If there are no older receipts
+      // requiring cross-device reconciliation, display now, even on a slow read.
+      if (newKeys.length && readLocalPendingActivityBadges(owner).every(key => newKeys.includes(key))) {
+        setActivityBadgeOwner(owner);
+      }
+      setCheckedWordMilestone(wordMilestone);
+    };
+    void withQtDraftTimeout(Promise.resolve(check), FAITH_BADGE_PRIORITY_MS, "word badge priority")
+      .then(reply => release(reply ? reply.awarded : []), () => release());
+    return () => { active = false; };
+  }, [wordMilestone, profile?.id]);
+
+  useEffect(() => {
+    const owner = profile?.id;
+    if (loading || homeLoadFailed || !owner || !activityPresentationsReady) return;
+    const check = (scope: "gratitude" | "personal") => {
+      if (readActivityBadgeAwardRetries(owner).includes(scope)) return;
+      void syncFaithBadges(createClient(), owner, scope).catch(() => {
+        // Home's existing online/visibility recovery will retry this owner.
+      });
+    };
+    if (needsGratitudeBadge) check("gratitude");
+    if (personalAwardId) check("personal");
+  }, [profile?.id, loading, homeLoadFailed, activityPresentationsReady,
+      needsGratitudeBadge, personalAwardId, gratitudeDays]);
+
+  // Keep the 5th personal challenge badge unclaimed while its own reward
+  // is loading, visible, or opening Profile. Exclude it from both blockers
+  // so it cannot hide the very dialog that must be dismissed first.
+  const deferPersonalBadge = !generalHomePopupsAllowed || openingPersonalChallengeProfile
+    || !personalChallenge.ready || personalChallenge.error || personalChallenge.rewards.length > 0;
+  const eligibleActivityBadges = queuedActivityBadges.filter(key =>
+    key !== "badge_prayer_cheer" || !deferPersonalBadge
+    || getCachedLegacyFaithBadges(profile?.id)?.includes(key));
+  const pendingActivityBadgeCount = eligibleActivityBadges.length;
 
   function takeRewardReceipt(predicate: (receipt: RewardPresentationReceipt) => boolean) {
     const receipt = rewardReceiptsRef.current.find(candidate =>
@@ -1649,14 +1734,19 @@ export default function HomePage() {
     // Earned activity badges join the same one-at-a-time sequence before map
     // notices and the reward animation. Keep their acknowledgement separate.
     if (!activityPresentationsReady || (activityBadgeRetryRef.current?.userId === profile.id && activityBadgeRetryRef.current?.blocking === true)) return false;
-    const activityBadgeKey = activityBadgesRef.current.find(key => !claimedActivityBadgesRef.current.has(key));
+    if (wordCheckPending || openingPersonalChallengeProfile) return false;
+    const activityBadgeKey = eligibleActivityBadges.find(key => !claimedActivityBadgesRef.current.has(key));
     if (activityBadgeKey) {
       // An unusually late award response must not interrupt an animation the
       // user has already started. Its receipt remains pending for the next Home.
       if (showRootsMan) return false;
       claimedActivityBadgesRef.current.add(activityBadgeKey);
-      setPendingActivityBadgeCount(count => Math.max(0, count - 1));
-      setBadgePopup({ ...getActivityBadgePopup(activityBadgeKey, lang), activityBadgeKey });
+      setQueuedActivityBadges(keys => keys.filter(key => key !== activityBadgeKey));
+      const popup = getActivityBadgePopup(activityBadgeKey, lang);
+      if (activityBadgeKey !== "badge_noah" && getCachedLegacyFaithBadges(profile.id)?.includes(activityBadgeKey)) {
+        popup.msg = t(`legacy_${activityBadgeKey}_msg`, lang);
+      }
+      setBadgePopup({ ...popup, activityBadgeKey });
       return true;
     }
     const stage = takeRewardReceipt(candidate => candidate.itemKey === "stage");
@@ -1672,7 +1762,9 @@ export default function HomePage() {
     // A gift push is an explicit one-visit destination. Keep earned receipts
     // unclaimed until the next ordinary Home; progress/reward writes still run.
     if (isGiftNotificationHome || !rewardPresentationsReady || loading || homeLoadFailed || rewardDialogBlocked || showWelcomeBack || !profile || showRootsManPopup || rewardMapNotice || progressUpdateInFlightRef.current) return;
+    if (openingPersonalChallengeProfile) return;
     if (showNextProgressPopup() || badgePopup || gardenPopup.show) return;
+    if (wordCheckPending) return;
     if (!activityPresentationsReady || (activityBadgeRetryRef.current?.userId === profile.id && activityBadgeRetryRef.current?.blocking === true)) return;
     if (showRootsMan && pendingActivityBadgeCount > 0) return;
     const notice = takeRewardReceipt(candidate => candidate.itemKey === "map_start" || candidate.itemKey === "map_complete");
@@ -1691,7 +1783,7 @@ export default function HomePage() {
       openRootsManExperience();
       return;
     }
-  }, [isGiftNotificationHome, rewardPresentationsReady, activityPresentationsReady, activityBadgeRecoveryPending, loading, homeLoadFailed, rewardDialogBlocked, showWelcomeBack, profile, badgePopup, gardenPopup.show, rewardMapNotice, showRootsManPopup, showRootsMan, pendingActivityBadgeCount, rootsManRequestToken]);
+  }, [isGiftNotificationHome, rewardPresentationsReady, activityPresentationsReady, activityBadgeRecoveryPending, loading, homeLoadFailed, rewardDialogBlocked, showWelcomeBack, profile, badgePopup, gardenPopup.show, rewardMapNotice, showRootsManPopup, showRootsMan, pendingActivityBadgeCount, queuedActivityBadges, wordCheckPending, openingPersonalChallengeProfile, deferPersonalBadge, rootsManRequestToken]);
 
   function openRootsManExperience() {
     setShowRootsMan(false);

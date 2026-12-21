@@ -6,7 +6,12 @@ export * from "@/lib/activityBadgeMetadata";
 
 export const ACTIVITY_BADGE_PRESENTATIONS_EVENT = "roots:activity-badge-presentations";
 export const ACTIVITY_BADGE_PRESENTATIONS_STORAGE_PREFIX = "roots_reward_presentations_activity_";
-export type ActivityBadgeAwardRetry = "qt_share" | "prayer_share";
+const CHECKS = ["reflection", "prayer", "answer", "gratitude", "personal"] as const;
+export type ActivityBadgeAwardRetry = typeof CHECKS[number];
+type Scope = ActivityBadgeAwardRetry | "all";
+function isCheck(kind: unknown): kind is ActivityBadgeAwardRetry {
+  return CHECKS.some(value => value === kind);
+}
 type LocalPresentations = {
   pending: ActivityBadgeKey[];
   cached: ActivityBadgeKey[];
@@ -23,6 +28,50 @@ function uniqueKeys(value: unknown): ActivityBadgeKey[] {
   return Array.isArray(value) ? Array.from(new Set(value.filter(isActivityBadgeKey))) : [];
 }
 function validOwner(userId: string): boolean { return typeof userId === "string" && userId.trim().length > 0; }
+// The cutover snapshot never changes. Keep it separate from pending/ACK
+// state and scoped by owner, including when multiple requests finish out of order.
+const legacyRequests = new Map<string, Promise<ActivityBadgeKey[]>>();
+const legacyCache = new Map<string, ActivityBadgeKey[]>();
+const legacyStorageKey = (userId: string) => `roots_reward_presentations_legacy_199_${userId}`;
+function legacyKeys(value: unknown): ActivityBadgeKey[] {
+  if (!Array.isArray(value) || !value.every(key => isActivityBadgeKey(key) && key !== "badge_noah")) {
+    throw new Error("Invalid badge history");
+  }
+  return uniqueKeys(value);
+}
+function cacheLegacy(userId: string, value: unknown): ActivityBadgeKey[] {
+  const keys = legacyKeys(value);
+  legacyCache.set(userId, keys);
+  storageSet(legacyStorageKey(userId), JSON.stringify(keys));
+  return keys;
+}
+export function getCachedLegacyFaithBadges(userId: string): ActivityBadgeKey[] | null {
+  if (!validOwner(userId)) return null;
+  const cached = legacyCache.get(userId);
+  if (cached) return cached;
+  try {
+    const raw = storageGet(legacyStorageKey(userId));
+    if (!raw) return null;
+    const keys = legacyKeys(JSON.parse(raw));
+    legacyCache.set(userId, keys);
+    return keys;
+  } catch { return null; }
+}
+export async function readLegacyFaithBadges(supabase: SupabaseClient, userId: string): Promise<ActivityBadgeKey[]> {
+  if (!validOwner(userId)) throw new Error("Missing badge owner");
+  const cached = getCachedLegacyFaithBadges(userId);
+  if (cached) return cached;
+  const current = legacyRequests.get(userId);
+  if (current) return current;
+  const request = (async () => {
+    const { data, error } = await supabase.rpc("read_own_legacy_faith_badges", { p_user_id: userId });
+    if (error) throw error;
+    return cacheLegacy(userId, data);
+  })();
+  legacyRequests.set(userId, request);
+  try { return await request; }
+  finally { legacyRequests.delete(userId); }
+}
 function storageKey(userId: string): string { return `${ACTIVITY_BADGE_PRESENTATIONS_STORAGE_PREFIX}${userId}`; }
 function readLocal(userId: string): LocalPresentations {
   try {
@@ -33,8 +82,8 @@ function readLocal(userId: string): LocalPresentations {
       pending: uniqueKeys(value?.pending), cached: uniqueKeys(value?.cached),
       acknowledged: uniqueKeys(value?.acknowledged), syncedAcknowledged: uniqueKeys(value?.syncedAcknowledged),
       retryChecks: Array.isArray(value?.retryChecks)
-        ? Array.from(new Set(value.retryChecks.filter((item: unknown): item is ActivityBadgeAwardRetry => item === "qt_share" || item === "prayer_share"))) : [],
-      retryTokens: Object.fromEntries((["qt_share", "prayer_share"] as const)
+        ? Array.from(new Set(value.retryChecks.filter(isCheck))) : [],
+      retryTokens: Object.fromEntries(CHECKS
         .filter(kind => typeof value?.retryTokens?.[kind] === "string" && value.retryTokens[kind].length > 0)
         .map(kind => [kind, value.retryTokens[kind]])),
     };
@@ -154,12 +203,21 @@ export async function acknowledgeActivityBadges(
   catch { /* Keep the ACK outbox; a later restore/reconnect retries it. */ }
 }
 
-export function readActivityBadgeAwardRetries(userId: string): ActivityBadgeAwardRetry[] {
-  return validOwner(userId) ? readLocal(userId).retryChecks : [];
+type FaithReply = Awaited<ReturnType<typeof checkFaithBadges>>;
+const activeChecks = new Map<string, { started: number; promise: Promise<FaithReply> }>();
+// A navigation or foreground event is not a new saved activity. Only the
+// recovery path joins a recent check; separate real saves always run.
+export function activeFaithCheck(userId: string, scope: ActivityBadgeAwardRetry) {
+  const request = activeChecks.get(`${userId}:${scope}`);
+  return request && Date.now() - request.started < 8_000 ? request.promise : null;
+}
+export function readActivityBadgeAwardRetries(userId: string, skipActive = false): ActivityBadgeAwardRetry[] {
+  const pending = validOwner(userId) ? readLocal(userId).retryChecks : [];
+  return skipActive ? pending.filter(scope => !activeFaithCheck(userId, scope)) : pending;
 }
 function markRetry(userId: string, kind: ActivityBadgeAwardRetry, token: string, pending: boolean): void {
   const local = readLocal(userId);
-  // A delayed earlier success must not clear a newer failed share attempt.
+  // A delayed earlier success must not clear a newer failed badge check.
   if (!pending && local.retryTokens[kind] !== token) return;
   const retryChecks = local.retryChecks.filter(item => item !== kind);
   const retryTokens = { ...local.retryTokens };
@@ -167,31 +225,37 @@ function markRetry(userId: string, kind: ActivityBadgeAwardRetry, token: string,
   else delete retryTokens[kind];
   writeLocal(userId, { ...local, retryChecks, retryTokens });
 }
-async function checkShareAwards(supabase: SupabaseClient, userId: string, kind: ActivityBadgeAwardRetry): Promise<ActivityBadgeKey[]> {
-  if (!validOwner(userId)) return [];
-  // If this RPC fails or resolves after navigation, Home can retry the original criteria.
+// Counts are verified by the server, including for private entries. Only the
+// transition returned in awarded_badges may enqueue a popup. owned_badges
+// also contains old awards and the silent, one-time backfill from SQL 199.
+export async function syncFaithBadges(supabase: SupabaseClient, userId: string, scope: Scope) {
+  if (!validOwner(userId)) throw new Error("Missing badge owner");
+  const promise = checkFaithBadges(supabase, userId, scope);
+  if (scope === "all") return promise;
+  const id = `${userId}:${scope}`;
+  activeChecks.set(id, { started: Date.now(), promise });
+  try { return await promise; }
+  finally { if (activeChecks.get(id)?.promise === promise) activeChecks.delete(id); }
+}
+async function checkFaithBadges(supabase: SupabaseClient, userId: string, scope: Scope) {
   const token = `${++retryAttemptSequence}:${Math.random().toString(36).slice(2)}`;
-  markRetry(userId, kind, token, true);
-  const { data, error } = await supabase.rpc(kind === "qt_share" ? "award_own_qt_share_badges" : "award_own_prayer_share_badges", {
-    p_user_id: userId, p_include_partner_recipients: true,
-  });
+  if (scope !== "all") markRetry(userId, scope, token, true);
+  const { data, error } = await supabase.rpc("sync_own_faith_badges", { p_user_id: userId, p_scope: scope });
   if (error) throw error;
-  if (!data || typeof data !== "object" || Array.isArray(data) || !Array.isArray(data.awarded_badges)) {
-    throw new Error("Invalid activity badge award response");
+  if (!data || !Array.isArray(data.awarded_badges) || !Array.isArray(data.owned_badges)) {
+    throw new Error("Invalid faith badge response");
   }
-  const allowed = kind === "qt_share" ? ["badge_joseph", "badge_qt_bird", "badge_word_peace"] : ["badge_prayer_ember", "badge_prayer_warrior"];
-  const awarded = uniqueKeys(data?.awarded_badges).filter(key => allowed.includes(key));
-  const pending = recordActivityBadgeAwards(supabase, userId, awarded);
-  markRetry(userId, kind, token, false);
-  return pending;
+  // The same server reply classifies all prior holdings. Persist before
+  // enqueueing so a new popup never requires a second round-trip.
+  if (Array.isArray(data.legacy_badges)) cacheLegacy(userId, data.legacy_badges);
+  const owned = uniqueKeys(data.owned_badges).filter(key => key !== "badge_noah");
+  const newlyAwarded = uniqueKeys(data.awarded_badges).filter(key => owned.some(k => k === key));
+  const awarded = newlyAwarded.length ? recordActivityBadgeAwards(supabase, userId, newlyAwarded) : [];
+  if (scope !== "all") markRetry(userId, scope, token, false);
+  return { owned, awarded };
 }
-export function checkAndAwardQtShareBadges(supabase: SupabaseClient, userId: string): Promise<ActivityBadgeKey[]> {
-  return checkShareAwards(supabase, userId, "qt_share");
-}
-export function checkAndAwardPrayerShareBadges(supabase: SupabaseClient, userId: string): Promise<ActivityBadgeKey[]> {
-  return checkShareAwards(supabase, userId, "prayer_share");
-}
+
 export async function retryPendingActivityBadgeAwards(supabase: SupabaseClient, userId: string): Promise<ActivityBadgeKey[]> {
-  const results = await Promise.allSettled(readActivityBadgeAwardRetries(userId).map(kind => checkShareAwards(supabase, userId, kind)));
-  return uniqueKeys(results.flatMap(result => result.status === "fulfilled" ? result.value : []));
+  const results = await Promise.allSettled(readActivityBadgeAwardRetries(userId, true).map(kind => syncFaithBadges(supabase, userId, kind)));
+  return uniqueKeys(results.flatMap(result => result.status === "fulfilled" ? result.value.awarded : []));
 }
