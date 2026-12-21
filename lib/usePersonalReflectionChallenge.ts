@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase";
 import { getLocalDateString } from "@/lib/date";
 import { withQtDraftTimeout } from "@/lib/qtDraftSync";
 import {
+  JANUARY_PERSONAL_CHALLENGE,
   NOVEMBER_PERSONAL_CHALLENGE_ID,
   acknowledgePersonalChallengeAnnouncement,
   acknowledgePersonalChallengeReward,
@@ -30,6 +31,16 @@ type Snapshot = {
   ready: boolean;
   hasCard: boolean;
 };
+
+function isAnnouncementOpen(campaign: PersonalChallengeStatus | null, today: string) {
+  if (!campaign || today < campaign.announcementDate || today > campaign.endDate) return false;
+  if (campaign.challengeId === JANUARY_PERSONAL_CHALLENGE.id) {
+    // A December receipt can finish after local midnight or on app resume.
+    return today >= "2026-12-28" && today < JANUARY_PERSONAL_CHALLENGE.startDate
+      && today === getLocalDateString();
+  }
+  return campaign.challengeId !== NOVEMBER_PERSONAL_CHALLENGE_ID || today < campaign.startDate;
+}
 
 /** Optional campaign state never participates in core Home/progress readiness. */
 export function usePersonalReflectionChallenge({ userId, today, ready, completedQtRecordId }: {
@@ -114,15 +125,12 @@ export function usePersonalReflectionChallenge({ userId, today, ready, completed
             ? previous.announcementPending : false,
         }));
         const campaign = result.status;
-        // The November introduction closes when the challenge starts. The card
-        // handles on-demand details throughout the challenge.
-        if (campaign && today >= campaign.announcementDate && today <= campaign.endDate
-          && (campaign.challengeId !== NOVEMBER_PERSONAL_CHALLENGE_ID || today < campaign.startDate)) {
+        if (campaign && isAnnouncementOpen(campaign, today)) {
           try {
             const seen = await withQtDraftTimeout(readPersonalChallengeAnnouncementSeen(
               supabase, userId, campaign.challengeId,
             ), 6_000, "personal challenge announcement");
-            if (isCurrent() && seen !== null) {
+            if (isCurrent() && seen !== null && isAnnouncementOpen(campaign, today)) {
               setSnapshot(previous => previous.scope === scope && previous.status?.challengeId === campaign.challengeId
                 ? { ...previous, announcementPending: seen === false } : previous);
             }
@@ -184,7 +192,7 @@ export function usePersonalReflectionChallenge({ userId, today, ready, completed
     loading: !current?.hasCard && !cached && (!current || current.loading),
     error: current?.error ?? false,
     ready: current?.ready ?? false,
-    announcementPending: current?.announcementPending ?? false,
+    announcementPending: !!current?.announcementPending && isAnnouncementOpen(current.status, today),
     retry, acknowledgeAnnouncement, acknowledgeReward,
   };
 }
