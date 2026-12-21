@@ -176,7 +176,7 @@ export default function PrayerExperience({
   const [newPrayer, setNewPrayer] = useState("");
   const [saving, setSaving] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
-  const [celebration, setCelebration] = useState(false);
+  const [celebration, setCelebration] = useState<"created" | "answered" | null>(null);
   const { badgePopup, enqueueAwardedBadges, closeBadgePopup, resetBadgePopups } = useActivityBadgePopupQueue({
     userId,
     lang,
@@ -347,7 +347,7 @@ export default function PrayerExperience({
       return true;
     }
     if (celebration) {
-      setCelebration(false);
+      setCelebration(null);
       return true;
     }
     if (actionMenuPrayerId) {
@@ -382,7 +382,7 @@ export default function PrayerExperience({
 
   const closeRef = useRef(closeTopLayer);
   closeRef.current = closeTopLayer;
-  const modalOpen = isPopup || !!testimonyPrayerId || !!editId || showForm || showShareModal || showCreateSharePrompt || !!pendingDeletePrayerId || !!pendingRemovalId || !!badgePopup || celebration;
+  const modalOpen = isPopup || !!testimonyPrayerId || !!editId || showForm || showShareModal || showCreateSharePrompt || !!pendingDeletePrayerId || !!pendingRemovalId || !!badgePopup || !!celebration;
   usePrayerModalViewport(rootRef, modalOpen);
 
   useEffect(() => {
@@ -773,7 +773,7 @@ export default function PrayerExperience({
     setPendingRemovalId(null);
     setActionMenuPrayerId(null);
     resetBadgePopups();
-    setCelebration(false);
+    setCelebration(null);
     setNotice(null);
   }
 
@@ -1064,7 +1064,7 @@ export default function PrayerExperience({
       setShowForm(false);
       setShowCreateSharePrompt(false);
       setCreateShareTargets([]);
-      setCelebration(true);
+      setCelebration("created");
       observationPhase = "refresh";
       const createdPrayerToSelect = wideDesktop && insertedPrayer?.id
         ? { userId: awardUserId, id: String(insertedPrayer.id) }
@@ -1330,6 +1330,7 @@ export default function PrayerExperience({
       });
       if (!canPresentPrayerBadge(userId, awardRoute)) return;
       if (result.ok) {
+        setCelebration("answered");
         if (result.awardedBadges.length) enqueueAwardedBadges(result.awardedBadges, userId);
       } else {
         testimonyAttemptRef.current = result.attempt;
@@ -1883,14 +1884,29 @@ export default function PrayerExperience({
           {notice}
         </div>
       )}
-      {celebration && <Celebration
-        show={celebration}
+      {celebration === "answered" && (
+        <div lang={lang} role="dialog" aria-modal="true" aria-label={c("prayer_answered_message")}
+          tabIndex={-1} ref={node => node?.focus({ preventScroll: true })}
+          style={{ position: "fixed", inset: 0, zIndex: 255, wordBreak: "keep-all", textWrap: "balance" }}
+          onKeyDown={event => {
+            if (event.key === "Tab") { event.preventDefault(); event.stopPropagation(); }
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              if (!event.repeat) setCelebration(null);
+            }
+          }}>
+          <Celebration show message={c("prayer_answered_message")} subMessage={c("prayer_answered_sub")}
+            iconSrc="/icon-pray.webp" iconAlt={c("nav_prayer")} onClose={() => setCelebration(null)} />
+        </div>
+      )}
+      {celebration === "created" && <Celebration
+        show
         message={c("prayer_saved_message")}
         subMessage={c("prayer_saved_sub")}
         iconSrc="/icon-pray.webp"
         iconAlt={c("nav_prayer")}
         zIndex={isPopup ? 220 : undefined}
-        onClose={() => setCelebration(false)}
+        onClose={() => setCelebration(null)}
       />}
 
       {showCreateSharePrompt && (

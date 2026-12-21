@@ -7,6 +7,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useDesktopLayout } from "@/lib/desktopLayout";
@@ -18,6 +19,7 @@ import "./desktop-community.css";
 import "./group-challenge.css";
 import PrayerCardDeck, { type PrayerCardEntry } from "@/components/PrayerCardDeck";
 import CommunityPrayerTestimonyDialog from "@/components/CommunityPrayerTestimonyDialog";
+import Celebration from "@/components/Celebration";
 import type { PrayerTestimonyTarget } from "@/lib/savePrayerTestimony";
 import PrayerAddedFeedback, { type PrayerAddedEntry } from "@/components/PrayerAddedFeedback";
 import prayerFeedbackStyles from "@/components/PrayerAddedFeedback.module.css";
@@ -1148,7 +1150,10 @@ function CommunityPageContent() {
     addId: addReflectionNudgeStatusId,
     invalidateMembership: refreshNudgeMembership,
   } = useReflectionNudgeStatus(userId, tab, reflectionNudgeSendingKeys.length > 0);
-  const [answerPrayer, setAnswerPrayer] = useState<PrayerTestimonyTarget | null>(null);
+  // Keep the prayer-answer history entry and defer badges until the celebration closes.
+  const [answerPrayer, setAnswerPrayer] = useState<(PrayerTestimonyTarget & { celebrating?: boolean }) | null>(null);
+  const answerCelebrationRef = useRef<HTMLDivElement>(null);
+  const closingAnswerCelebration = useRef(false);
   const { badgePopup, enqueueAwardedBadges, closeBadgePopup } = useActivityBadgePopupQueue({ userId, lang, enabled: !answerPrayer });
 
   // 중보기도
@@ -1393,6 +1398,10 @@ function CommunityPageContent() {
 
   useAndroidBackHandler(() => {
     if (notificationDirectOpenPending) return true;
+    if (answerPrayer?.celebrating) {
+      dismissAnswerCelebration();
+      return true;
+    }
     // Photo is the topmost overlay. Closing it keeps the underlying QT open.
     if (photoViewer) {
       closePhotoViewer();
@@ -1988,6 +1997,25 @@ function CommunityPageContent() {
       setAnswerPrayer(null);
     }
   }
+
+  function dismissAnswerCelebration() {
+    // history.back() completes asynchronously. A second tap must not close the detail page.
+    if (closingAnswerCelebration.current) return;
+    closingAnswerCelebration.current = true;
+    closePrayerAnswer();
+  }
+
+  useEffect(() => {
+    closingAnswerCelebration.current = false;
+    if (!answerPrayer?.celebrating) return;
+    const previousFocus = document.activeElement;
+    answerCelebrationRef.current?.focus({ preventScroll: true });
+    return () => {
+      if (document.activeElement === document.body && previousFocus instanceof HTMLElement && previousFocus.isConnected) {
+        previousFocus.focus({ preventScroll: true });
+      }
+    };
+  }, [answerPrayer]);
 
   useEffect(() => {
     if (prayerAdded && !badgePopup) pushCommunityModalHistory("prayer-added");
@@ -6610,14 +6638,29 @@ function CommunityPageContent() {
             <button type="button" onClick={() => setPrayerJoinError(null)} aria-label={prayerCardText.close}><X size={18} /></button>
           </div>
         )}
-        {answerPrayer && userId && answerPrayer.user_id === userId && (
+        {answerPrayer && userId && answerPrayer.user_id === userId && (answerPrayer.celebrating ? createPortal(
+          <div lang={lang} ref={answerCelebrationRef} tabIndex={-1} role="dialog" aria-modal="true"
+            aria-label={c("prayer_answered_message")}
+            style={{ position: "fixed", inset: 0, zIndex: 255, wordBreak: "keep-all", textWrap: "balance" }}
+            onKeyDown={event => {
+              if (event.key === "Tab") event.preventDefault();
+              if (event.key === "Escape" || event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                event.stopPropagation();
+                if (!event.repeat) dismissAnswerCelebration();
+              }
+            }}>
+            <Celebration show message={c("prayer_answered_message")} subMessage={c("prayer_answered_sub")}
+              iconSrc="/icon-pray.webp" iconAlt={c("nav_prayer")} onClose={dismissAnswerCelebration} />
+          </div>, document.body,
+        ) : (
           <CommunityPrayerTestimonyDialog key={answerPrayer.id} prayer={answerPrayer} userId={userId} lang={lang}
             savingRef={prayerAnswerSaving} onClose={closePrayerAnswer} onAwarded={enqueueAwardedBadges}
             onSaved={() => {
-              closePrayerAnswer();
+              setAnswerPrayer(current => current === answerPrayer ? { ...current, celebrating: true } : current);
               void refreshCommunityPrayerRows();
             }} />
-        )}
+        ))}
         {photoViewer && (
           <PhotoViewerModal
             src={photoViewer.src}
