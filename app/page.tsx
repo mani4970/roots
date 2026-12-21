@@ -25,12 +25,13 @@ import HomeProfileWait, { retryPendingImages } from "@/components/HomeProfileWai
 import TabLoadingScreen, { preparingTabClass, tabBodyClass, useTabReveal } from "@/components/TabLoadingScreen";
 import { isChristmasLoadingDate } from "@/lib/christmasLoading";
 import AdventHomeTile from "@/components/AdventHomeTile";
-import { AdventCalendarDialog, AdventGiftDialog } from "@/components/AdventCalendarDialogs";
+import { AdventCalendarDialog, AdventFinishDialog, AdventGiftDialog } from "@/components/AdventCalendarDialogs";
 import AdventAnnouncementPopup from "@/components/AdventAnnouncementPopup";
 import { AdventHomeStar, AdventSnow } from "@/components/AdventWeather";
 import { useAdventCalendar } from "@/lib/useAdventCalendar";
 import { useAdventAnnouncement } from "@/lib/useAdventAnnouncement";
 import { useAdventGiftReminder } from "@/lib/useAdventGiftReminder";
+import { useAdventFinish2026 } from "@/lib/useAdventFinish2026";
 import { useYearVerse2027 } from "@/lib/useYearVerse2027";
 import CompanionAcceptedPopup from "@/components/CompanionAcceptedPopup";
 import MessengerShareAnnouncementPopup from "@/components/MessengerShareAnnouncementPopup";
@@ -2131,7 +2132,13 @@ export default function HomePage() {
       && (!messengerShareAnnouncementEligible || messengerCheckedFor === profile?.id),
     blocked: otherHomePopupOpen,
   });
-  const homeShopEntryBlocked = otherHomePopupOpen || giftReminder.visible;
+  const adventFinish = useAdventFinish2026(
+    homePopupsReady && verifiedHomeWalletUser.current === profile.id ? profile.id : null,
+    challengeLocalDate,
+    adventNoticeReady && !otherHomePopupOpen && !giftReminder.visible
+      && (!messengerShareAnnouncementEligible || messengerCheckedFor === profile?.id),
+  );
+  const homeShopEntryBlocked = otherHomePopupOpen || giftReminder.visible || adventFinish.visible;
 
   useAndroidBackHandler(() => {
     if (visibleRequiredUpdatePrompt) {
@@ -2507,6 +2514,13 @@ export default function HomePage() {
         </p>
         {personalChallenge.error && <button type="button" className="btn-sage" onClick={personalChallenge.retry}>{dashboardText.retry}</button>}
       </HomeHubDialog>
+      {adventFinish.visible && (
+        <AdventFinishDialog lang={lang} onClose={adventFinish.dismiss}
+          onViewBadge={() => {
+            adventFinish.dismiss();
+            router.push("/profile?openSpecialBadges=1#special-badges");
+          }} />
+      )}
       {advent.visible && (
         <AdventCalendarDialog lang={lang}
           open={advent.panel?.kind === "calendar" && !visibleRequiredUpdatePrompt}
@@ -2589,7 +2603,8 @@ export default function HomePage() {
               : generalHomePopupsAllowed && !personalCampaignPopupBlocked && personalChallenge.ready
               && announcementRewardChecksReadyFor === profile.id
               && !visiblePersonalChallengeReward && !visiblePersonalChallengeAnnouncement
-              && !visibleMessengerShareAnnouncement && !visibleAdventAnnouncement && !giftReminder.visible} />
+              && !visibleMessengerShareAnnouncement && !visibleAdventAnnouncement && !giftReminder.visible
+              && !adventFinish.visible} />
         </Suspense>
       )}
 
@@ -2788,7 +2803,7 @@ export default function HomePage() {
             character={verifiedHomeWalletUser.current === profile.id && (
               <HomeLoveHeartShop key={profile.id} userId={profile.id} lang={lang}
                 blocked={homeShopEntryBlocked}
-                rewardVersion={`${advent.claimed.size}:${challengeRewardQueue.length}:${personalChallenge.rewards.length}`}
+                rewardVersion={`${advent.claimed.size}:${challengeRewardQueue.length}:${personalChallenge.rewards.length}${adventFinish.credited ? ":advent-finish" : ""}`}
                 onOpen={() => router.push("/profile?openHeartShop=1")}>
                 <HomeCharacterPreview
                   ownerId={profile.id}

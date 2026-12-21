@@ -476,3 +476,52 @@ export function AdventGiftDialog({
     </HomeHubDialog>
   );
 }
+
+const FINISH_COPY = {
+  ko: {
+    title: "아드벤트 캘린더 완주!",
+    blessing: "예수님의 탄생을 기다리며 24일간 매일 말씀과 함께한 당신을 축복합니다!",
+    reward: "스페셜 배지와 하트 30개를\n선물 받았어요!",
+  },
+  en: {
+    title: "Advent Calendar complete!",
+    blessing: "May God bless you for spending all 24 days in his Word as you awaited Jesus’ birth!",
+    reward: "You received a special badge and 30 hearts!",
+  },
+  de: {
+    title: "Adventskalender geschafft!",
+    blessing: "Gott segne dich! Du hast dich an allen 24 Tagen mit seinem Wort auf Jesu Geburt vorbereitet.",
+    reward: "Du hast ein besonderes Abzeichen und 30 Herzen erhalten!",
+  },
+  fr: {
+    title: "Calendrier de l’Avent terminé !",
+    blessing: "Que Dieu te bénisse pour ces 24 jours passés dans sa Parole en attendant la naissance de Jésus !",
+    reward: "Tu as reçu un badge spécial et 30 cœurs !",
+  },
+  es: {
+    title: "¡Calendario de Adviento completado!",
+    blessing: "¡Que Dios te bendiga por haber pasado los 24 días en su Palabra esperando el nacimiento de Jesús!",
+    reward: "¡Has recibido una insignia especial y 30 corazones!",
+  },
+} satisfies Record<Lang, { title: string; blessing: string; reward: string }>;
+
+// Only rendered after the automatic reward has committed. Neither action pays it.
+export function AdventFinishDialog({ lang, onClose, onViewBadge }: Pick<GiftProps, "lang" | "onClose" | "onViewBadge">) {
+  const copy = FINISH_COPY[lang];
+  return (
+    <HomeHubDialog open title={copy.title} closeLabel={t("close", lang)} hideTitle onClose={onClose}
+      backdropDecoration={<div className={styles.celebration}><AdventGiftFireworks /></div>}>
+      <div lang={lang}>
+        <p aria-hidden="true" className={styles.giftTitle} style={{ textWrap: "balance" }}>{copy.title}</p>
+        <div className={styles.gift} data-advent-reward="badge">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img className={styles.completed} src={`${ADVENT_ASSETS}/calendar.webp`} width={1296} height={1536}
+            style={{ width: "min(100%, 35dvh)" }} alt={GIFT_COPY[lang].completedArt} />
+          <p className={styles.blessing} style={{ textWrap: "balance" }}>{copy.blessing}</p>
+          <p className={styles.rewardName} style={{ whiteSpace: "pre-line", textWrap: "balance", wordBreak: "keep-all" }}>{copy.reward}</p>
+          <button type="button" className="btn-sage" onClick={onViewBadge}>{GIFT_COPY[lang].viewBadge}</button>
+        </div>
+      </div>
+    </HomeHubDialog>
+  );
+}
