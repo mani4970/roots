@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { ADVENT_ASSETS, ADVENT_TILE_DAYS, getAdventItemName, type AdventItemReward, type AdventReward } from "@/lib/adventCalendar";
 import type { RootsAvatarType } from "@/lib/avatar";
 import { translateBibleRef } from "@/lib/bibleBooks";
@@ -324,6 +324,7 @@ export function AdventCalendarDialog({
 
 type GiftProps = {
   open: boolean;
+  contentRef?: Ref<HTMLDivElement>;
   day: number;
   lang: Lang;
   reward: AdventReward | null;
@@ -336,7 +337,7 @@ type GiftProps = {
 };
 
 export function AdventGiftDialog({
-  open, day, lang, reward, celebrate, avatarType = "rootsman", onClose, onViewBadge, onViewItem, onViewHearts,
+  open, day, lang, reward, celebrate, avatarType = "rootsman", onClose, onViewBadge, onViewItem, onViewHearts, contentRef,
 }: GiftProps) {
   const copy = GIFT_COPY[lang];
   const [feedback, setFeedback] = useState<"saveError" | "shareError" | "savedPhotos" | "savedFiles" | "downloadStarted" | "photoPermission" | "saveUpdate" | "saveBusy" | null>(null);
@@ -425,7 +426,7 @@ export function AdventGiftDialog({
   return (
     <HomeHubDialog open={open && reward != null} title={title} closeLabel={t("close", lang)} hideTitle onClose={onClose} busy={saving}
       backdropDecoration={celebrate && <div className={styles.celebration}><AdventGiftFireworks key={day} /></div>}>
-      <div lang={lang}>
+      <div ref={contentRef} lang={lang}>
         <p aria-hidden="true" className={styles.giftTitle}>{title}</p>
         <div className={styles.gift} data-advent-reward={reward?.type}>
           {reward?.type === "hearts" && (
@@ -506,12 +507,21 @@ const FINISH_COPY = {
 } satisfies Record<Lang, { title: string; blessing: string; reward: string }>;
 
 // Only rendered after the automatic reward has committed. Neither action pays it.
-export function AdventFinishDialog({ lang, onClose, onViewBadge }: Pick<GiftProps, "lang" | "onClose" | "onViewBadge">) {
+export function AdventFinishDialog({ lang, reward, onClose, onViewBadge, onViewHearts, contentRef }:
+  Pick<GiftProps, "lang" | "onClose" | "onViewBadge" | "onViewHearts"> &
+  { reward: "badge" | "hearts"; contentRef: Ref<HTMLDivElement> }) {
+  if (reward === "hearts") {
+    return (
+      <AdventGiftDialog open celebrate day={24} lang={lang} reward={{ type: "hearts", count: 15 }}
+        contentRef={contentRef} onClose={onClose} onViewHearts={onViewHearts}
+        onViewBadge={onViewBadge} onViewItem={onClose} />
+    );
+  }
   const copy = FINISH_COPY[lang];
   return (
     <HomeHubDialog open title={copy.title} closeLabel={t("close", lang)} hideTitle onClose={onClose}
       backdropDecoration={<div className={styles.celebration}><AdventGiftFireworks /></div>}>
-      <div lang={lang}>
+      <div ref={contentRef} lang={lang}>
         <p aria-hidden="true" className={styles.giftTitle} style={{ textWrap: "balance" }}>{copy.title}</p>
         <div className={styles.gift} data-advent-reward="badge">
           {/* eslint-disable-next-line @next/next/no-img-element */}

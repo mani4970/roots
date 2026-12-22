@@ -2607,11 +2607,14 @@ export default function HomePage() {
         </p>
         {personalChallenge.error && <button type="button" className="btn-sage" onClick={personalChallenge.retry}>{dashboardText.retry}</button>}
       </HomeHubDialog>
-      {adventFinish.visible && (
-        <AdventFinishDialog lang={lang} onClose={adventFinish.dismiss}
+      {adventFinish.visible && adventFinish.reward && (
+        <AdventFinishDialog lang={lang} reward={adventFinish.reward}
+          contentRef={adventFinish.contentRef} onClose={adventFinish.dismiss}
+          onViewHearts={() => {
+            if (adventFinish.dismiss()) router.push("/profile?openHeartShop=1");
+          }}
           onViewBadge={() => {
-            adventFinish.dismiss();
-            router.push("/profile?openSpecialBadges=1#special-badges");
+            if (adventFinish.dismiss()) router.push("/profile?openSpecialBadges=1#special-badges");
           }} />
       )}
       {advent.visible && (
