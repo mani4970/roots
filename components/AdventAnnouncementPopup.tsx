@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import type { RefObject } from "react";
 import HomeHubDialog from "@/components/HomeHubDialog";
 import { ADVENT_ASSETS } from "@/lib/adventCalendar";
 import { t, type Lang } from "@/lib/i18n";
@@ -62,15 +63,16 @@ type Props = {
   lang: Lang;
   onClose: () => void;
   onOpenCalendar?: () => void;
+  reminderRef?: RefObject<HTMLDivElement>;
 };
 
-export default function AdventAnnouncementPopup({ open, lang, onClose, onOpenCalendar }: Props) {
+export default function AdventAnnouncementPopup({ open, lang, onClose, onOpenCalendar, reminderRef }: Props) {
   const copy = onOpenCalendar ? REMINDER[lang] : COPY[lang];
 
   return (
     <HomeHubDialog open={open} title={copy.title} closeLabel={t("close", lang)}
       onClose={onClose} compact hideTitle>
-      <div className={styles.notice} lang={lang}>
+      <div className={styles.notice} lang={lang} ref={onOpenCalendar ? reminderRef : undefined}>
         <p className={styles.title} aria-hidden="true">{copy.title}</p>
         <p className={styles.body}>{copy.body}</p>
         <Image className={styles.calendar} src={`${ADVENT_ASSETS}/calendar.webp`}

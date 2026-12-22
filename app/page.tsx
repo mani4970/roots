@@ -2218,10 +2218,11 @@ export default function HomePage() {
     || !!visibleChallengeReward || !!visiblePersonalChallengeReward || visiblePersonalChallengeAnnouncement
     || visibleMessengerShareAnnouncement || visibleAdventAnnouncement || visibleYearVerse;
   const giftReminder = useAdventGiftReminder({
-    userId: homePopupsReady && generalHomePopupsAllowed && activityPresentationsReady ? profile.id : null,
+    userId: homePopupsReady && generalHomePopupsAllowed ? profile.id : null,
     date: challengeLocalDate, visit: advent.reminderVisit, hasUnopened: advent.hasUnopened,
-    ready: advent.reminderReady && adventNoticeReady
+    ready: activityPresentationsReady && advent.reminderReady && adventNoticeReady
       && (!messengerShareAnnouncementEligible || messengerCheckedFor === profile?.id),
+    welcomeBack: visibleWelcomeBack,
     blocked: otherHomePopupOpen,
   });
   const adventFinish = useAdventFinish2026(
@@ -2709,6 +2710,7 @@ export default function HomePage() {
       </ObservationPopup>
 
       <AdventAnnouncementPopup open={visibleAdventAnnouncement || giftReminder.visible} lang={lang}
+        reminderRef={giftReminder.reminderRef}
         onClose={giftReminder.visible ? giftReminder.dismiss : adventAnnouncement.dismiss}
         onOpenCalendar={giftReminder.visible ? () => { giftReminder.dismiss(); advent.open(); } : undefined} />
 
