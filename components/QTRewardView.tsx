@@ -66,7 +66,7 @@ function BadgeFireworks() {
   return <canvas aria-hidden="true" ref={ref} className={styles.fireworks} />;
 }
 
-function DailyHeart({ lang }: { lang: Lang }) {
+export function RewardHeart({ label }: { label: string }) {
   return (
     <div role="status" className={styles.heart}>
       <svg aria-hidden="true" viewBox="0 0 24 22">
@@ -74,7 +74,7 @@ function DailyHeart({ lang }: { lang: Lang }) {
         <path fill="#ffd457" d="M5 2h5v2h4V2h5v2h3v7h-3v3h-3v3h-3v2h-2v-2H8v-3H5v-3H2V6h3z" />
         <path fill="#fff5c3" d="M5 4h4v2H6v4H4V6h1z" />
       </svg>
-      {t("qt_complete_heart_earned", lang).replace(/^💛\s*/, "")}
+      {label}
     </div>
   );
 }
@@ -139,10 +139,14 @@ function subscribeToRewardLayout(update: () => void) {
   };
 }
 
+export function useQTRewardColumns() {
+  return useSyncExternalStore(subscribeToRewardLayout, getRewardColumnsSnapshot, () => false);
+}
+
 /** Display only. The caller supplies earned items, handles acknowledgement and owns the Home transition. */
 export default function QTRewardView({ step, lang, avatarType, heart, notice, shareRecord, onNext, last, busy }: Props) {
   const complete = step.kind === "complete";
-  const columns = useSyncExternalStore(subscribeToRewardLayout, getRewardColumnsSnapshot, () => false);
+  const columns = useQTRewardColumns();
   const [sharing, setSharing] = useState(false);
   const { label, title, msg } = getQtRewardCopy(step, avatarType, lang);
   const identity = step.kind === "badge" ? step.key : step.kind === "complete" ? step.kind : step.kind + step.days;
@@ -163,7 +167,7 @@ export default function QTRewardView({ step, lang, avatarType, heart, notice, sh
                   {label && <div className={styles.kicker}><LabelIcon step={step} />{label}</div>}
                   <h1>{title}</h1>
                   <p className={styles.desc}>{msg}</p>
-                  {complete && heart && <DailyHeart lang={lang} />}
+                  {complete && heart && <RewardHeart label={t("qt_complete_heart_earned", lang).replace(/^💛\s*/, "")} />}
                 </div>
               </div>
               {complete && notice && <p className={styles.notice} role="status">{notice}</p>}

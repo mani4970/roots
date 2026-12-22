@@ -5,6 +5,7 @@ import { App } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
 import { createClient } from "@/lib/supabase";
 import { getLocalDateString } from "@/lib/date";
+import { needsJanuaryFirstCheck } from "@/lib/januaryChallengeEntry";
 import { withQtDraftTimeout } from "@/lib/qtDraftSync";
 import {
   JANUARY_PERSONAL_CHALLENGE,
@@ -13,6 +14,8 @@ import {
   acknowledgePersonalChallengeReward,
   flushPersonalChallengeCompletions,
   getPersonalChallengeCompletionRevision,
+  hasUnsentJanuaryCompletion,
+  personalChallengeRewardSeen,
   readPersonalChallengeAnnouncementSeen,
   readCachedPersonalChallengeStatus,
   recordPersonalChallengeReflectionCompletedBestEffort,
@@ -65,11 +68,27 @@ export function usePersonalReflectionChallenge({ userId, today, ready, completed
     let running = false;
     let rerun = false;
     let firstRefresh = true;
+    let retries = 0;
+    let retryTimer: number | undefined;
+    const afterJanuary = today > JANUARY_PERSONAL_CHALLENGE.endDate;
+    // A disconnected response can still have committed on the server. Re-read
+    // through the same idempotent sync, never through an extra credit path.
+    const scheduleRetry = () => {
+      if (!afterJanuary || retries >= 2 || retryTimer !== undefined || !isCurrent()) return false;
+      if (!needsJanuaryFirstCheck(userId, today) && !hasUnsentJanuaryCompletion(userId)) return false;
+      retryTimer = window.setTimeout(() => {
+        retryTimer = undefined;
+        void refresh();
+      }, retries++ === 0 ? 500 : 3000);
+      // Allow the short first retry inside the existing visual deadline.
+      return retries === 1;
+    };
     let listener: { remove: () => Promise<void> } | null = null;
-    const isCurrent = () => !cancelled && currentScope.current === scope;
+    const isCurrent = () => !cancelled && currentScope.current === scope && getLocalDateString() === today;
     const refresh = async () => {
       if (!isCurrent() || document.visibilityState === "hidden") return;
       if (running) { rerun = true; return; }
+      if (retryTimer !== undefined) { window.clearTimeout(retryTimer); retryTimer = undefined; }
       running = true;
       const resetReadiness = firstRefresh;
       firstRefresh = false;
@@ -80,8 +99,9 @@ export function usePersonalReflectionChallenge({ userId, today, ready, completed
           error: false, announcementPending: false, ready: false, hasCard: !!cached,
         };
         return {
-          ...current, loading: !current.hasCard, error: false,
-          ...(resetReadiness ? { ready: false, rewards: [], announcementPending: false } : {}),
+          ...current, loading: !current.hasCard, error: afterJanuary && current.error,
+          ...(resetReadiness && !(afterJanuary && current.rewards.length)
+            ? { ready: false, rewards: [], announcementPending: false } : {}),
         };
       });
       try {
@@ -104,7 +124,7 @@ export function usePersonalReflectionChallenge({ userId, today, ready, completed
         const firstStatus = result.status;
         setSnapshot(previous => previous.scope === scope
           ? {
-            ...previous, status: firstStatus, hasCard: true, loading: false, error: false,
+            ...previous, status: firstStatus, hasCard: true, loading: false, error: afterJanuary && previous.error,
             announcementPending: !!firstStatus && previous.status?.challengeId === firstStatus.challengeId
               ? previous.announcementPending : false,
           }
@@ -118,9 +138,14 @@ export function usePersonalReflectionChallenge({ userId, today, ready, completed
         if (!isCurrent()) return;
         // Publish the card/rewards first. The optional campaign receipt read
         // has its own bounded request and cannot delay their display.
+        // An acknowledgement may race the outbox recovery awaited above.
+        const rewards = result.rewards.filter(row => !personalChallengeRewardSeen(userId, row.awardId));
+        const pending = afterJanuary && hasUnsentJanuaryCompletion(userId);
+        const quickRetry = pending && scheduleRetry();
+        if (!pending) retries = 0;
         setSnapshot(previous => ({
-          scope, status: result.status, rewards: result.rewards,
-          loading: false, error: false, ready: true, hasCard: true,
+          scope, status: result.status, rewards,
+          loading: false, error: pending, ready: !quickRetry || rewards.length > 0, hasCard: true,
           announcementPending: !!result.status && previous.scope === scope && previous.status?.challengeId === result.status.challengeId
             ? previous.announcementPending : false,
         }));
@@ -140,10 +165,11 @@ export function usePersonalReflectionChallenge({ userId, today, ready, completed
         }
       } catch (error) {
         if (isCurrent()) {
+          const quickRetry = scheduleRetry();
           console.warn("개인 묵상 챌린지 확인 실패:", error);
           setSnapshot(previous => ({
             ...(previous.scope === scope ? previous : { scope, status: null, rewards: [], announcementPending: false, hasCard: false }),
-            loading: false, error: true, ready: true,
+            loading: false, error: true, ready: !quickRetry || (previous.scope === scope && previous.ready),
           }));
         }
       } finally {
@@ -162,6 +188,7 @@ export function usePersonalReflectionChallenge({ userId, today, ready, completed
     }
     return () => {
       cancelled = true;
+      window.clearTimeout(retryTimer);
       window.removeEventListener("online", onVisible);
       document.removeEventListener("visibilitychange", onVisible);
       if (listener) void listener.remove();
@@ -178,7 +205,9 @@ export function usePersonalReflectionChallenge({ userId, today, ready, completed
 
   const acknowledgeReward = useCallback((reward: PersonalChallengeReward) => {
     if (!userId || snapshot.scope !== scope) return;
-    void acknowledgePersonalChallengeReward(createClient(), userId, reward);
+    if (!personalChallengeRewardSeen(userId, reward.awardId)) {
+      void acknowledgePersonalChallengeReward(createClient(), userId, reward);
+    }
     setSnapshot(previous => previous.scope === scope
       ? { ...previous, rewards: previous.rewards.filter(row => row.awardId !== reward.awardId) }
       : previous);

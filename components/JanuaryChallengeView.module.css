@@ -1,0 +1,286 @@
+/* Reuse the QT screen, safe areas and grid. Scope every override to January. */
+.challenge .body {
+  --view-gap: 9px;
+  --view-row: 44px;
+  isolation: isolate;
+}
+.challenge:not(.columns)[data-january-challenge="reward"] .body {
+  padding-bottom: max(12px, calc(var(--safe-area-bottom) + 6px), var(--native-bottom-system-bar));
+}
+.challenge:not(.columns) .content { overflow-x: clip; }
+.challenge:not(.columns) .copy { margin-top: clamp(32px, 6.25cqh, 57px); }
+.challenge:not(.columns)[data-january-challenge="reward"] .copy { margin-top: clamp(20px, 4cqh, 38px); }
+.challenge .copy { animation: none; }
+.challenge .copy h1 { font-size: clamp(21px, 6.85cqw, 30px); letter-spacing: -.055em; font-weight: 800; }
+.challenge .desc { font-size: clamp(14px, 4.05cqw, 18px); font-weight: 500; line-height: 1.55; }
+.challenge .kicker {
+  letter-spacing: -.025em;
+  font-size: clamp(13px, 3.8cqw, 16px);
+  font-weight: 700;
+  max-width: 90%;
+  text-wrap: balance;
+  position: relative;
+  z-index: 3;
+}
+.challenge:not(.columns):not([data-january-challenge="reward"]) .kicker { margin-bottom: clamp(15px, 3.4cqh, 32px); }
+.challenge[data-january-challenge="reward"] .kicker { color: #8a5c1f; background: #fff0d0; }
+.placeholder { color: var(--sage-dark); width: 40%; height: auto; }
+.challenge .badge { width: 86%; height: 99%; animation: pulse 360ms ease-in-out; }
+.challenge .hearts { display: flex; justify-content: center; }
+.challenge .hearts > div {
+  line-height: 1.36;
+  letter-spacing: -.025em;
+  font-size: clamp(15px, 4.4cqw, 18px);
+  animation: none;
+}
+.challenge .hearts svg { animation: heartbeat 320ms 85ms ease-in-out; }
+@keyframes pulse { 50% { transform: scale(1.037); } }
+@keyframes heartbeat { 50% { transform: scale(1.19); } }
+
+/* The value occupies its final width from the first frame. Never animate or wrap 10. */
+.meter {
+  width: min(85cqw, 375px);
+  position: relative;
+  display: grid;
+  justify-items: center;
+  isolation: isolate;
+  container-type: inline-size;
+}
+.bursts {
+  z-index: -1;
+  position: absolute;
+  top: 20%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 119%;
+  aspect-ratio: 1.39;
+  pointer-events: none;
+  mask-image: linear-gradient(180deg, transparent 1%, #000 10%, #000 77%, transparent 99%);
+}
+.figures {
+  font-family: "Inter", ui-rounded, "Avenir Next", Arial, sans-serif;
+  display: flex;
+  align-items: baseline;
+  font-size: clamp(70px, min(31cqw, 14.7cqh), 114px);
+  font-weight: 800;
+  color: #47764c;
+  gap: .1em;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.064em;
+  width: max-content;
+}
+.figures, .figures > *, .slot::before, .slot span {
+  white-space: nowrap;
+  word-break: normal;
+  overflow-wrap: normal;
+  hyphens: none;
+  flex: none;
+  min-inline-size: max-content;
+  line-height: 1;
+}
+.slot { display: inline-grid; grid-template: auto / max-content; justify-items: center; align-items: baseline; }
+.slot::before, .slot span { grid-area: 1 / 1; display: block; }
+.slot::before { content: attr(data-reserve); visibility: hidden; }
+.slot span { transform-origin: center 75%; text-shadow: 0 .032em #d9e6d3; -webkit-text-stroke: .014em; }
+.challenge[data-january-challenge="progress"] .slot span { animation: count 540ms 540ms ease-in-out; }
+@keyframes count {
+  26% { transform: scale(.90); opacity: .14; }
+  62% { transform: scale(1.13) translateY(-.015em); }
+}
+.slash {
+  color: #9db497;
+  font-size: .57em;
+  font-weight: 500;
+  align-self: center;
+  transform: translateY(7%) scaleX(.9);
+  margin-inline: .085em .07em;
+  letter-spacing: 0;
+}
+.den { font-size: .6em; font-weight: 750; color: #758e71; transform: translateY(-.065em); }
+.glints, .flecks { position: absolute; inset: 0; pointer-events: none; }
+.glints { z-index: -1; }
+.spark { position: absolute; height: auto; color: #91b77c; }
+.spark:nth-child(3n+1), .flecks .spark:nth-child(odd) { color: #e7b040; }
+.glints .spark { animation: shine 1.95s ease-in-out 3; }
+.challenge[data-january-challenge="complete"] .glints { opacity: .52; }
+@keyframes shine {
+  0%, 100% { transform: rotate(14deg); }
+  50% { opacity: .68; transform: rotate(-14deg) scale(.68); }
+}
+
+/* One cell plus the intervening gap. Keep the first day's sprout within the bar. */
+.rail {
+  --stride: 10.139cqw;
+  --start: 340ms;
+  --hop: 490ms;
+  --paint: 470ms;
+  --fill: 385ms;
+  --beat: 670ms;
+  --check: 820ms;
+  width: 100%;
+  margin-top: clamp(36px, 14.7cqw, 60px);
+  height: clamp(14px, 5.9cqw, 23px);
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 1.39%;
+}
+.challenge[data-january-challenge="complete"] .rail {
+  --start: 0ms;
+  --hop: 292ms;
+  --paint: 77ms;
+  --fill: 229ms;
+  --beat: 196ms;
+  --check: 286ms;
+}
+.cell, .today {
+  position: relative;
+  background: #e4e9dc;
+  box-shadow: 0 2.5px #d7ddcd inset;
+  border-radius: clamp(4px, 1.88cqw, 7px);
+}
+.cell > span, .today > span {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #729c68;
+  box-shadow: inset 0 -3px rgba(38,77,33,.22);
+}
+.today {
+  transform-origin: center bottom;
+  animation: lift var(--hop) var(--beat) ease-in-out;
+}
+.today > span {
+  background: #568954;
+  transform-origin: left center;
+  animation: fill var(--fill) var(--paint) ease-in-out both;
+}
+.sprout {
+  height: 210%;
+  aspect-ratio: 1;
+  position: absolute;
+  left: 50%;
+  bottom: 96%;
+  transform-origin: center 90%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  animation: hop var(--hop) var(--start) ease-in-out both;
+}
+.sprout[data-first="true"] { --stride: 0px; }
+.today .tick {
+  position: absolute;
+  width: 54%;
+  height: 70%;
+  left: 23%;
+  top: 8%;
+  color: #fffdf1;
+  stroke-width: 3.3;
+  animation: stamp 230ms var(--check) ease-out both;
+}
+.flecks .spark {
+  left: 30%;
+  top: 25%;
+  width: 41%;
+  opacity: 0;
+  animation: scatter 540ms var(--check) ease-out;
+}
+@keyframes hop {
+  0% { transform: translateX(calc(-50% - var(--stride))); }
+  50% { transform: translate(calc(-50% - var(--stride) / 2), -26%) scale(1.08); }
+}
+@keyframes fill { from { transform: scaleX(0); } }
+@keyframes lift { 50% { transform: translateY(-2px) scaleY(1.15); } }
+@keyframes stamp { 0% { transform: scale(0); } 70% { transform: scale(1.22); } }
+@keyframes scatter {
+  0% { transform: scale(.3); }
+  25% { opacity: 1; }
+  100% { transform: translateY(calc(-1.25 * var(--stride))) scale(.45); }
+}
+
+/* Only the next-day standalone award has a second row. In the QT sequence,
+   inherit the same button grid and bottom inset as the surrounding steps. */
+.actions {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 100%;
+  grid-template-rows: auto var(--view-row);
+  row-gap: var(--view-gap);
+  justify-items: center;
+}
+.challenge button { font-family: inherit; cursor: pointer; }
+.challenge .actions .next { grid-area: 1 / 1; }
+.viewBadge {
+  grid-area: 2 / 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: clamp(15px, 4cqw, 17px);
+  line-height: 1.26;
+  letter-spacing: -.03em;
+  font-weight: 700;
+  color: #4a714e;
+  background: none;
+  border: 0;
+  border-radius: 12px;
+  min-width: 145px;
+  width: fit-content;
+  padding: 0 20px;
+}
+.viewBadge svg { width: 1.04em; height: 1.04em; stroke-width: 2.5; margin-right: -.45em; }
+.viewBadge:hover, .viewBadge:focus-visible { background: var(--surface-sage-selected); }
+.columns .actions { grid-area: 4 / 2; align-self: end; max-width: var(--button-width); }
+.columns .viewBadge { font-size: clamp(14px, 4vh, 17px); }
+.columns .meter { width: min(96cqw, 75cqh, 396px); max-width: 96%; }
+.columns .copy h1 { font-size: clamp(18px, min(3.35vw, 6.7vh), 30px); }
+.columns .copy .desc { font-size: clamp(14px, min(2.2vw, 4.3vh), 17px); }
+.columns .kicker { font-size: clamp(12.5px, 3.75vh, 16px); max-width: 100%; }
+@media (min-height: 701px) {
+  .columns .copy h1 { font-size: 32px; }
+  .columns .copy .desc { font-size: 18px; }
+}
+@media (min-width: 960px) and (min-height: 500px) and (orientation: landscape) {
+  .columns .meter { width: min(92cqw, 366px); }
+  .columns .figures { font-size: min(30cqw, 28cqh); }
+  /* A standalone award can appear before the native Home sidebar normalizes body zoom. */
+  :global(html[data-native-platform="ios"][data-native-form-factor="tablet"]:not([data-roots-desktop="wide"])) .columns[data-january-challenge="reward"] {
+    zoom: calc(1 / var(--roots-tablet-zoom, 1));
+  }
+}
+@media (max-height: 499px) {
+  .columns[data-january-challenge="reward"] .body {
+    --view-gap: 6px;
+    padding-bottom: max(7px, calc(var(--safe-area-bottom) + 3px), var(--native-bottom-system-bar));
+  }
+}
+@media (max-height: 340px) {
+  .columns .hearts > div { font-size: 14px; }
+  .columns .copy h1 { font-size: min(3.2vw, 20px); }
+  .columns .copy .desc { font-size: 13px; }
+  .columns .figures { font-size: min(31cqw, 27cqh); }
+}
+@media (max-height: 299px) {
+  .columns .copy h1 { font-size: 17px; }
+  .columns .message { padding-bottom: 3px; }
+  .columns .hearts > div { margin-top: 5px; padding-block: 3px; }
+}
+/* A short split window can use the app's single-column reading width. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .challenge:not(.columns) .content { padding-block: 5px; }
+  .challenge:not(.columns) .art[data-badge-key] { width: min(90px, 23cqh); }
+  .challenge:not(.columns) .meter { width: min(65cqh, 295px); }
+  .challenge:not(.columns) .figures { font-size: 14cqh; }
+  .challenge:not(.columns) .rail { height: 12px; margin-top: 26px; }
+  .challenge:not(.columns) .content .copy { margin-top: 8px; }
+  .challenge:not(.columns) .content .copy h1 { font-size: 18px; line-height: 1.24; }
+  .challenge:not(.columns) .content .kicker { font-size: 13px; padding-block: 2px; margin-bottom: 5px; }
+  .challenge:not(.columns) .content .desc { font-size: 14px; margin-top: 4px; }
+  .challenge:not(.columns) .hearts > div { font-size: 14px; padding: 5px 12px; margin-top: 6px; }
+}
+:global([data-theme="dark"]) .challenge[data-january-challenge="reward"] .kicker {
+  background: var(--surface-gold-subtle);
+  color: var(--text-gold-strong);
+}
+:global([data-theme="dark"]) .viewBadge,
+:global([data-theme="dark"]) .figures,
+:global([data-theme="dark"]) .den { color: var(--sage-dark); text-shadow: none; }
+:global([data-theme="dark"]) .slot span { text-shadow: none; }

@@ -16,6 +16,8 @@ import {
   type CompletionReward, confirmCompletionReward, isCurrentCompletion,
   prepareCompletionRewards, readCompletionSequence,
 } from "@/lib/qtCompletionRewards";
+import { readQtJanuaryProgress } from "@/lib/qtJanuaryProgress";
+import JanuaryChallengeView from "@/components/JanuaryChallengeView";
 import QTRewardView from "@/components/QTRewardView";
 import { useQTCompletionNavigation } from "@/components/useQTCompletionNavigation";
 import ObservationPopup, { acknowledgeObservedPopup, type ObservedPopupKind } from "@/components/ObservationPopup";
@@ -64,7 +66,9 @@ export default function QTCompletionScreen({
   const ownerRef = useRef<string | null>(null);
   const [avatar, setAvatar] = useState<RootsAvatarType>("rootsman");
   const [loadedShareRecord, setLoadedShareRecord] = useState<QtShareRecord | null>(null);
-  const [item, setItem] = useState<CompletionReward | null>(null);
+  const [step, setStep] = useState<CompletionReward | { januaryDays: number } | null>(null);
+  const item = step && "step" in step ? step : null;
+  const januaryDays = useRef<number | null>(null);
   const [last, setLast] = useState(!completion);
   const [busy, setBusy] = useState(false);
   const preparation = useRef<Promise<void> | null>(null);
@@ -107,7 +111,8 @@ export default function QTCompletionScreen({
       ownerRef.current = null;
       setOwner(null);
       setLoadedShareRecord(null);
-      setItem(null);
+      setStep(null);
+      januaryDays.current = null;
       setLast(true);
       setBusy(false);
       locked.current = false;
@@ -140,13 +145,18 @@ export default function QTCompletionScreen({
         }).catch(() => undefined);
       }
       if (!isCurrentCompletion(completion, userId)) return;
-      await Promise.all([heartCheck, prepareCompletionRewards(client, completion, () => active && !leaving.current, setAvatar)]);
-      if (!active || leaving.current) return;
+      const current = () => active && !leaving.current && ownerRef.current === userId;
+      const progress = readQtJanuaryProgress(client, completion, current).then(days => {
+        if (days && current()) januaryDays.current = days;
+      }).catch(() => { /* An optional display read cannot interrupt other rewards. */ });
+      await Promise.all([heartCheck, prepareCompletionRewards(client, completion, current, setAvatar)]);
+      if (!current()) return;
       const queue = readCompletionSequence(completion, lang);
-      if (!confirmedRef.current) setLast(!queue.length);
       for (const reward of queue) {
         if (reward.step.kind === "badge") new Image().src = reward.step.img;
       }
+      await progress;
+      if (current() && !confirmedRef.current) setLast(!queue.length && !januaryDays.current);
     };
     preparation.current = check().catch(() => { /* An offline tap still reads confirmed local receipts. */ });
     return () => {
@@ -170,7 +180,7 @@ export default function QTCompletionScreen({
   }, [router]);
 
   useEffect(() => {
-    if (!item) return;
+    if (!step) return;
     // A held key or the second half of a double tap cannot dismiss a new step.
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
@@ -179,7 +189,7 @@ export default function QTCompletionScreen({
       });
     });
     return () => cancelAnimationFrame(frame);
-  }, [item]);
+  }, [step]);
 
   useEffect(() => {
     if (!item?.playback) return;
@@ -199,9 +209,9 @@ export default function QTCompletionScreen({
 
   async function next() {
     if (locked.current || leaving.current || document.visibilityState !== "visible") return;
-    if (item && performance.now() - shownAt.current < 330) return;
+    if (step && performance.now() - shownAt.current < 330) return;
     locked.current = true;
-    if (!item && !confirmedRef.current) {
+    if (!step && !confirmedRef.current) {
       confirmedRef.current = true;
       confirmationRecordedRef.current = Boolean(observationRef.current);
       observe(observationRef.current, "completion_confirmed", { source: "completion_screen" });
@@ -230,9 +240,21 @@ export default function QTCompletionScreen({
       dismissed.current.add(item.id);
     }
     const remaining = readCompletionSequence(completion, lang).filter(row => !dismissed.current.has(row.id));
+    // A challenge count has no reward receipt to consume. A late read can still
+    // join the next transition without replacing a visible badge or map.
+    if (januaryDays.current && !dismissed.current.has("january")) {
+      dismissed.current.add("january");
+      setLast(remaining.length === 0);
+      setStep({ januaryDays: januaryDays.current });
+      return;
+    }
     if (!remaining.length) { goHome(null); return; }
     setLast(remaining.length === 1);
-    setItem(remaining[0]);
+    setStep(remaining[0]);
+  }
+
+  if (step && "januaryDays" in step) {
+    return <JanuaryChallengeView lang={lang} days={step.januaryDays} onNext={next} last={last} />;
   }
 
   const savedShareRecord = owner ? (shareRecord ?? (loadedShareRecord?.id === shareRecordId ? loadedShareRecord : null)) : null;

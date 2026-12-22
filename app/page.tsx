@@ -46,6 +46,9 @@ import HomeHubDialog from "@/components/HomeHubDialog";
 import HomeRoutineActions from "@/components/HomeRoutineActions";
 import { getHomeDashboardText } from "@/lib/homeDashboardText";
 import { usePrayerModalViewport } from "@/lib/usePrayerModalViewport";
+import JanuaryChallengeView from "@/components/JanuaryChallengeView";
+import { JANUARY_PERSONAL_CHALLENGE, isPersonalChallengeDate } from "@/lib/personalReflectionChallenges";
+import { januaryAward, needsJanuaryFirstCheck, useJanuaryEntry } from "@/lib/januaryChallengeEntry";
 import PersonalReflectionChallengePopup from "@/components/PersonalReflectionChallengePopup";
 import { usePersonalReflectionChallenge } from "@/lib/usePersonalReflectionChallenge";
 import HomeQTDraftChoice from "@/components/HomeQTDraftChoice";
@@ -664,12 +667,19 @@ export default function HomePage() {
     !loading && !homeLoadFailed ? profile?.id ?? null : null,
     challengeLocalDate,
   );
+  // For the first visit after Jan 10, start the existing authenticated
+  // campaign request in parallel with Home, not after its optional popups.
+  const [earlyChallengeOwner, setEarlyChallengeOwner] = useState<string | null>(null);
+  const challengeOwner: string | null = loading ? earlyChallengeOwner
+    : verifiedHomeWalletUser.current === profile?.id ? verifiedHomeWalletUser.current : null;
   const personalChallenge = usePersonalReflectionChallenge({
-    userId: profile?.id ?? null,
+    userId: challengeOwner,
     today: challengeLocalDate,
-    ready: !loading && !homeLoadFailed,
-    completedQtRecordId: wordWalkDone && homeDataDateRef.current === challengeLocalDate ? completedQtRecordId : null,
+    ready: !!challengeOwner && !homeLoadFailed,
+    completedQtRecordId: !loading && wordWalkDone && homeDataDateRef.current === challengeLocalDate
+      && isPersonalChallengeDate(challengeLocalDate) ? completedQtRecordId : null,
   });
+  const januaryReward = januaryAward(personalChallenge.rewards, challengeLocalDate);
   const gratitudeCount = useGratitudeCount(!loading && !homeLoadFailed ? profile?.id ?? null : null);
   useGratitudeEntryPrefetch(!loading && !homeLoadFailed ? profile?.id ?? null : null, challengeLocalDate);
   const dashboardText = getHomeDashboardText(lang);
@@ -716,7 +726,7 @@ export default function HomePage() {
   const [verseMapFinished, setVerseMapFinished] = useState(false);
   useEffect(() => {
     const section = treeSectionRef.current;
-    if (!section || !yearVerse.offered || !showRootsMan) {
+    if (!section || (!yearVerse.offered && !januaryReward) || !showRootsMan) {
       setVerseMapFinished(false);
       return;
     }
@@ -728,7 +738,7 @@ export default function HomePage() {
     const observer = new MutationObserver(check);
     observer.observe(section, { childList: true, subtree: true, attributeFilter: ["data-phase"] });
     return () => observer.disconnect();
-  }, [yearVerse.offered, showRootsMan, rewardActionDisplayDays]);
+  }, [yearVerse.offered, januaryReward?.awardId, showRootsMan, rewardActionDisplayDays]);
 
   const [openingYearVerseProfile, startYearVerseNavigation] = useTransition();
   const openYearVerseProfile = useCallback(() => {
@@ -747,6 +757,20 @@ export default function HomePage() {
   // Do not let a late reward or optional update interrupt a draw or its result.
   const homeDialogBlocked = homePanelOpen || yearVerse.active || openingYearVerseProfile;
   const rewardDialogBlocked = homeDialogBlocked || !!effectiveUpdatePrompt;
+  // Reserve only ordinary Home. A gift push, direct watering, onboarding
+  // or mandatory update keeps its own route and never consumes this reward.
+  const januaryEligible = generalHomePopupsAllowed && homePopupsReady && challengeOwner === profile?.id
+    && !effectiveUpdatePrompt?.mandatory && !homeDialogBlocked && !openingPersonalChallengeProfile
+    && !openingChallengeProfile && !handlingCompanionAcceptanceNotice
+    && !challengeRewardActionInFlightRef.current && (!showRootsMan || verseMapFinished);
+  const waitingForJanuary = useJanuaryEntry({
+    owner: challengeOwner, today: challengeLocalDate, ordinary: januaryEligible,
+    ready: personalChallenge.ready, error: personalChallenge.error, reward: januaryReward,
+  });
+  const januaryScreen = januaryEligible && !waitingForJanuary ? januaryReward : null;
+  const [openingJanuaryProfile, startJanuaryNavigation] = useTransition();
+  const januaryEntryActive = waitingForJanuary || !!januaryScreen || openingJanuaryProfile;
+  const januaryAction = useRef<string | null>(null);
   // Keep queued state until its own popup is shown and dismissed. A mandatory
   // update takes priority; otherwise welcome precedes an optional update.
   // General Home notices retain their existing sequence. A completed reflection
@@ -1049,6 +1073,7 @@ export default function HomePage() {
     setHomeItemsFailed(false);
     setCharacterSettledFor(null);
     setMapSettledFor(null);
+    setEarlyChallengeOwner(null);
     setLoading(true);
     setHomeDetailsSettled(false);
     setHomeLoadFailed(false);
@@ -1082,6 +1107,8 @@ export default function HomePage() {
       const user = session?.user ?? null;
       if (!user) { router.push("/welcome"); return; }
       const today = getLocalDateString();
+
+      if (needsJanuaryFirstCheck(user.id, today)) setEarlyChallengeOwner(user.id);
 
       // These presentation reads do not depend on the profile/QT snapshot.
       // Start them alongside it, but keep all existing popup readiness gates.
@@ -1674,14 +1701,14 @@ export default function HomePage() {
   }
 
   useEffect(() => {
-    if (!visibleWelcomeBack || !welcomeBackStorageKey) return;
+    if (januaryEntryActive || !visibleWelcomeBack || !welcomeBackStorageKey) return;
     const markWelcomeShown = () => {
       if (document.visibilityState === "visible") storageSet(welcomeBackStorageKey, "true");
     };
     markWelcomeShown();
     document.addEventListener("visibilitychange", markWelcomeShown);
     return () => document.removeEventListener("visibilitychange", markWelcomeShown);
-  }, [visibleWelcomeBack, welcomeBackStorageKey]);
+  }, [januaryEntryActive, visibleWelcomeBack, welcomeBackStorageKey]);
 
   // Check only plausible milestones, off the save path. A stale local hint
   // cannot award a badge: the server checks the owner's committed records.
@@ -1815,7 +1842,7 @@ export default function HomePage() {
   useEffect(() => {
     // A gift push and a confirmed direct animation each own one visit. Any
     // late receipts stay unclaimed until the next ordinary Home.
-    if (isDirectRewardHome || isGiftNotificationHome || !rewardPresentationsReady || loading || homeLoadFailed || rewardDialogBlocked || showWelcomeBack || !profile || showRootsManPopup || rewardMapNotice || progressUpdateInFlightRef.current) return;
+    if (januaryEntryActive || isDirectRewardHome || isGiftNotificationHome || !rewardPresentationsReady || loading || homeLoadFailed || rewardDialogBlocked || showWelcomeBack || !profile || showRootsManPopup || rewardMapNotice || progressUpdateInFlightRef.current) return;
     if (openingPersonalChallengeProfile) return;
     if (showNextProgressPopup() || badgePopup || gardenPopup.show) return;
     if (wordCheckPending) return;
@@ -1837,7 +1864,7 @@ export default function HomePage() {
       openRootsManExperience();
       return;
     }
-  }, [isDirectRewardHome, isGiftNotificationHome, rewardPresentationsReady, activityPresentationsReady, activityBadgeRecoveryPending, loading, homeLoadFailed, rewardDialogBlocked, showWelcomeBack, profile, badgePopup, gardenPopup.show, rewardMapNotice, showRootsManPopup, showRootsMan, pendingActivityBadgeCount, queuedActivityBadges, wordCheckPending, openingPersonalChallengeProfile, deferPersonalBadge, rootsManRequestToken]);
+  }, [januaryEntryActive, isDirectRewardHome, isGiftNotificationHome, rewardPresentationsReady, activityPresentationsReady, activityBadgeRecoveryPending, loading, homeLoadFailed, rewardDialogBlocked, showWelcomeBack, profile, badgePopup, gardenPopup.show, rewardMapNotice, showRootsManPopup, showRootsMan, pendingActivityBadgeCount, queuedActivityBadges, wordCheckPending, openingPersonalChallengeProfile, deferPersonalBadge, rootsManRequestToken]);
 
   function openRootsManExperience() {
     setShowRootsMan(false);
@@ -2233,12 +2260,27 @@ export default function HomePage() {
     || openingChallengeProfile || openingPersonalChallengeProfile
     || challengeRewardActionInFlightRef.current || progressUpdateInFlightRef.current
     || showRootsMan;
+  // Never send January through both the fullscreen and legacy popup paths.
   const visiblePersonalChallengeReward = !generalHomePopupsAllowed || personalCampaignPopupBlocked
-    ? null : personalChallenge.rewards[0] ?? null;
+    ? null : personalChallenge.rewards.find(row => row.challengeId !== JANUARY_PERSONAL_CHALLENGE.id) ?? null;
   const visiblePersonalChallengeAnnouncement = generalHomePopupsAllowed && !personalCampaignPopupBlocked
     && personalChallenge.ready && personalChallenge.rewards.length === 0
     && announcementRewardChecksReadyFor === profile?.id
     && personalChallenge.announcementPending;
+
+  function finishJanuaryReward(viewBadge: boolean) {
+    if (!januaryScreen || !challengeOwner || verifiedHomeWalletUser.current !== challengeOwner
+      || document.visibilityState !== "visible" || januaryAction.current === januaryScreen.awardId) return;
+    januaryAction.current = januaryScreen.awardId;
+    // The full-screen view replaces Home. Do not mount an already finished
+    // watering animation a second time when the user returns.
+    if (showRootsMan && verseMapFinished) setShowRootsMan(false);
+    acknowledgeObservedPopup(challengeOwner, "challenge_reward", viewBadge ? "profile" : "confirm");
+    // Only the two explicit buttons confirm display. The original, durable
+    // acknowledgement is separate from the already committed server award.
+    personalChallenge.acknowledgeReward(januaryScreen);
+    if (viewBadge) startJanuaryNavigation(() => router.push("/profile#special-badges"));
+  }
 
   function completePersonalChallengeReward(openProfile = false) {
     const reward = visiblePersonalChallengeReward;
@@ -2288,6 +2330,7 @@ export default function HomePage() {
   const homeShopEntryBlocked = otherHomePopupOpen || giftReminder.visible || adventFinish.visible;
 
   useAndroidBackHandler(() => {
+    if (januaryEntryActive) return true;
     if (visibleRequiredUpdatePrompt) {
       if (!visibleRequiredUpdatePrompt.mandatory) closeOptionalUpdate();
       return true;
@@ -2382,7 +2425,7 @@ export default function HomePage() {
 
   // Retain the short grace period for prayer status, independent of artwork.
   // Popups, direct gift links and the reflection return keep their priority.
-  const priorityEntry = homeShopEntryBlocked || showRootsMan || isPostReflectionHome || isGiftNotificationHome;
+  const priorityEntry = januaryEntryActive || homeShopEntryBlocked || showRootsMan || isPostReflectionHome || isGiftNotificationHome;
   const waitingDetails = useTabReveal(homePopupsReady, !homeDetailsSettled && !priorityEntry);
   const itemsReady = !!profile?.id && homeCharacterItemsOwner === profile.id;
   const mapKey = `${profile?.id}:${rewardMapDisplayDays}:${currentAvatarType}`;
@@ -2404,7 +2447,7 @@ export default function HomePage() {
   }, [preparingHome, itemsReady, homeItemsFailed, mapKey, homeWaitSince]);
 
   useEffect(() => {
-    if (!homePopupsReady || homeRevealed) return;
+    if (januaryEntryActive || !homePopupsReady || homeRevealed) return;
     if (!preparingHome) { revealHome(); return; }
     // Ordinary gifts own their own visibility. Release the loader as soon as
     // the dialog mounts, without touching its queue, focus or acknowledgment.
@@ -2421,14 +2464,22 @@ export default function HomePage() {
     });
     observer.observe(page, { childList: true });
     return () => observer.disconnect();
-  }, [homePopupsReady, homeRevealed, preparingHome, revealHome]);
+  }, [januaryEntryActive, homePopupsReady, homeRevealed, preparingHome, revealHome]);
   const homeLoader = (
     <HomeProfileWait key={homeWaitSince} lang={lang} since={homeWaitSince} onRetry={retryHome}>
       {hasShownNavigation ? <TabLoadingScreen lang={lang} />
         : <HomeLoadingScreen lang={lang} christmas={showChristmasWeather} />}
     </HomeProfileWait>
   );
-  if (loading) return homeLoader;
+  if (loading || waitingForJanuary || openingJanuaryProfile) return homeLoader;
+  if (januaryScreen) return (
+    <ObservationPopup key={januaryScreen.awardId} userId={challengeOwner} kind="challenge_reward"
+      queued instanceKey={januaryScreen.awardId}>
+      <JanuaryChallengeView lang={lang} days={JANUARY_PERSONAL_CHALLENGE.requiredDays}
+        reward={januaryScreen} onNext={() => finishJanuaryReward(false)}
+        onViewBadge={() => finishJanuaryReward(true)} />
+    </ObservationPopup>
+  );
 
   if (homeLoadFailed || !profile) return (
     <>

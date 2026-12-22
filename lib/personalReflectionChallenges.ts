@@ -72,7 +72,7 @@ function announcementCampaignKey(challengeId: string) {
 
 // Keep the two windows separate. Ordinary completions between campaigns
 // must not generate a personal challenge request or local receipt.
-function isPersonalChallengeDate(date: string): boolean {
+export function isPersonalChallengeDate(date: string): boolean {
   return DATE.test(date) && (
     (date >= PERSONAL_CHALLENGE_START_DATE && date <= PERSONAL_CHALLENGE_END_DATE)
     || (date >= JANUARY_PERSONAL_CHALLENGE.startDate && date <= JANUARY_PERSONAL_CHALLENGE.endDate)
@@ -222,12 +222,22 @@ function readArray(key: string): unknown[] {
   try { const value = JSON.parse(raw); return Array.isArray(value) ? value.slice(0, 128) : []; }
   catch { return []; }
 }
-function proofId(proof: CompletionProof) { return `${proof.completionDate}_${proof.qtRecordId}`; }
-function proofKey(proof: CompletionProof) { return localKey(proof.userId, "completion_recorded", proofId(proof)); }
-function completionConfirmed(proof: CompletionProof) {
+type CompletionIdentity = Pick<CompletionProof, "userId" | "completionDate" | "qtRecordId">;
+function proofId(proof: CompletionIdentity) { return `${proof.completionDate}_${proof.qtRecordId}`; }
+function proofKey(proof: CompletionIdentity) { return localKey(proof.userId, "completion_recorded", proofId(proof)); }
+function completionConfirmed(proof: CompletionIdentity) {
   const key = proofKey(proof);
   return confirmedCompletionMemory.has(key) || storageGet(key) === "true";
 }
+
+/** Presentation may join the writer's existing request, never create or replay a proof. */
+export async function awaitPersonalChallengeCompletion(userId: string, completionDate: string, qtRecordId: string) {
+  if (!userId || !UUID.test(qtRecordId) || !isPersonalChallengeDate(completionDate)) return false;
+  const proof = { userId, completionDate, qtRecordId };
+  if (!completionConfirmed(proof)) await completionFlushes.get(userId);
+  return completionConfirmed(proof);
+}
+
 function readCompletionProofs(userId: string): CompletionProof[] {
   const values = [...readArray(localKey(userId, "completion_outbox")), ...(completionMemory.get(userId) ?? [])];
   const seen = new Set<string>();
@@ -315,7 +325,12 @@ export async function recordPersonalChallengeReflectionCompletedBestEffort(
   return completionConfirmed(proof);
 }
 
-function rewardSeen(userId: string, awardId: string) {
+export function hasUnsentJanuaryCompletion(userId: string) {
+  return readCompletionProofs(userId).some(({ completionDate }) =>
+    completionDate >= JANUARY_PERSONAL_CHALLENGE.startDate && completionDate <= JANUARY_PERSONAL_CHALLENGE.endDate);
+}
+
+export function personalChallengeRewardSeen(userId: string, awardId: string) {
   const key = localKey(userId, "reward_seen", awardId);
   return acknowledgementMemory.has(key) || storageGet(key) === "true";
 }
@@ -349,7 +364,7 @@ function retryRewardAcknowledgements(supabase: any, userId: string) {
 }
 function visibleRewards(supabase: any, userId: string, value: unknown) {
   retryRewardAcknowledgements(supabase, userId);
-  return normalizePersonalChallengeRewards(value).filter(reward => !rewardSeen(userId, reward.awardId));
+  return normalizePersonalChallengeRewards(value).filter(reward => !personalChallengeRewardSeen(userId, reward.awardId));
 }
 
 export async function acknowledgePersonalChallengeReward(supabase: any, userId: string, reward: Pick<PersonalChallengeReward, "awardId">): Promise<boolean> {
