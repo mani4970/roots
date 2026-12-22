@@ -30,6 +30,8 @@ let timer: ReturnType<typeof setTimeout> | null = null;
 let config: Campaign | null = null;
 let checkedAt = 0;
 let activeUser: string | null = null;
+let sessionVersion = 0;
+const inFlight = new Set<Pending>();
 let appFlow: ObservationFlow | null = null;
 let dropped = 0;
 let nativeDetails: Details = {};
@@ -77,6 +79,20 @@ function persist() {
   try { sessionStorage.setItem(QUEUE_KEY, JSON.stringify(queue)); } catch { /* Memory delivery still works. */ }
 }
 
+function countLoss(row: Pending) {
+  if (row.userId !== null && row.userId !== activeUser) return;
+  // A lost report represents the original losses, not one more app event.
+  const { event_name, details } = row.event;
+  dropped += event_name === "telemetry_dropped" && typeof details.count === "number" ? details.count : 1;
+}
+
+function retry(rows: Iterable<Pending>) {
+  for (const row of rows) {
+    if (queue.includes(row)) row.attempts += 1;
+    else countLoss(row); // Evicted while the POST was pending and no longer retryable.
+  }
+}
+
 function initialize() {
   if (initialized || typeof window === "undefined") return;
   initialized = true;
@@ -105,11 +121,12 @@ async function fetchWithDeadline(url: string, init: RequestInit = {}) {
   finally { clearTimeout(timeout); }
 }
 
-async function checkConfig() {
+async function checkConfig(version: number) {
   if (config && Date.now() - checkedAt < 60_000) return config;
   const response = await fetchWithDeadline("/api/operational-observations");
   if (!response.ok) throw new Error("observation_unavailable");
   const body = await response.json();
+  if (version !== sessionVersion) return null;
   config = { enabled: body.enabled === true && body.protocol === 3 && body.build_tag === OBSERVATION_BUILD, build_tag: body.build_tag, detail_enabled: body.detail_enabled === true };
   checkedAt = Date.now();
   return config;
@@ -120,59 +137,67 @@ export async function flushObservations(keepalive = false): Promise<void> {
   if (running || typeof window === "undefined") return;
   running = true;
   let retryDelay = 5000;
-  let batch: Pending[] = [];
-  const accountAtStart = activeUser;
-  let owner: string | null = activeUser;
+  const version = sessionVersion;
   try {
     initialize();
-    const before = queue.length;
-    queue = queue.filter(row => Date.now() - Date.parse(row.event.client_at) <= MAX_AGE && row.attempts < 3);
-    dropped += before - queue.length;
+    const now = Date.now();
+    queue = queue.filter(row => {
+      if (row.userId !== null && row.userId !== activeUser) return false;
+      if (now - Date.parse(row.event.client_at) <= MAX_AGE && row.attempts < 3) return true;
+      countLoss(row);
+      return false;
+    });
     if (!queue.length) { persist(); return; }
-    // Never move an earlier account's events to a later signed-in account.
-    queue = queue.filter(row => row.userId === null || row.userId === activeUser);
-    const campaign = await checkConfig();
-    if (accountAtStart !== activeUser) return;
+    const campaign = await checkConfig(version);
+    if (!campaign || version !== sessionVersion) return;
     queue = queue.filter(row => row.userId === null || row.userId === activeUser);
     if (!campaign.enabled) {
       queue = [];
+      dropped = 0;
       persist();
       return;
     }
-    owner = queue[0]?.userId ?? null;
-    batch = queue.filter(row => row.userId === owner).slice(0, 30);
+    const owner = queue[0]?.userId ?? null;
+    const batch = queue.filter(row => row.userId === owner).slice(0, 30);
     while (batch.length && new TextEncoder().encode(JSON.stringify({ user_id: owner, events: batch.map(row => row.event) })).byteLength > 28 * 1024) batch.pop();
     if (!batch.length) return;
-    const sentIds = new Set(batch.map(row => row.event.event_id));
+    // Keep the existing 120-entry replay queue. Evicting a row during this
+    // request does not mean the server lost it. Settle the batch exactly once.
+    for (const row of batch) inFlight.add(row);
     const response = await fetchWithDeadline("/api/operational-observations", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ user_id: owner, events: batch.map(row => row.event) }),
       keepalive,
     });
-    if (accountAtStart !== activeUser) return;
-    if (response.ok) {
-      const result = await response.json();
-      if (accountAtStart !== activeUser) return;
-      if (result.disabled === true) { queue = []; config = null; }
-      else if (result.ok === true) {
-        queue = queue.filter(row => !sentIds.has(row.event.event_id));
-        reportDroppedObservations();
-      }
-      else throw new Error("observation_unavailable");
+    if (!inFlight.size) return;
+    const result = response.ok ? await response.json() : null;
+    if (result?.disabled === true) {
+      if (version !== sessionVersion) return;
+      queue = [];
+      dropped = 0;
+      config = null;
+    } else if (result?.ok === true) {
+      queue = queue.filter(row => !inFlight.has(row));
+      if (version === sessionVersion) reportDroppedObservations();
+    } else if (version !== sessionVersion) {
+      // Only anonymous rows retained across login can still be in flight.
+      retry(inFlight);
     } else if ([400, 401, 403, 413].includes(response.status)) {
-      dropped += batch.length;
-      queue = queue.filter(row => !sentIds.has(row.event.event_id));
+      inFlight.forEach(countLoss);
+      queue = queue.filter(row => !inFlight.has(row));
     } else {
       if (response.status === 428) config = null;
-      batch.forEach(row => { row.attempts += 1; });
+      retry(inFlight);
       retryDelay = response.status === 429 ? 60_000 : 10_000;
     }
     persist();
   } catch {
-    if (accountAtStart === activeUser) (batch.length ? batch : queue.slice(0, 30)).forEach(row => { row.attempts += 1; });
+    if (inFlight.size) retry(inFlight);
+    else if (version === sessionVersion) retry(queue.slice(0, 30));
     persist();
   } finally {
+    inFlight.clear();
     running = false;
     if (queue.length) schedule(retryDelay);
   }
@@ -211,7 +236,10 @@ export function observe(flow: ObservationFlow | null | undefined, eventName: str
     });
     if (!event) return;
     if (["popup_closed", "popup_unshown", "popup_eligibility_checked"].includes(eventName)) flows.delete(flow.id);
-    if (queue.length >= MAX_QUEUE) { queue.shift(); dropped += 1; }
+    if (queue.length >= MAX_QUEUE) {
+      const evicted = queue.shift();
+      if (evicted && !inFlight.has(evicted)) countLoss(evicted);
+    }
     queue.push({ userId: flow.userId, event, attempts: 0 });
     persist();
     schedule();
@@ -242,15 +270,20 @@ export function setObservationUser(userId: string | null): void {
     initialize();
     const next = userId && UUID.test(userId) ? userId : null;
     if (activeUser === next) { if (next) schedule(); return; }
+    // A logout and re-login can have the same ID while an old request resolves.
+    sessionVersion += 1;
+    dropped = 0;
     activeUser = next;
     flows.clear();
     queue = queue.filter(row => row.userId === null || (next && row.userId === next));
+    // Login preserves anonymous auth events and their original request IDs.
+    // Never let an earlier session settle other rows or carry over old losses.
+    for (const row of inFlight) {
+      if (row.userId !== null || !queue.includes(row)) inFlight.delete(row);
+    }
     persist();
     appFlow = next ? beginObservation("app", next, { source: "app" }) : null;
-    if (appFlow) {
-      observe(appFlow, "app_ready");
-      if (dropped) { observe(appFlow, "telemetry_dropped", { count: dropped }); dropped = 0; }
-    }
+    if (appFlow) observe(appFlow, "app_ready");
   } catch {}
 }
 
@@ -267,13 +300,14 @@ function currentAppFlow(): ObservationFlow | null {
 
 function reportDroppedObservations(): void {
   try {
-    if (!dropped) return;
+    if (!dropped || queue.length >= MAX_QUEUE) return;
     const flow = currentAppFlow();
-    if (!flow) return;
-    const count = dropped;
-    // Reset before enqueueing; recording this event may itself hit the cap.
-    dropped = 0;
-    observe(flow, "telemetry_dropped", { count: Math.min(count, 1000000) });
+    // Renewing an expired flow can consume the last slot. Wait for room.
+    if (!flow || queue.length >= MAX_QUEUE) return;
+    const count = Math.min(dropped, 1000000);
+    const before = queue.length;
+    observe(flow, "telemetry_dropped", { count });
+    if (queue.length > before) dropped -= count;
   } catch { /* Reporting delivery loss is itself best-effort. */ }
 }
 

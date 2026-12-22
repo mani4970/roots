@@ -26,7 +26,7 @@ function response(body, status = 200) {
   return { ok: status >= 200 && status < 300, status, json: async () => body };
 }
 function harness(options = {}) {
-  let time = NOW, nextUuid = 1, nextTimer = 1;
+  let time = NOW, nextUuid = options.nextUuid ?? 1, nextTimer = 1;
   const storage = new Map(options.storage || []), timers = new Map(), requests = [], posts = [];
   const listeners = new Map();
   class Clock extends Date {
@@ -232,6 +232,173 @@ test('queue is bounded at 120 and reports overflow instead of hiding loss', asyn
   await h.drain();
   const dropped = h.posts.flatMap(post => post.events).filter(event => event.event_name === 'telemetry_dropped');
   assert.ok(dropped.some(event => event.details.count > 0));
+});
+
+function fillQueue(h, extra = 0) {
+  h.sdk.setObservationUser(USER_A);
+  const flow = h.sdk.beginObservation('qt_write', USER_A);
+  // Login and flow start have already produced three events.
+  for (let i = 0; i < 117 + extra; i++) h.sdk.observe(flow, 'save_requested');
+  assert.equal(h.queue().length, 120);
+  return flow;
+}
+
+async function pauseFirstPost(h) {
+  const entered = deferred(), reply = deferred();
+  h.state.fetch = request => {
+    if (request.method !== 'POST') return response(h.campaign());
+    h.state.fetch = null;
+    entered.resolve(JSON.parse(request.body));
+    return reply.promise;
+  };
+  const flushing = h.sdk.flushObservations();
+  const post = await Promise.race([entered.promise, flushing]);
+  assert.ok(post, 'expected a POST');
+  return { post, reply, flushing };
+}
+
+function reportedLosses(events) {
+  return events.filter(e => e.event_name === 'telemetry_dropped').reduce((n, e) => n + e.details.count, 0);
+}
+
+for (const [status, added, expected] of [
+  [200, 15, 0], [200, 40, 10], [400, 15, 30], [401, 15, 30],
+  [403, 15, 30], [413, 15, 30], [500, 15, 15],
+]) {
+  test(added + ' new events during a full-queue POST, HTTP ' + status, async () => {
+    const h = harness(), flow = fillQueue(h);
+    const { post, reply, flushing } = await pauseFirstPost(h);
+    assert.equal(post.events.length, 30);
+    for (let i = 0; i < added; i++) h.sdk.observe(flow, 'save_requested');
+    assert.ok(h.queue().length <= 120);
+    reply.resolve(response({ ok: true }, status));
+    await flushing;
+    await h.drain();
+    assert.equal(h.queue().length, 0);
+    // The mock accepts every request after the first. Count only successful deliveries.
+    const accepted = h.posts.slice(status === 200 ? 0 : 1).flatMap(p => p.events);
+    const ids = accepted.filter(e => e.event_name !== 'telemetry_dropped').map(e => e.event_id);
+    assert.equal(new Set(ids).size, ids.length, 'duplicate successful delivery');
+    const missing = 120 + added - ids.length;
+    assert.equal(missing, expected);
+    assert.equal(reportedLosses(accepted), missing, 'each lost event must be counted once');
+  });
+}
+
+test('evicting a loss report carries its original count into the next report', async () => {
+  const h = harness(), flow = fillQueue(h, 7);
+  await h.sdk.flushObservations();
+  // 30 delivered, 90 pending plus a report for the first 7 losses.
+  for (let i = 0; i < 120; i++) h.sdk.observe(flow, 'save_requested');
+  await h.drain();
+  assert.equal(reportedLosses(h.posts.flatMap(p => p.events)), 90 + 7);
+});
+
+test('rejection of a loss report preserves its count across recovery', async () => {
+  const h = harness(), flow = fillQueue(h, 7);
+  await h.drain(4); // Four batches of 30 regular events, then the report.
+  const { post, reply, flushing } = await pauseFirstPost(h);
+  assert.equal(reportedLosses(post.events), 7);
+  reply.resolve(response({}, 400));
+  await flushing;
+  const start = h.posts.length;
+  h.sdk.observe(flow, 'save_ok');
+  await h.drain();
+  assert.equal(reportedLosses(h.posts.slice(start).flatMap(p => p.events)), 7);
+});
+
+test('a stale disabled configuration cannot turn off the next login', async () => {
+  const h = harness(), config = deferred();
+  h.sdk.setObservationUser(USER_A);
+  h.state.fetch = () => config.promise;
+  const flushing = h.sdk.flushObservations();
+  h.sdk.setObservationUser(null);
+  h.sdk.setObservationUser(USER_A);
+  const flow = h.sdk.beginObservation('qt_write', USER_A);
+  h.state.fetch = null;
+  config.resolve(response({ ...h.campaign(), enabled: false }));
+  await flushing;
+  await h.drain();
+  assert.ok(h.posts.some(p => p.events.some(e => e.flow_id === flow.id)));
+});
+
+for (const logout of [false, true]) {
+  test('unreported losses stay out of the next account, logout=' + logout, async () => {
+    const h = harness(), flow = fillQueue(h, 7);
+    if (logout) h.sdk.setObservationUser(null);
+    h.sdk.setObservationUser(USER_B);
+    h.sdk.observe(flow, 'save_ok');
+    await h.drain();
+    const events = h.posts.filter(p => p.user_id === USER_B).flatMap(p => p.events);
+    assert.ok(events.some(e => e.event_name === 'app_ready'));
+    assert.ok(events.every(e => e.flow_id !== flow.id));
+    assert.equal(reportedLosses(events), 0);
+  });
+}
+
+for (const next of [USER_A, USER_B]) {
+  test('late rejection after logout and login as ' + (next === USER_A ? 'same' : 'different') + ' user', async () => {
+    const h = harness();
+    fillQueue(h);
+    const { reply, flushing } = await pauseFirstPost(h);
+    h.sdk.setObservationUser(null);
+    h.sdk.setObservationUser(next);
+    reply.resolve(response({}, 401));
+    await flushing;
+    await h.drain();
+    const events = h.posts.slice(1).filter(p => p.user_id === next).flatMap(p => p.events);
+    assert.ok(events.some(e => e.event_name === 'app_ready'));
+    assert.equal(reportedLosses(events), 0);
+  });
+}
+
+test('a full anonymous queue at login reports every eviction exactly once', async () => {
+  const h = harness();
+  for (let i = 0; i < 120; i++) h.sdk.beginObservation('auth', null);
+  h.sdk.setObservationUser(USER_A);
+  await h.drain();
+  const anonymous = h.posts.filter(p => p.user_id === null).flatMap(p => p.events);
+  const signedIn = h.posts.filter(p => p.user_id === USER_A).flatMap(p => p.events);
+  assert.ok(signedIn.every(e => e.scope !== 'auth'));
+  assert.equal(reportedLosses(signedIn), 120 - anonymous.length);
+});
+
+for (const status of [200, 500, 'offline']) {
+  test('pending anonymous POST across login, ' + status, async () => {
+    const h = harness();
+    for (let i = 0; i < 120; i++) h.sdk.beginObservation('auth', null);
+    const { reply, flushing } = await pauseFirstPost(h);
+    h.sdk.setObservationUser(USER_A);
+    if (status === 'offline') reply.reject(new Error('offline'));
+    else reply.resolve(response({ ok: true }, status));
+    await flushing;
+    await h.drain();
+    const accepted = h.posts.slice(status === 200 ? 0 : 1);
+    const guests = accepted.filter(p => p.user_id === null).flatMap(p => p.events);
+    const signedIn = accepted.filter(p => p.user_id === USER_A).flatMap(p => p.events);
+    assert.equal(new Set(guests.map(e => e.event_id)).size, guests.length);
+    assert.equal(guests.length, status === 200 ? 120 : 118);
+    assert.ok(signedIn.every(e => e.scope !== 'auth'));
+    assert.equal(reportedLosses(signedIn), 120 - guests.length);
+  });
+}
+
+test('offline failure stays asynchronous and a reload retries the same v3 events', async () => {
+  const h = harness();
+  h.sdk.setObservationUser(USER_A);
+  const flow = h.sdk.beginObservation('qt_write', USER_A);
+  const { post, reply, flushing } = await pauseFirstPost(h);
+  assert.equal(h.sdk.observe(flow, 'save_ok'), undefined);
+  reply.reject(new Error('offline'));
+  await assert.doesNotReject(flushing);
+  const saved = h.queue().map(row => row.event);
+  assert.equal(saved.length, post.events.length + 1);
+  const reloaded = harness({ storage: h.storage, nextUuid: 1000 });
+  reloaded.sdk.setObservationUser(USER_A);
+  await reloaded.drain();
+  const events = reloaded.posts.flatMap(p => p.events);
+  assert.deepEqual(events.slice(0, saved.length), saved);
+  assert.equal(reportedLosses(events), 0);
 });
 
 test('exhausted delivery attempts report loss when the network recovers', async () => {
