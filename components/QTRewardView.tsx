@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowRight, Check, Construction, Droplets, Hammer, HandHeart, House, Loader2, Sparkles, Sprout } from "lucide-react";
+import { isDesktopLayout, subscribeToDesktopLayout } from "@/lib/desktopLayout";
 import { t, type Lang } from "@/lib/i18n";
 import { getRootsAvatarImageSrc, getRootsAvatarLabel, type RootsAvatarType } from "@/lib/avatar";
 import { getCurrentRewardMapCycle, getRewardMapBackground } from "@/lib/rewardMaps";
@@ -116,16 +117,39 @@ function LabelIcon({ step }: { step: QTRewardStep }) {
   return <Icon aria-hidden="true" />;
 }
 
+// Desktop and tablet follow the app shell. Only short landscape phones
+// need two columns while the rest of the app uses compact navigation.
+const phoneLandscape = "(orientation: landscape) and (min-width: 460px) and (max-height: 700px)";
+
+function getRewardColumnsSnapshot() {
+  if (isDesktopLayout()) return true;
+  const root = document.documentElement;
+  return !root.hasAttribute("data-roots-desktop-client")
+    && !root.hasAttribute("data-roots-tablet-client")
+    && window.matchMedia(phoneLandscape).matches;
+}
+
+function subscribeToRewardLayout(update: () => void) {
+  const unsubscribe = subscribeToDesktopLayout(update);
+  const phone = window.matchMedia(phoneLandscape);
+  phone.addEventListener("change", update);
+  return () => {
+    phone.removeEventListener("change", update);
+    unsubscribe();
+  };
+}
+
 /** Display only. The caller supplies earned items, handles acknowledgement and owns the Home transition. */
 export default function QTRewardView({ step, lang, avatarType, heart, notice, shareRecord, onNext, last, busy }: Props) {
   const complete = step.kind === "complete";
+  const columns = useSyncExternalStore(subscribeToRewardLayout, getRewardColumnsSnapshot, () => false);
   const [sharing, setSharing] = useState(false);
   const { label, title, msg } = getQtRewardCopy(step, avatarType, lang);
   const identity = step.kind === "badge" ? step.key : step.kind === "complete" ? step.kind : step.kind + step.days;
   const next = last ? (lang === "ko" ? "홈으로 가기" : t("qt_complete_go_home", lang)) : t("onboarding_next", lang);
 
   return (
-    <div className={styles.screen} lang={lang} data-qt-completion="ready" data-qt-reward-step={step.kind}>
+    <div className={columns ? `${styles.screen} ${styles.columns}` : styles.screen} lang={lang} data-qt-completion="ready" data-qt-reward-step={step.kind}>
       <div className={styles.frame}>
         {(complete || step.kind === "map_complete") && <Confetti />}
         <div key={identity} className={styles.scroll}>
