@@ -1,21 +1,32 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import ConfettiBurst from "@/components/ConfettiBurst";
-import { t, type Lang } from "@/lib/i18n";
+import { type Lang } from "@/lib/i18n";
 import { createClient } from "@/lib/supabase";
 import { observe, resumeObservationFlow, type ObservationFlow } from "@/lib/appObservation";
 import { DAILY_REFLECTION_HEART_EVENT, getDailyReflectionHeartReceipt, flushPendingDailyReflectionHearts } from "@/lib/dailyReflectionHearts";
-import QtExternalShareButton from "@/components/QtExternalShareButton";
 import type { QtShareRecord } from "@/lib/qtShare";
+import type { PostReflectionHomeReturn, PostReflectionRewardDisplay } from "@/lib/postReflectionHome";
+import type { RootsAvatarType } from "@/lib/avatar";
+import { withQtDraftTimeout } from "@/lib/qtDraftSync";
+import { prepareRewardMapImages } from "@/lib/rewardMapImageReady";
+import { getRewardMapMotion, getRewardVisualStage } from "@/lib/rewardMapVisuals";
+import {
+  type CompletionReward, confirmCompletionReward, isCurrentCompletion,
+  prepareCompletionRewards, readCompletionSequence,
+} from "@/lib/qtCompletionRewards";
+import QTRewardView from "@/components/QTRewardView";
+import { useQTCompletionNavigation } from "@/components/useQTCompletionNavigation";
+import ObservationPopup, { acknowledgeObservedPopup, type ObservedPopupKind } from "@/components/ObservationPopup";
 
 type QTCompletionScreenProps = {
   lang: Lang;
-  onConfirm: (destination: string) => void;
+  onConfirm: (destination: string, rewardDisplay?: PostReflectionRewardDisplay) => void;
   notice?: string | null;
   observationFlow?: ObservationFlow | null;
-  shareRecord?: QtShareRecord | null;
+  completion?: PostReflectionHomeReturn | null;
+  shareRecord?: (QtShareRecord & { user_id?: string }) | null;
   shareRecordId?: string | null;
 };
 
@@ -24,140 +35,216 @@ function subscribeToHeartReceipts(notify: () => void) {
   return () => window.removeEventListener(DAILY_REFLECTION_HEART_EVENT, notify);
 }
 
+function observedKind(item: CompletionReward): ObservedPopupKind {
+  switch (item.step.kind) {
+    case "action": return "character_reward";
+    case "stage": return "garden_stage";
+    case "badge": return item.id.startsWith("fruit_badge_") ? "garden_badge" : "progress_badge";
+    default: return item.step.kind;
+  }
+}
+
+// A delayed server request continues into the existing receipt queue. The limit
+// applies only to the user's wait after tapping Next, never to the actual save.
+const NEXT_WAIT_MS = 3500;
+
 /** Rendered only after the caller has confirmed its required save/progress work. */
-export default function QTCompletionScreen({ lang, onConfirm, notice, observationFlow, shareRecord, shareRecordId }: QTCompletionScreenProps) {
+export default function QTCompletionScreen({
+  lang, onConfirm, notice, observationFlow, completion: source, shareRecord, shareRecordId,
+}: QTCompletionScreenProps) {
   const router = useRouter();
+  useQTCompletionNavigation();
+  // Keep the original proof while the parent clears its ref for router.replace.
+  const completion = useRef(source ?? null).current;
   const observationRef = useRef<ObservationFlow | null>(observationFlow ?? null);
   const visibleRecordedRef = useRef(false);
   const confirmedRef = useRef(false);
   const confirmationRecordedRef = useRef(false);
-  const [heartOwnerId, setHeartOwnerId] = useState<string | null>(null);
+  const [owner, setOwner] = useState<string | null>(null);
+  const ownerRef = useRef<string | null>(null);
+  const [avatar, setAvatar] = useState<RootsAvatarType>("rootsman");
+  const [loadedShareRecord, setLoadedShareRecord] = useState<QtShareRecord | null>(null);
+  const [item, setItem] = useState<CompletionReward | null>(null);
+  const [last, setLast] = useState(!completion);
+  const [busy, setBusy] = useState(false);
+  const preparation = useRef<Promise<void> | null>(null);
+  const mounted = useRef(false);
+  const locked = useRef(false);
+  const leaving = useRef(false);
+  const shownAt = useRef(0);
+  const heartShownAt = useRef(0);
+  const dismissed = useRef(new Set<string>());
   const heart = useSyncExternalStore(subscribeToHeartReceipts,
-    () => getDailyReflectionHeartReceipt(heartOwnerId, shareRecord?.id ?? shareRecordId),
+    () => getDailyReflectionHeartReceipt(owner, completion?.qtRecordId ?? shareRecord?.id ?? shareRecordId),
     () => null,
   );
-  const [loadedShareRecord, setLoadedShareRecord] = useState<QtShareRecord | null>(null);
+  useEffect(() => {
+    heartShownAt.current = heart ? performance.now() : 0;
+  }, [heart]);
 
   useEffect(() => {
-    if (shareRecord || !shareRecordId) return;
-    let cancelled = false;
-    // Duplicate-save recovery has a confirmed record ID, not a saved snapshot
-    // of the current form. Resolve only that owned record without gating Home.
-    const supabase = createClient();
-    void supabase.auth.getSession().then(async ({ data }) => {
-      const userId = data.session?.user.id;
-      if (!userId || cancelled) return;
-      const { data: savedRecord, error } = await supabase.from("qt_records")
-        .select("*").eq("id", shareRecordId).eq("user_id", userId).eq("is_draft", false).maybeSingle();
-      if (!cancelled && !error && savedRecord) setLoadedShareRecord(savedRecord);
-    }).catch(() => undefined);
-    return () => { cancelled = true; };
-  }, [shareRecord, shareRecordId]);
-
-  const savedShareRecord = shareRecord ?? (loadedShareRecord?.id === shareRecordId ? loadedShareRecord : null);
-
-  useEffect(() => {
-    try {
-      let cancelled = false;
-      let frame: number | null = null;
-      const recordVisible = () => {
-        if (cancelled || visibleRecordedRef.current || !observationRef.current || document.visibilityState !== "visible") return;
-        if (frame !== null) window.cancelAnimationFrame(frame);
-        // A mounted component is not proof of display. Wait for a foreground
-        // layout frame, then the following frame after it has had time to paint.
-        frame = window.requestAnimationFrame(() => {
-          frame = window.requestAnimationFrame(() => {
-            if (cancelled || visibleRecordedRef.current || document.visibilityState !== "visible") return;
-            visibleRecordedRef.current = true;
-            observe(observationRef.current, "completion_visible", { source: "completion_screen" });
-          });
+    mounted.current = true;
+    const client = createClient();
+    let active = true;
+    let frame = 0;
+    const recordVisible = () => {
+      if (!active || visibleRecordedRef.current || !observationRef.current || document.visibilityState !== "visible") return;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => {
+          if (!active || visibleRecordedRef.current || document.visibilityState !== "visible") return;
+          visibleRecordedRef.current = true;
+          observe(observationRef.current, "completion_visible", { source: "completion_screen" });
         });
-      };
-      void createClient().auth.getSession().then(({ data }) => {
-        if (cancelled) return;
-        const userId = data.session?.user.id;
-        if (!userId) return;
-        setHeartOwnerId(userId);
-        if (observationRef.current?.userId !== userId) {
-          observationRef.current = resumeObservationFlow("qt_completion", userId);
-        }
-        if (confirmedRef.current && !confirmationRecordedRef.current && observationRef.current) {
-          confirmationRecordedRef.current = true;
-          observe(observationRef.current, "completion_confirmed", { source: "completion_screen" });
-        }
-        recordVisible();
-      }).catch(() => undefined);
+      });
+    };
+    recordVisible();
+    document.addEventListener("visibilitychange", recordVisible);
+    const { data: { subscription } } = client.auth.onAuthStateChange((event, session) => {
+      const expected = completion?.userId ?? shareRecord?.user_id ?? ownerRef.current;
+      if (!active || (event !== "SIGNED_OUT" && (!expected || !session?.user.id || session.user.id === expected))) return;
+      active = false;
+      ownerRef.current = null;
+      setOwner(null);
+      setLoadedShareRecord(null);
+      setItem(null);
+      setLast(true);
+      setBusy(false);
+      locked.current = false;
+    });
+    const check = async () => {
+      const { data, error } = await client.auth.getSession();
+      const userId = data.session?.user.id;
+      if (error || !active || !userId || (completion && completion.userId !== userId)
+          || (shareRecord?.user_id && shareRecord.user_id !== userId)) return;
+      ownerRef.current = userId;
+      setOwner(userId);
+      if (observationRef.current?.userId !== userId) {
+        observationRef.current = resumeObservationFlow("qt_completion", userId);
+      }
+      if (confirmedRef.current && !confirmationRecordedRef.current && observationRef.current) {
+        confirmationRecordedRef.current = true;
+        observe(observationRef.current, "completion_confirmed", { source: "completion_screen" });
+      }
       recordVisible();
-      document.addEventListener("visibilitychange", recordVisible);
-      return () => {
-        cancelled = true;
-        if (frame !== null) window.cancelAnimationFrame(frame);
-        document.removeEventListener("visibilitychange", recordVisible);
-      };
-    } catch { /* Observation setup must never prevent completion display. */ }
-  }, []);
+      // Join the writer's existing per-record request. This timeout only limits
+      // how long the UI waits. An outstanding credit stays in the original queue.
+      const heartCheck = withQtDraftTimeout(flushPendingDailyReflectionHearts(client, userId),
+        1200, "completion heart receipt").catch(() => undefined);
+      // Recovered photo progress may have only the existing record ID. Never
+      // turn this lookup into a new completion, award or progress call.
+      if (!shareRecord && shareRecordId) {
+        void Promise.resolve(client.from("qt_records").select("*").eq("id", shareRecordId)
+          .eq("user_id", userId).eq("is_draft", false).maybeSingle()).then(result => {
+          if (active && !result.error && result.data) setLoadedShareRecord(result.data);
+        }).catch(() => undefined);
+      }
+      if (!isCurrentCompletion(completion, userId)) return;
+      await Promise.all([heartCheck, prepareCompletionRewards(client, completion, () => active && !leaving.current, setAvatar)]);
+      if (!active || leaving.current) return;
+      const queue = readCompletionSequence(completion, lang);
+      if (!confirmedRef.current) setLast(!queue.length);
+      for (const reward of queue) {
+        if (reward.step.kind === "badge") new Image().src = reward.step.img;
+      }
+    };
+    preparation.current = check().catch(() => { /* An offline tap still reads confirmed local receipts. */ });
+    return () => {
+      mounted.current = active = false;
+      subscription.unsubscribe();
+      cancelAnimationFrame(frame);
+      document.removeEventListener("visibilitychange", recordVisible);
+    };
+  }, [completion, lang, shareRecord, shareRecordId]);
 
   useEffect(() => {
-    if (!heartOwnerId) return;
-    const retry = () => { void flushPendingDailyReflectionHearts(createClient(), heartOwnerId); };
-    retry();
+    if (!owner) return;
+    const retry = () => { void flushPendingDailyReflectionHearts(createClient(), owner).catch(() => undefined); };
     window.addEventListener("online", retry);
     return () => window.removeEventListener("online", retry);
-  }, [heartOwnerId]);
-
-  const confirmCompletion = useCallback((destination: string) => {
-    if (!confirmedRef.current) {
-      confirmedRef.current = true;
-      confirmationRecordedRef.current = Boolean(observationRef.current);
-      observe(observationRef.current, "completion_confirmed", { source: "completion_screen" });
-    }
-    onConfirm(destination);
-  }, [onConfirm]);
+  }, [owner]);
 
   useEffect(() => {
-    // The completed writer still owns the Home reward handoff. Use the same
-    // confirmed exit for desktop tabs and for the button on this screen.
-    const onSidebarClick = (event: MouseEvent) => {
-      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-      const link = (event.target as Element | null)?.closest?.<HTMLAnchorElement>(".roots-qt-shell .bottom-nav a[href]");
-      if (!link || link.origin !== window.location.origin || link.hasAttribute("download") || (link.target && link.target !== "_self")) return;
-      event.preventDefault();
-      event.stopPropagation();
-      confirmCompletion(link.pathname + link.search + link.hash);
-    };
-    window.addEventListener("click", onSidebarClick, true);
-    return () => window.removeEventListener("click", onSidebarClick, true);
-  }, [confirmCompletion]);
-
-  useEffect(() => {
-    // Completion is already visible while Home's route is prepared. Neither
-    // this prefetch nor another route's JavaScript gates the celebration.
     router.prefetch("/");
     window.scrollTo(0, 0);
   }, [router]);
 
-  return (
-    <div className="roots-native-tablet-viewport" data-qt-completion="ready" style={{ minHeight: "100vh", background: "var(--bg)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "0 24px", position: "relative", overflow: "hidden" }}>
-      <ConfettiBurst variant="absolute" zIndex={0} />
-      <div style={{ position: "relative", zIndex: 10, textAlign: "center", background: "var(--bg2)", border: "1px solid var(--border)", borderRadius: 28, padding: "36px 28px", width: "100%", maxWidth: 340, boxShadow: "0 18px 54px rgba(0,0,0,0.18)" }}>
-        <div style={{ width: 88, height: 88, margin: "0 auto 16px", display: "flex", alignItems: "center", justifyContent: "center" }}>
-          <img src="/icon-qt.webp" alt={t("qt_complete_title", lang)} width={76} height={76} style={{ objectFit: "contain" }} />
-        </div>
-        <h1 style={{ fontSize: 24, fontWeight: 800, color: "var(--text)", marginBottom: 10, lineHeight: 1.3 }}>{t("qt_complete_title", lang)}</h1>
-        <p style={{ color: "var(--sage-dark)", fontSize: 13, lineHeight: 1.65, marginBottom: 8 }}>
-          {t("qt_complete_blessing", lang)}
-        </p>
-        {heart && (
-          <div role="status" style={{ marginBottom: 18 }}>
-            <p style={{ color: "var(--text)", fontWeight: 700, fontSize: 14 }}>{t("qt_complete_heart_earned", lang)}</p>
-          </div>
-        )}
-        {notice && <p role="status" style={{ color: "var(--text2)", fontSize: 13, lineHeight: 1.65, marginBottom: 18 }}>{notice}</p>}
-        {savedShareRecord && <div style={{ marginBottom: 10 }}><QtExternalShareButton record={savedShareRecord} lang={lang} /></div>}
-        <button type="button" className="btn-sage" onClick={() => confirmCompletion("/")} style={{ width: "100%" }}>
-          {t("qt_complete_go_home", lang)}
-        </button>
-      </div>
-    </div>
-  );
+  useEffect(() => {
+    if (!item) return;
+    // A held key or the second half of a double tap cannot dismiss a new step.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        shownAt.current = performance.now();
+        locked.current = false;
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [item]);
+
+  useEffect(() => {
+    if (!item?.playback) return;
+    const abort = new AbortController();
+    try {
+      const motion = getRewardMapMotion(getRewardVisualStage(item.playback.days), avatar, "sequence");
+      if (motion) void prepareRewardMapImages(motion.segments.map(s => s.sprite.src), abort.signal).catch(() => undefined);
+    } catch { /* Home handles image readiness independently. */ }
+    return () => abort.abort();
+  }, [item, avatar]);
+
+  function goHome(action: PostReflectionRewardDisplay["action"]) {
+    if (leaving.current) return;
+    leaving.current = true;
+    onConfirm("/", completion ? { action } : undefined);
+  }
+
+  async function next() {
+    if (locked.current || leaving.current || document.visibilityState !== "visible") return;
+    if (item && performance.now() - shownAt.current < 330) return;
+    locked.current = true;
+    if (!item && !confirmedRef.current) {
+      confirmedRef.current = true;
+      confirmationRecordedRef.current = Boolean(observationRef.current);
+      observe(observationRef.current, "completion_confirmed", { source: "completion_screen" });
+      if (completion && preparation.current) {
+        setBusy(true);
+        await withQtDraftTimeout(preparation.current, NEXT_WAIT_MS, "completion presentation").catch(() => undefined);
+        if (!mounted.current || leaving.current) return;
+        // A fast tap can coincide with a delayed +1. Give that confirmed
+        // receipt a moment on screen before replacing the completion view.
+        if (!heart && document.visibilityState === "visible"
+            && getDailyReflectionHeartReceipt(ownerRef.current, completion.qtRecordId)?.completionDate === completion.date) {
+          const remaining = heartShownAt.current ? 550 - (performance.now() - heartShownAt.current) : 550;
+          if (remaining > 0) await new Promise(resolve => window.setTimeout(resolve, remaining));
+          if (!mounted.current || leaving.current) return;
+        }
+        setBusy(false);
+        if (document.visibilityState !== "visible") { locked.current = false; return; }
+      }
+    }
+    const userId = ownerRef.current;
+    if (!userId || !isCurrentCompletion(completion, userId)) { goHome(null); return; }
+    if (item) {
+      acknowledgeObservedPopup(userId, observedKind(item), "confirm");
+      if (item.playback) { goHome(item.playback); return; }
+      confirmCompletionReward(createClient(), userId, item);
+      dismissed.current.add(item.id);
+    }
+    const remaining = readCompletionSequence(completion, lang).filter(row => !dismissed.current.has(row.id));
+    if (!remaining.length) { goHome(null); return; }
+    setLast(remaining.length === 1);
+    setItem(remaining[0]);
+  }
+
+  const savedShareRecord = owner ? (shareRecord ?? (loadedShareRecord?.id === shareRecordId ? loadedShareRecord : null)) : null;
+  const view = <QTRewardView key={item?.id ?? "complete"} lang={lang}
+    step={item?.step ?? { kind: "complete" }} avatarType={avatar}
+    heart={!!heart && (!completion || heart.completionDate === completion.date)}
+    shareRecord={item ? null : savedShareRecord} notice={item ? null : notice}
+    onNext={next} last={last} busy={busy} />;
+  return item ? (
+    <ObservationPopup key={item.id} userId={owner} kind={observedKind(item)} queued
+      instanceKey={item.id} progressDays={item.step.kind === "badge" ? undefined : item.step.days}>
+      {view}
+    </ObservationPopup>
+  ) : view;
 }

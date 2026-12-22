@@ -13,10 +13,11 @@ type RewardMapActionProps = {
   action: RewardMapActionKind;
   avatarType?: RootsAvatarType | null;
   nehemiahAction?: NehemiahWallActionKind;
+  onDirectActionVisible?: () => void;
 };
 
 /** The reward receipt controls when to run; this component only presents it. */
-export default function RewardMapAction({ trigger, day, action, avatarType }: RewardMapActionProps) {
+export default function RewardMapAction({ trigger, day, action, avatarType, onDirectActionVisible }: RewardMapActionProps) {
   const avatar = normalizeRootsAvatarType(avatarType);
   const motion = useMemo(() => {
     if (action === "none" || day <= 0 || day > 500) return null;
@@ -24,5 +25,6 @@ export default function RewardMapAction({ trigger, day, action, avatarType }: Re
   }, [day, action, avatar]);
 
   if (!trigger || !motion) return null;
-  return <RewardMapActor key={`${day}:${avatar}`} motion={motion} startDelayMs={1200} />;
+  return <RewardMapActor key={`${day}:${avatar}`} motion={motion}
+    startDelayMs={onDirectActionVisible ? 0 : 1200} onActionVisible={onDirectActionVisible} />;
 }

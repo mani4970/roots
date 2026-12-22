@@ -26,6 +26,7 @@ type RewardMapActorProps = {
   startDelayMs?: number;
   preview?: boolean;
   onStatus?: (value: string) => void;
+  onActionVisible?: () => void;
 };
 
 type Preparation = {
@@ -38,13 +39,14 @@ type Preparation = {
 /** A single clock advances travel and poses in both the app and the local QA view. */
 export default function RewardMapActor({
   motion, playing = true, speed = 1, repeat = false, runToken = 0,
-  fixedFrame = null, startDelayMs = 0, preview = false, onStatus,
+  fixedFrame = null, startDelayMs = 0, preview = false, onStatus, onActionVisible,
 }: RewardMapActorProps) {
   const actor = useRef<HTMLDivElement>(null);
   const groups = useRef<(HTMLDivElement | null)[]>([]);
   const strips = useRef<(HTMLImageElement | null)[]>([]);
   const waterStrips = useRef<(SVGSVGElement | null)[]>([]);
   const statusCallback = useRef(onStatus);
+  const actionCallback = useRef(onActionVisible);
   const elapsed = useRef(0);
   const preparedImages = useRef<HTMLImageElement[]>([]);
   const [preparation, setPreparation] = useState<Preparation | null>(null);
@@ -52,6 +54,7 @@ export default function RewardMapActor({
   const ready = currentPreparation?.state === "ready";
 
   useEffect(() => { statusCallback.current = onStatus; }, [onStatus]);
+  useEffect(() => { actionCallback.current = onActionVisible; }, [onActionVisible]);
 
   useEffect(() => {
     const abort = new AbortController();
@@ -83,6 +86,8 @@ export default function RewardMapActor({
     let handle = 0;
     let previous: number | null = null;
     let lastStatus = "";
+    let visibleFrame = false;
+    let reported = false;
     const actionIndex = motion.segments.findIndex(segment => !["등장", "퇴장"].includes(segment.label));
     const tick = (now: number) => {
       // A backgrounded WebView should not skip the sequence when it becomes visible.
@@ -116,6 +121,27 @@ export default function RewardMapActor({
       if (outer) {
         outer.dataset.frame = position ? String(position.frame) : "";
         outer.dataset.phase = position?.segment.label ?? "done";
+      }
+      // Entering from beyond the edge isn't the action. Walking-only scenes
+      // also need to reach the viewport. Require a second foreground frame
+      // with the actual sprite under the same map, not an obscuring dialog.
+      if (actionCallback.current && !reported) {
+        let visible = false;
+        if (position && position.index === actionIndex && document.visibilityState === "visible"
+          && position.x > 0 && position.x < 100) {
+          const strip = strips.current[position.index];
+          const scene = outer?.closest("[data-reward-map-scene]");
+          const rect = strip?.parentElement?.getBoundingClientRect();
+          if (scene && strip?.complete && strip.naturalWidth && rect?.width && rect.height) {
+            visible = scene.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2))
+              && strip.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true }) !== false;
+          }
+        }
+        if (visible && visibleFrame) {
+          reported = true;
+          actionCallback.current();
+        }
+        visibleFrame = visible;
       }
       // Pausing draws once and preserves elapsed time. Completed app runs release
       // their animation clock instead of scheduling frames indefinitely.

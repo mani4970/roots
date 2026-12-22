@@ -1,9 +1,14 @@
 import { getLocalDateString } from "@/lib/date";
+import type { RewardPresentationReceipt } from "@/lib/rewardPresentationReceipts";
+
+/** Present only after the in-writer reward sequence. A null action is intentional. */
+export type PostReflectionRewardDisplay = { action: RewardPresentationReceipt | null };
 
 export type PostReflectionHomeReturn = {
   userId: string;
   date: string;
   qtRecordId: string;
+  rewardDisplay?: PostReflectionRewardDisplay;
 };
 
 type ReturnMarker = PostReflectionHomeReturn & { token: string; markedAt: number };
@@ -33,13 +38,22 @@ export function markPostReflectionHomeReturn(completion: PostReflectionHomeRetur
   catch { /* The current tab can still hand off through memory. */ }
 }
 
+function validAction(value: unknown, userId: string, today: string): value is RewardPresentationReceipt {
+  if (!value || typeof value !== "object") return false;
+  const { userId: owner, date, days, itemKey } = value as RewardPresentationReceipt;
+  if (owner !== userId || date !== today || !Number.isSafeInteger(days) || days < 1 || days > 500) return false;
+  // The garden and ark finish without an animation. Day 400 is part of Galilee.
+  if (days === 100 || days === 200) return false;
+  return itemKey === (days === 300 || days === 500 ? "map_complete" : "action");
+}
+
 /** Display routing only. Home must first confirm the same account/date/record on the server. */
-export function consumePostReflectionHomeReturn(
+export function consumePostReflectionHomeEntry(
   userId: string,
   today: string,
   completedQtRecordId: string | null,
-): boolean {
-  if (typeof window === "undefined") return false;
+): PostReflectionHomeReturn | null {
+  if (typeof window === "undefined") return null;
   let marker: unknown = memoryMarker;
   if (!marker) {
     try {
@@ -51,10 +65,19 @@ export function consumePostReflectionHomeReturn(
   memoryMarker = null;
   try { window.sessionStorage.removeItem(STORAGE_KEY); }
   catch { /* The token below also prevents reuse when removal is unavailable. */ }
-  if (!isMarker(marker) || consumedTokens.has(marker.token)) return false;
+  if (!isMarker(marker) || consumedTokens.has(marker.token)) return null;
   consumedTokens.add(marker.token);
   const age = Date.now() - marker.markedAt;
-  return age >= 0 && age <= MAX_AGE_MS && today === getLocalDateString()
-    && marker.userId === userId && marker.date === today
-    && marker.qtRecordId === completedQtRecordId;
+  if (age < 0 || age > MAX_AGE_MS || today !== getLocalDateString()
+    || marker.userId !== userId || marker.date !== today || marker.qtRecordId !== completedQtRecordId) return null;
+  const entry: PostReflectionHomeReturn = { userId, date: today, qtRecordId: marker.qtRecordId };
+  const requested = marker.rewardDisplay;
+  if (requested && (requested.action === null || validAction(requested.action, userId, today))) {
+    entry.rewardDisplay = { action: requested.action };
+  }
+  return entry;
+}
+
+export function consumePostReflectionHomeReturn(userId: string, today: string, completedQtRecordId: string | null): boolean {
+  return !!consumePostReflectionHomeEntry(userId, today, completedQtRecordId);
 }

@@ -7,10 +7,12 @@ import type { Lang } from "@/lib/i18n";
 import { qtFlowCopy } from "@/lib/qtFlowCopy";
 import { createQTLeaveGuard } from "@/lib/qtLeaveGuard";
 
-export function useQTLeaveGuard({ dirty, busy, lang }: { dirty: boolean; busy: boolean; lang: Lang }) {
+export function useQTLeaveGuard({ dirty, busy, lang, completionReady = false }: {
+  dirty: boolean; busy: boolean; lang: Lang; completionReady?: boolean;
+}) {
   const router = useRouter();
-  const stateRef = useRef({ dirty, busy, lang });
-  stateRef.current = { dirty, busy, lang };
+  const stateRef = useRef({ dirty, busy, lang, completionReady });
+  stateRef.current = { dirty, busy, lang, completionReady };
   const guardRef = useRef<ReturnType<typeof createQTLeaveGuard> | null>(null);
 
   useEffect(() => {
@@ -69,11 +71,11 @@ export function useQTLeaveGuard({ dirty, busy, lang }: { dirty: boolean; busy: b
     };
   }, [router]);
 
-  useEffect(() => { guardRef.current?.sync(); }, [dirty, busy]);
+  useEffect(() => { guardRef.current?.sync(); }, [dirty, busy, completionReady]);
 
   const requestLeave = useCallback((action: () => void) => {
     if (guardRef.current) return guardRef.current.requestLeave(action);
-    if (stateRef.current.busy) return false;
+    if (stateRef.current.busy || stateRef.current.completionReady) return false;
     if (stateRef.current.dirty && !window.confirm(qtFlowCopy("leaveUnsaved", stateRef.current.lang))) return false;
     action();
     return true;

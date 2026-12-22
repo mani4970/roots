@@ -658,6 +658,7 @@ function QTWriteContent() {
           && initialWriterContentRef.current !== null
           && writerContentSignature !== initialWriterContentRef.current),
     busy: saving,
+    completionReady,
     lang,
   });
 
@@ -683,10 +684,7 @@ function QTWriteContent() {
   }
 
   useAndroidBackHandler(() => {
-    if (completionReady) {
-      returnHomeAfterCompletion();
-      return true;
-    }
+    if (completionReady) return true;
     if (saving || completionSavingRef.current) return true;
     if (pendingCompletion) {
       leaveWriter();
@@ -2982,11 +2980,11 @@ function QTWriteContent() {
     setCompletionReady(true);
   }
 
-  function returnHomeAfterCompletion(destination = "/") {
+  function returnHomeAfterCompletion(destination = "/", rewardDisplay?: PostReflectionHomeReturn["rewardDisplay"]) {
     leaveAfterSave(() => {
       const completion = completionHomeReturnRef.current;
       completionHomeReturnRef.current = null;
-      if (completion) markPostReflectionHomeReturn(completion);
+      if (completion) markPostReflectionHomeReturn({ ...completion, rewardDisplay });
       router.replace(destination);
     });
   }
@@ -3202,7 +3200,7 @@ function QTWriteContent() {
   }
 
   if (completionReady) {
-    return <QTCompletionScreen lang={lang} observationFlow={completionObservationRef.current} shareRecord={completionShareRecordRef.current} onConfirm={returnHomeAfterCompletion} />;
+    return <QTCompletionScreen lang={lang} completion={completionHomeReturnRef.current} observationFlow={completionObservationRef.current} shareRecord={completionShareRecordRef.current} onConfirm={returnHomeAfterCompletion} />;
   }
 
   if (draftLoadError) {

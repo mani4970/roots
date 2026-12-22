@@ -31,6 +31,7 @@ interface TreeGrowthProps {
   days: number;
   lastCheckin: string | null;
   showRootsMan?: boolean;
+  onDirectActionVisible?: () => void;
   ownerName?: string;
   avatarType?: RootsAvatarType | null;
   heartShopItemIds?: HeartShopMapItemId[];
@@ -61,7 +62,7 @@ export default function TreeGrowth(props: TreeGrowthProps) {
 }
 
 /** The same map view is available to local QA without account or language syncing. */
-export function RewardMapView({ days, lastCheckin, showRootsMan = false, ownerName, avatarType, heartShopItemIds = [], lang, night }: TreeGrowthProps & { lang: Lang; night?: boolean }) {
+export function RewardMapView({ days, lastCheckin, showRootsMan = false, onDirectActionVisible, ownerName, avatarType, heartShopItemIds = [], lang, night }: TreeGrowthProps & { lang: Lang; night?: boolean }) {
   const cycles = useMemo(() => getVisibleRewardMapCycles(days), [days]);
   const [selectedIndex, setSelectedIndex] = useState(() => Math.max(cycles.length - 1, 0));
   const scrollerRef = useRef<HTMLDivElement | null>(null);
@@ -237,6 +238,7 @@ export function RewardMapView({ days, lastCheckin, showRootsMan = false, ownerNa
               isNight={isNight}
               owner={owner}
               showAction={showRootsMan && cycle.isCurrent}
+              onDirectActionVisible={cycle.isCurrent ? onDirectActionVisible : undefined}
               avatarType={normalizedAvatarType}
               heartShopItemIds={heartShopItemIds}
             />
@@ -284,7 +286,7 @@ export function RewardMapView({ days, lastCheckin, showRootsMan = false, ownerNa
   );
 }
 
-function RewardMapCard({ cycle, days, isNight, owner, showAction, avatarType, heartShopItemIds, lang }: { cycle: RewardMapCycle; days: number; isNight: boolean; owner: string; showAction: boolean; avatarType: RootsAvatarType; heartShopItemIds: HeartShopMapItemId[]; lang: Lang }) {
+function RewardMapCard({ cycle, days, isNight, owner, showAction, onDirectActionVisible, avatarType, heartShopItemIds, lang }: { cycle: RewardMapCycle; days: number; isNight: boolean; owner: string; showAction: boolean; onDirectActionVisible?: () => void; avatarType: RootsAvatarType; heartShopItemIds: HeartShopMapItemId[]; lang: Lang }) {
   const stage = getRewardMapStage(cycle);
   const isNehemiah = cycle.kind === "nehemiahWall";
   const isFuture = cycle.kind === "futureJourney" || cycle.kind === "futureMap";
@@ -324,7 +326,8 @@ function RewardMapCard({ cycle, days, isNight, owner, showAction, avatarType, he
           )}
           <HeartShopMapFriends itemIds={heartShopItemIds} mapKind={cycle.kind} stageNumber={stage.stageNumber} />
           <div style={{ position: "absolute", inset: 0, zIndex: 4, pointerEvents: "none" }}>
-            <RewardMapAction trigger={showAction} day={actionDay} action={stage.action} avatarType={avatarType} />
+            <RewardMapAction trigger={showAction} day={actionDay} action={stage.action} avatarType={avatarType}
+              onDirectActionVisible={onDirectActionVisible} />
           </div>
         </div>
 

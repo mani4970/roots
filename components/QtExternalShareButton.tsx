@@ -15,10 +15,18 @@ const COPY = {
   es: { share: "Compartir", preparing: "Preparando la foto…", prepareFailed: "No se pudo preparar la foto. Pulsa Compartir para volver a intentarlo.", copied: "Meditación copiada. Pégala en la aplicación que prefieras.", downloadedCopied: "Se inició la descarga de la foto y se copió la nota. Adjunta la foto y pega la nota en la aplicación que prefieras.", downloaded: "Se inició la descarga de la foto. Adjúntala en la aplicación que prefieras.", failed: "No se pudo abrir el menú para compartir. Inténtalo de nuevo.", update: "Esta versión no permite adjuntar fotos. Actualiza la aplicación o comparte desde la web.", caption: "Si no se incluyó la nota, cópiala y pégala.", copyMemo: "Copiar nota", memoCopied: "Nota copiada.", copyFailed: "No se pudo copiar. Inténtalo de nuevo." },
 } satisfies Record<Lang, Record<string, string>>;
 
-type Props = { record: QtShareRecord; lang: Lang; photoUrl?: string | null; style?: CSSProperties; disabled?: boolean };
+type Props = {
+  record: QtShareRecord;
+  lang: Lang;
+  photoUrl?: string | null;
+  style?: CSSProperties;
+  disabled?: boolean;
+  label?: string;
+  onSharingChange?: (sharing: boolean) => void;
+};
 
 /** Both logos describe example share targets. One button opens the OS chooser. */
-export default function QtExternalShareButton({ record, lang, photoUrl, style, disabled = false }: Props) {
+export default function QtExternalShareButton({ record, lang, photoUrl, style, disabled = false, label, onSharingChange }: Props) {
   const labels = COPY[lang];
   const isPhoto = isQtPhotoRecord(record);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
@@ -68,10 +76,11 @@ export default function QtExternalShareButton({ record, lang, photoUrl, style, d
     if (isPhoto && fileRef.current?.key !== photoKey) { setRetry((value) => value + 1); return; }
     busyRef.current = true; setSharing(true); setResult(null);
     try {
+      onSharingChange?.(true);
       const outcome = await shareQtRecord({ record, lang, photoFile: fileRef.current?.file });
       setResult(outcome === "cancelled" ? null : outcome);
     } catch { setResult("failed"); }
-    finally { busyRef.current = false; setSharing(false); }
+    finally { busyRef.current = false; setSharing(false); onSharingChange?.(false); }
   }
 
   const hasMemo = isPhoto && !!(record.photo_caption || record.meditation)?.trim();
@@ -94,7 +103,7 @@ export default function QtExternalShareButton({ record, lang, photoUrl, style, d
         <img src="/share/kakaotalk.svg" alt="" width={24} height={24} style={{ objectFit: "contain", display: "block" }} />
         <img src="/share/whatsapp.svg" alt="" width={24} height={24} style={{ objectFit: "contain", display: "block" }} />
       </span>}
-      <span>{labels.share}</span>
+      <span>{label ?? labels.share}</span>
     </button>
     {message && <p role="status" aria-live="polite" style={{ margin: "8px 0 0", color: "var(--text2)", fontSize: 12, lineHeight: 1.55, overflowWrap: "anywhere" }}>{message}</p>}
     {hasMemo && photoFile && (result === "shared" || result === "photo-downloaded" || result === "copy-failed") && <button type="button" className="btn-text"
