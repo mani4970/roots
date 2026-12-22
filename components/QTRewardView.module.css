@@ -1,5 +1,5 @@
-/* The viewport and buttons stay inside the system bars. The whole step can
-   scroll when a translated message, sharing status or large type needs it. */
+/* Only the content can scroll. Reserve the last row for the primary action
+   so the amount of text and share feedback cannot move its touch target. */
 .screen {
   position: fixed;
   inset: 0;
@@ -23,30 +23,33 @@
   overflow: hidden;
   isolation: isolate;
 }
-.scroll {
+.body {
   position: absolute;
   inset: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
   z-index: 2;
-}
-.body {
-  min-height: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  justify-items: center;
   padding-top: max(14px, var(--safe-area-top));
   padding-bottom: max(24px, calc(var(--safe-area-bottom) + 12px), var(--native-bottom-system-bar));
 }
+.scroll, .message {
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
 .content {
   width: 100%;
-  flex: 1 0 auto;
+  min-height: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   padding: clamp(14px, 3.2cqh, 40px) 0 clamp(20px, 3cqh, 42px);
 }
+.visual, .message { display: contents; }
 
 .art, .scenicArt {
   display: grid;
@@ -172,7 +175,7 @@
   white-space: pre-line;
   text-wrap: pretty;
 }
-.notice { font-size: .875rem; }
+.notice { font-size: .875rem; padding-inline: 4%; }
 .heart {
   margin: clamp(14px, 2.65cqh, 26px) auto 0;
   display: inline-flex;
@@ -207,8 +210,16 @@
   gap: clamp(9px, 1.3cqh, 14px);
 }
 .share { width: 100%; }
+.share > div { display: flex; flex-direction: column; align-items: center; }
+.share [role="status"] { margin: 0 0 6px !important; }
+.share button:not(:first-child) { margin: 0 0 6px !important; }
+
 .share button:first-child {
-  min-height: clamp(46px, 6.45cqh, 54px) !important;
+  order: 1;
+  /* Two lines at 1.2 plus the border and fractional pixel rounding. */
+  min-height: max(2.4em + 3px, clamp(46px, 6.45cqh, 54px)) !important;
+  padding: 0 10px !important;
+  line-height: 1.2;
   border-radius: 16px;
   color: #40483e;
   font-size: clamp(.875rem, 4cqw, 1.0625rem);
@@ -219,8 +230,9 @@
   line-height: 1.25;
   font-weight: 750;
   width: 100%;
-  min-height: clamp(46px, 7.2cqh, 62px);
-  padding: .6em 2.7em;
+  /* Always reserve two lines of the 1.12 checking label at large text sizes. */
+  min-height: max(2.25em, clamp(46px, 7.2cqh, 62px));
+  padding: 0 2em;
   position: relative;
   display: flex;
   align-items: center;
@@ -234,11 +246,12 @@
   letter-spacing: -.035em;
   transition: background .16s;
 }
+.screen .next[aria-busy="true"] { padding-inline: 8px; line-height: 1.12; }
 .next svg { width: 1.12em; height: 1.12em; stroke-width: 2.45; flex: none; }
 .arrow { position: absolute; right: 6%; top: 50%; transform: translateY(-50%); }
 .spinner { animation: rotate .8s linear infinite; }
 .next:enabled:hover { background: #507b54; }
-.next:enabled:active { transform: translateY(3px); box-shadow: 0 1px #3e6343; }
+.next:enabled:active { background: #466c4b; box-shadow: 0 4px #3e6343, inset 0 2px #385d3a; }
 .next:disabled { cursor: wait; }
 .foot button { touch-action: manipulation; }
 .foot button:focus-visible { outline: 3px solid var(--sage-dark); outline-offset: 3px; }
@@ -296,38 +309,51 @@
   .kicker { margin-bottom: 12px; }
   .heart { margin-top: 18px; }
   .foot { gap: 12px; }
-  .next { min-height: 48px; }
+  .next { min-height: max(2.25em, 48px); }
   .fireworks { width: 130%; }
 }
 
-/* Keep the same elements and scroll fallback when the viewport changes.
-   QTRewardView selects this layout using the app's desktop predicate. */
+/* The left illustration may use the full safe height. The right column
+   ends with the share button (when available) and the primary button. */
 .columns .frame { width: min(100%, 960px); }
 .columns .body {
-  --pad-top: max(12px, calc(var(--safe-area-top) + 4px));
-  --pad-bottom: max(16px, calc(var(--safe-area-bottom) + 9px), calc(var(--native-bottom-system-bar) + 5px));
-  --room: calc(100vh - var(--pad-top) - var(--pad-bottom));
-  display: grid;
+  --button-width: 380px;
+  --button-gap: clamp(8px, 2.65vh, 14px);
   grid-template-columns: minmax(0, 42fr) minmax(0, 58fr);
-  grid-template-rows: auto auto;
-  align-content: center;
-  justify-items: center;
-  gap: clamp(12px, 4vh, 23px) 4%;
-  padding: var(--pad-top) 3.5% var(--pad-bottom);
+  grid-template-rows: minmax(0, 1fr) auto auto auto;
+  column-gap: 4%;
+  padding: max(12px, calc(var(--safe-area-top) + 4px)) 3.5%
+    max(clamp(16px, 3vh, 28px), calc(var(--safe-area-bottom) + 9px), calc(var(--native-bottom-system-bar) + 5px));
 }
-.columns .content { display: contents; }
+.columns .scroll, .columns .content, .columns .foot,
+.columns .share, .columns .share > div { display: contents; }
+.columns .visual {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  grid-area: 1 / 1 / -1;
+  align-self: stretch;
+  justify-self: stretch;
+  display: grid;
+  place-items: center;
+  container-type: size;
+}
 .columns .art, .columns.screen[data-qt-reward-step="action"] .art, .columns .scenicArt {
-  grid-area: 1 / 1 / 3 / 2;
-  align-self: center;
   min-width: 0;
-  width: min(94%, calc(var(--room) * .87), 322px);
+  width: min(94%, 87vh, 322px);
+  width: min(94%, 87cqh, 322px);
 }
-.columns .art[data-badge-key] { width: min(87%, calc(var(--room) * .81), 312px); }
+.columns .art[data-badge-key] { width: min(87%, 81cqh, 312px); }
 .columns .fireworks { width: 129%; height: 130%; }
-.columns .scenicArt { width: min(100%, calc(var(--room) * 1.37)); }
+.columns .scenicArt { width: min(100%, 137cqh); }
 .columns .scenery { border-width: 4px; border-radius: 17px; }
-.columns .copy, .columns .foot { min-width: 0; max-width: 435px; margin: 0; padding: 0; }
-.columns .copy { grid-area: 1 / 2; align-self: end; }
+.columns .message {
+  grid-area: 1 / 2 / 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-bottom: clamp(6px, 2vh, 18px);
+}
+.columns .copy { flex: none; max-width: 435px; margin: auto 0; padding: 0; }
 .columns .copy h1 { font-size: clamp(1.2rem, min(3.35vw, 6.7vh), 1.875rem); line-height: 1.22; }
 .columns .kicker { font-size: clamp(.8125rem, 3.75vh, 1rem); line-height: 1.28; padding: 4px 12px; margin-bottom: clamp(6px, 2.2vh, 12px); }
 .columns .desc, .columns .notice {
@@ -339,21 +365,24 @@
 }
 .columns .notice { font-size: .8125rem; }
 .columns .heart { font-size: clamp(.875rem, 3.95vh, 1.0625rem); padding: 6px 14px; margin-top: clamp(8px, 3vh, 17px); line-height: 1.3; }
-.columns .foot { grid-area: 2 / 2; align-self: start; gap: clamp(8px, 2.65vh, 14px); max-width: 380px; }
-.columns .next, .columns .share button:first-child { border-radius: 13px; line-height: 1.25; }
-.columns .next { min-height: clamp(44px, 12vh, 56px); font-size: clamp(1rem, 4.6vh, 1.1875rem); padding: 8px 2em; }
-.columns .share button:first-child {
-  min-height: clamp(44px, 11.6vh, 52px) !important;
-  padding: 7px 10px !important;
-  font-size: clamp(.875rem, 4.1vh, 1.0625rem);
+.columns .next, .columns .share button:first-child {
+  max-width: var(--button-width);
+  align-self: end;
+  border-radius: 13px;
 }
-.columns .share [role="status"] { margin-top: 5px !important; line-height: 1.3 !important; }
-@supports (height: 1cqh) {
-  .columns .body { --room: calc(100cqh - var(--pad-top) - var(--pad-bottom)); }
+.columns .next {
+  grid-area: 4 / 2;
+  min-height: max(2.25em, clamp(44px, 12vh, 56px));
+  font-size: clamp(1rem, 4.6vh, 1.1875rem);
+}
+.columns .share button:first-child {
+  grid-area: 3 / 2;
+  margin-bottom: var(--button-gap);
+  min-height: max(2.4em + 3px, clamp(44px, 11.6vh, 52px)) !important;
+  font-size: clamp(.875rem, 4.1vh, 1.0625rem);
 }
 
 @media (max-height: 340px) {
-  .columns .body { row-gap: 10px; }
   .columns .copy h1 { font-size: clamp(1.125rem, 3.1vw, 1.3rem); }
   .columns .desc, .columns .notice { margin-top: 5px; line-height: 1.33; }
   .columns .kicker { margin-bottom: 5px; padding-block: 3px; }
@@ -363,31 +392,34 @@
 /* Give the artwork and controls breathing room on full-sized displays. */
 @media (min-height: 701px) {
   .columns .frame { width: min(100%, 1056px); }
-  .columns .body { grid-template-columns: minmax(0, 46fr) minmax(0, 54fr); column-gap: 6%; row-gap: 30px; }
+  .columns .body { grid-template-columns: minmax(0, 46fr) minmax(0, 54fr); column-gap: 6%; --button-width: 392px; }
   .columns .art, .columns.screen[data-qt-reward-step="action"] .art { width: min(96%, 380px); }
   .columns .art[data-badge-key] { width: min(87%, 350px); }
   .columns .copy h1 { font-size: 2rem; line-height: 1.32; }
   .columns .desc { font-size: 1.125rem; line-height: 1.65; margin-top: 12px; }
   .columns .kicker { padding: 6px 15px; margin-bottom: 14px; }
   .columns .heart { padding: 10px 20px; margin-top: 20px; }
-  .columns .foot { max-width: 392px; }
   .columns .next, .columns .share button:first-child { border-radius: 16px; }
 }
 
-/* With additional photo feedback, each column gets its own action.
-   Rows overlap across columns, so a long notice and the memo can both fit. */
-.columns .body:has(.notice, .share [role="status"]) {
-  grid-template-rows: auto auto auto;
-  row-gap: clamp(5px, 2vh, 12px);
+/* Use the space below the illustration for optional photo messages.
+   Neither status text nor the memo action changes the bottom button row. */
+.columns .body:has(.notice) .visual { grid-row-end: 2; }
+.columns .body:has(.share [role="status"]):not(:has(.notice)) .visual { grid-row-end: 3; }
+.columns .notice {
+  grid-area: 2 / 1;
+  margin: 0;
+  padding: 3px 0;
+  line-height: 1.3;
 }
-.columns .body:has(.notice, .share [role="status"]) .art {
-  grid-area: 1 / 1;
-  width: min(94%, clamp(72px, calc(var(--room) * .94 - 130px), calc(var(--room) * .55)), 240px);
+.columns .share [role="status"] {
+  grid-area: 3 / 1;
+  align-self: center;
+  line-height: 1.3 !important;
+  margin: 0 !important;
 }
-.columns .body:has(.notice, .share [role="status"]) .foot { display: contents; }
-.columns .body:has(.notice, .share [role="status"]) .copy { grid-area: 1 / 2 / 3; align-self: center; }
-.columns .body:has(.notice, .share [role="status"]) .share { grid-area: 2 / 1 / 4; align-self: start; }
-.columns .body:has(.notice, .share [role="status"]) .next { grid-area: 3 / 2; max-width: 380px; }
+.columns .share button:not(:first-child) { grid-area: 4 / 1; align-self: center; margin: 0 !important; }
+.columns .share [role="status"]:last-child { grid-row-end: 5; }
 
 /* In a narrow landscape window the native reading column is magnified by
    the app. Cancel just that magnification on the fixed reward overlay. */
@@ -404,11 +436,12 @@
   .screen:not(.columns) .desc { line-height: 1.48; white-space: normal; }
   .screen:not(.columns) .scenicArt { max-width: 39cqh; }
 }
-@media (orientation: landscape) {
-  .screen:not(.columns) .body:has(.notice, .share [role="status"]) .content { padding-block: 12px; }
-  .screen:not(.columns) .body:has(.notice, .share [role="status"]) .art { max-width: max(115px, calc(100cqh - 600px)); }
-  .screen:not(.columns) .body:has(.notice, .share [role="status"]) .heart { margin-top: 12px; padding: 7px 16px; }
-}
+
+/* Leave room for photo warnings, share results and the optional memo action. */
+.screen:not(.columns) .body:has(.notice, .share [role="status"]) .content { padding-block: 10px; }
+.screen:not(.columns) .body:has(.notice, .share [role="status"]) .art { max-width: max(92px, calc(100cqh - 570px)); }
+.screen:not(.columns) .body:has(.notice, .share [role="status"]) .heart { margin-top: 12px; padding: 7px 16px; }
+.screen:not(.columns) .notice { line-height: 1.4; }
 
 @media (prefers-reduced-motion: reduce) {
   .screen *, .screen *::before { animation: none !important; transition: none !important; }

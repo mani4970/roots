@@ -152,32 +152,36 @@ export default function QTRewardView({ step, lang, avatarType, heart, notice, sh
     <div className={columns ? `${styles.screen} ${styles.columns}` : styles.screen} lang={lang} data-qt-completion="ready" data-qt-reward-step={step.kind}>
       <div className={styles.frame}>
         {(complete || step.kind === "map_complete") && <Confetti />}
-        <div key={identity} className={styles.scroll}>
-          <div className={styles.body}>
+        <div className={styles.body}>
+          <div key={identity} className={styles.scroll}>
             <div className={styles.content}>
-              <Illustration step={step} avatarType={avatarType} lang={lang} />
-              <div className={styles.copy} aria-live="polite">
-                {label && <div className={styles.kicker}><LabelIcon step={step} />{label}</div>}
-                <h1>{title}</h1>
-                <p className={styles.desc}>{msg}</p>
-                {complete && heart && <DailyHeart lang={lang} />}
-                {complete && notice && <p className={styles.notice} role="status">{notice}</p>}
+              <div className={styles.visual}>
+                <Illustration step={step} avatarType={avatarType} lang={lang} />
               </div>
-            </div>
-            <div className={styles.foot}>
-              {complete && shareRecord && (
-                <div className={styles.share}>
-                  <QtExternalShareButton record={shareRecord} lang={lang} disabled={busy}
-                    label={qtRewardText.share[lang]} onSharingChange={setSharing} />
+              <div className={styles.message}>
+                <div className={styles.copy} aria-live="polite">
+                  {label && <div className={styles.kicker}><LabelIcon step={step} />{label}</div>}
+                  <h1>{title}</h1>
+                  <p className={styles.desc}>{msg}</p>
+                  {complete && heart && <DailyHeart lang={lang} />}
                 </div>
-              )}
-              <button type="button" className={styles.next} data-qt-reward-next="" disabled={busy || (!!shareRecord && sharing)}
-                aria-busy={busy} onClick={onNext}>
-                {busy ? <><Loader2 className={styles.spinner} aria-hidden="true" />{qtRewardText.checking[lang]}</> : (
-                  <>{last && <House aria-hidden="true" />}{next}{!last && <ArrowRight aria-hidden="true" className={styles.arrow} />}</>
-                )}
-              </button>
+              </div>
+              {complete && notice && <p className={styles.notice} role="status">{notice}</p>}
             </div>
+          </div>
+          <div className={styles.foot}>
+            {complete && shareRecord && (
+              <div className={styles.share}>
+                <QtExternalShareButton record={shareRecord} lang={lang} disabled={busy}
+                  label={qtRewardText.share[lang]} onSharingChange={setSharing} />
+              </div>
+            )}
+            <button type="button" className={styles.next} data-qt-reward-next="" disabled={busy || (!!shareRecord && sharing)}
+              aria-busy={busy} onClick={onNext}>
+              {busy ? <><Loader2 className={styles.spinner} aria-hidden="true" />{qtRewardText.checking[lang]}</> : (
+                <>{last && <House aria-hidden="true" />}{next}{!last && <ArrowRight aria-hidden="true" className={styles.arrow} />}</>
+              )}
+            </button>
           </div>
         </div>
       </div>
