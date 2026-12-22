@@ -402,6 +402,31 @@
   .columns .next, .columns .share button:first-child { border-radius: 16px; }
 }
 
+/* The app's desktop layout includes landscape tablets. Center the approved
+   392px group so the last button stays put as the text and share row change.
+   Phones can also use .columns, but must keep their bottom-aligned controls. */
+@media (min-width: 960px) and (min-height: 500px) and (orientation: landscape) {
+  :global(html[data-roots-desktop-client]) .columns .body {
+    --group-inset: max(0px, 50cqh - 196px);
+    padding-top: max(12px, calc(var(--safe-area-top) + 4px), var(--group-inset));
+    padding-bottom: max(clamp(16px, 3vh, 28px), calc(var(--safe-area-bottom) + 9px),
+      calc(var(--native-bottom-system-bar) + 5px), var(--group-inset));
+  }
+  :global(html[data-roots-desktop-client]) .columns[data-qt-reward-step="complete"] .art {
+    max-width: 87cqh;
+  }
+  /* At large text sizes, let the space above the copy shrink before
+     scrolling. The illustration and both action rows keep their positions. */
+  :global(html[data-roots-desktop-client]) .columns .message {
+    --copy-room: max(0px, var(--group-inset) - max(12px, var(--safe-area-top) + 4px));
+    margin-top: calc(0px - var(--copy-room));
+  }
+  :global(html[data-roots-desktop-client]) .columns .message::before {
+    content: "";
+    flex: 0 1 var(--copy-room);
+  }
+}
+
 /* Use the space below the illustration for optional photo messages.
    Neither status text nor the memo action changes the bottom button row. */
 .columns .body:has(.notice) .visual { grid-row-end: 2; }
