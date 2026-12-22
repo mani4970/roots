@@ -803,7 +803,7 @@ const forbiddenDirectUiLiterals = [
     pattern: /item\.isBest\s*\?\s*["']Best["']\s*:\s*["']New["']/g,
   },
   {
-    relativePath: "components/QTCompletionScreen.tsx",
+    relativePath: "components/QTRewardView.tsx",
     label: "hardcoded reflection completion image alt",
     pattern: /alt=["']QT["']/g,
   },
@@ -1130,7 +1130,7 @@ const criticalSpanishCopyChecks = [
   },
   {
     label: "Localized reflection completion image alt",
-    relativePath: "components/QTCompletionScreen.tsx",
+    relativePath: "components/QTRewardView.tsx",
     fragments: ['alt={t("qt_complete_title", lang)}'],
   },
   {

@@ -551,10 +551,7 @@ function PhotoReflectionContent() {
   }, [notice, completionReady, isEditMode, editLoading, editLoadError]);
 
   useAndroidBackHandler(() => {
-    if (completionReady) {
-      returnHomeAfterCompletion();
-      return true;
-    }
+    if (completionReady) return true;
     if (showShareModal) {
       if (!saving) { shareOptionsState.cancel(); setShowShareModal(false); }
       return true;
@@ -629,6 +626,7 @@ function PhotoReflectionContent() {
   const leaveGuard = useQTLeaveGuard({
     dirty: !completionReady && hasUnsavedPhotoChanges,
     busy: saving || preparingPhoto,
+    completionReady,
     lang,
   });
 
@@ -664,21 +662,24 @@ function PhotoReflectionContent() {
     leaveGuard.leaveAfterSave(() => router.push(href));
   }
 
-  function returnHomeAfterCompletion(destination = "/") {
+  function returnHomeAfterCompletion(destination = "/", rewardDisplay?: PostReflectionHomeReturn["rewardDisplay"]) {
     leaveGuard.leaveAfterSave(() => {
       const completion = completionHomeReturnRef.current;
       completionHomeReturnRef.current = null;
-      if (completion) markPostReflectionHomeReturn(completion);
+      if (completion) markPostReflectionHomeReturn({ ...completion, rewardDisplay });
       router.replace(destination);
     });
   }
 
-  function requestDuplicatePhotoExit(href: string, savedRecordId?: string) {
+  function requestDuplicatePhotoExit(href: string, recovered?: PostReflectionHomeReturn) {
     // A completed record may belong to an earlier session. The current photo
     // and caption have not necessarily been saved, so never discard them just
     // because that date already has a completed reflection.
     if (!window.confirm(`${qtFlowCopy("existingRecordTitle", lang)}\n${qtFlowCopy("leaveUnsaved", lang)}`)) return;
-    if (href === "/qt/complete") setCompletionShareRecordId(savedRecordId ?? null);
+    if (href === "/qt/complete" && recovered) {
+      completionHomeReturnRef.current = recovered;
+      setCompletionShareRecordId(recovered.qtRecordId);
+    }
     navigateAfterPhotoSave(href);
   }
 
@@ -1240,7 +1241,7 @@ function PhotoReflectionContent() {
               void markBibleReflectionCompletedForNotifications(targetDate, lang)
                 .catch(notificationError => console.warn("photo reflection notification completion update failed", notificationError));
               setShowShareModal(false);
-              requestDuplicatePhotoExit("/qt/complete", existingRecord.id);
+              requestDuplicatePhotoExit("/qt/complete", { userId: user.id, date: targetDate, qtRecordId: existingRecord.id });
               return;
             }
           } catch (progressError) {
@@ -1777,7 +1778,7 @@ function PhotoReflectionContent() {
   if (invalidEntryDate) return null;
 
   if (completionReady) {
-    return <QTCompletionScreen lang={lang} observationFlow={observationRef.current} notice={completionNotice} shareRecord={completionShareRecord} shareRecordId={completionShareRecordId} onConfirm={returnHomeAfterCompletion} />;
+    return <QTCompletionScreen lang={lang} completion={completionHomeReturnRef.current} observationFlow={observationRef.current} notice={completionNotice} shareRecord={completionShareRecord} shareRecordId={completionShareRecordId} onConfirm={returnHomeAfterCompletion} />;
   }
 
   if (isEditMode && editLoading) {

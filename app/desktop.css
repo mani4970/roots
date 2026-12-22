@@ -166,6 +166,14 @@
     --qt-page-surface: var(--bg);
   }
 
+  /* Completion is a single forward-only flow. No sidebar tab stops. */
+  html[data-roots-desktop-client] .roots-qt-shell:has([data-qt-completion="ready"]) > .bottom-nav {
+    display: none;
+  }
+  html[data-roots-desktop-client] .roots-qt-desktop-content:has([data-qt-completion="ready"]) {
+    margin-left: 0;
+  }
+
   html[data-roots-desktop-client] .roots-qt-desktop-content[data-reading-page="true"] > * {
     max-width: 800px;
     margin-inline: auto;

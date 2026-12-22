@@ -63,7 +63,7 @@ import { isLang, t, type TKey } from "@/lib/i18n";
 import { buildQTPhotoHref, buildQTWriteHref, isSunday, type QTSchedule, type QTMode } from "@/lib/qtEntry";
 import { ChevronRight, BookOpen, HandHeart, CheckCircle2, Sparkles, MessageCircle, Leaf, ImagePlus, Bell, Users } from "lucide-react";
 import { getLocalDateString, parseLocalDateString } from "@/lib/date";
-import { consumePostReflectionHomeReturn } from "@/lib/postReflectionHome";
+import { consumePostReflectionHomeEntry, type PostReflectionRewardDisplay } from "@/lib/postReflectionHome";
 import { storageGet, storageSet } from "@/lib/clientStorage";
 import { acknowledgePendingAwardedBadge, recordBibleReflectionProgress } from "@/lib/reflectionProgress";
 import {
@@ -240,6 +240,7 @@ type HomeEntry = {
   date: string;
   qtRecordId: string | null;
   postReflection: boolean;
+  rewardDisplay?: PostReflectionRewardDisplay;
   giftIntent?: GiftHomeIntent | null;
 };
 
@@ -295,6 +296,7 @@ export default function HomePage() {
   const claimedActivityBadgesRef = useRef(new Set<ActivityBadgeKey>());
   const [activityBadgeOwner, setActivityBadgeOwner] = useState<string | null>(null);
   const [activeActionReceipt, setActiveActionReceipt] = useState<RewardPresentationReceipt | null>(null);
+  const [directRun, setDirectRun] = useState<RewardPresentationReceipt | null>(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [showRootsMan, setShowRootsMan] = useState(false);
   const [showRootsManPopup, setShowRootsManPopup] = useState(false);
@@ -696,6 +698,9 @@ export default function HomePage() {
   const activityBadgeRecoveryPending = !!profile?.id && activityBadgeRetryRef.current?.userId === profile.id
     && activityBadgeRetryRef.current?.blocking === true;
   const isPostReflectionHome = homeEntry?.userId === profile?.id && homeEntry?.postReflection === true;
+  const isDirectRewardHome = isPostReflectionHome && !!homeEntry?.rewardDisplay;
+  const requestedAction = isDirectRewardHome ? homeEntry?.rewardDisplay?.action : null;
+  const playingDirectAction = !!requestedAction && directRun === requestedAction;
   const isGiftNotificationHome = homeEntry?.userId === profile?.id && !!homeEntry?.giftIntent;
   const generalHomePopupsAllowed = !!homeEntry && homeEntry.userId === profile?.id && !isPostReflectionHome && !isGiftNotificationHome;
   const homePopupsReady = !loading && !homeLoadFailed && !!profile?.id;
@@ -759,6 +764,7 @@ export default function HomePage() {
     && !showWelcomeBack
     && !homeDialogBlocked;
   const canShowProgressPopups = homePopupsReady
+    && !isDirectRewardHome
     && !isGiftNotificationHome
     && rewardPresentationsReady
     && companionNoticeGateReady
@@ -801,10 +807,10 @@ export default function HomePage() {
     let active = true;
     let nativeActive = true;
     let foreground = document.visibilityState !== "hidden";
-    // Opening a push while the app is still becoming active belongs to this
-    // gift visit. Only a later leave/return starts an ordinary Home visit.
+    // A push or direct handoff may finish loading before the WebView becomes
+    // visible. Only a later leave/return starts another ordinary Home visit.
     const giftToken = homeEntryRef.current?.giftIntent?.token;
-    let leftForeground = !foreground && !isGiftNotificationHome;
+    let leftForeground = !foreground && !isGiftNotificationHome && !isDirectRewardHome;
     const updateForeground = () => {
       const next = nativeActive && document.visibilityState !== "hidden";
       if (!active || next === foreground) return;
@@ -812,7 +818,8 @@ export default function HomePage() {
       if (!next) { leftForeground = true; return; }
       const entry = homeEntryRef.current;
       if (entry?.giftIntent && entry.giftIntent.token !== giftToken) return;
-      if (!leftForeground || !entry || entry.userId !== userId || (!entry.postReflection && !entry.giftIntent)) return;
+      if (!entry || entry.userId !== userId || (!entry.postReflection && !entry.giftIntent)) return;
+      if (!leftForeground && (entry.giftIntent || entry.date === getLocalDateString())) return;
       // Returning to the app is a new ordinary Home visit. Keep all pending
       // rewards; only the one-visit presentation mode is reset.
       homeEntryRef.current = null;
@@ -835,7 +842,7 @@ export default function HomePage() {
       document.removeEventListener("visibilitychange", updateForeground);
       if (appStateListener) void appStateListener.remove();
     };
-  }, [isPostReflectionHome, isGiftNotificationHome, homeEntry?.giftIntent?.token, profile?.id]);
+  }, [isPostReflectionHome, isDirectRewardHome, isGiftNotificationHome, homeEntry?.giftIntent?.token, profile?.id]);
 
   useEffect(() => {
     const retryProgress = () => {
@@ -1037,6 +1044,7 @@ export default function HomePage() {
     initialActivityBadgeReadRef.current = null;
     closeHomeRoutine();
     verifiedHomeWalletUser.current = null;
+    setDirectRun(null);
     setHomeCharacterItemsOwner(null);
     setHomeItemsFailed(false);
     setCharacterSettledFor(null);
@@ -1120,12 +1128,14 @@ export default function HomePage() {
       const confirmedQtRecordId = qtDay.completedRecordId;
       const previousEntry = homeEntryRef.current;
       const giftIntent = consumeGiftHomeIntent(user.id);
-      const entry = !giftIntent && previousEntry?.userId === user.id && previousEntry.date === today
+      const handoff = consumePostReflectionHomeEntry(user.id, today, confirmedQtRecordId);
+      const entry = !giftIntent && !handoff && previousEntry?.userId === user.id && previousEntry.date === today
         && previousEntry.qtRecordId === confirmedQtRecordId
         ? previousEntry
         : {
           userId: user.id, date: today, qtRecordId: confirmedQtRecordId,
-          postReflection: consumePostReflectionHomeReturn(user.id, today, confirmedQtRecordId) && !giftIntent,
+          postReflection: !!handoff && !giftIntent,
+          rewardDisplay: !giftIntent ? handoff?.rewardDisplay : undefined,
           giftIntent,
         };
       homeEntryRef.current = entry;
@@ -1170,7 +1180,7 @@ export default function HomePage() {
       if (!hasCompletionWateringRequest && (storageGet(celebratedKey) || profileLastCheckinToday)) {
         celebrationShownRef.current = true;
       }
-      if (isFirstLaunch()) setShowFirstLangPicker(true);
+      if (!entry.rewardDisplay && isFirstLaunch()) setShowFirstLangPicker(true);
       const onboardingDoneKey = getOnboardingDoneKey(user.id);
       const scopedOnboardingDone = storageGet(onboardingDoneKey);
       const legacyOnboardingDone = storageGet(ONBOARDING_DONE_KEY);
@@ -1178,7 +1188,7 @@ export default function HomePage() {
       const shouldMigrateLegacyOnboarding = !!legacyOnboardingDone && !scopedOnboardingDone && !isRecentSignup(user.created_at);
       if (shouldMigrateLegacyOnboarding || existingUserMissingLocalMarker) {
         storageSet(onboardingDoneKey, "true");
-      } else if (!scopedOnboardingDone) {
+      } else if (!scopedOnboardingDone && !entry.rewardDisplay) {
         setShowOnboarding(true);
       }
       setLoading(false);
@@ -1573,6 +1583,7 @@ export default function HomePage() {
       qtDayRequest.current = null;
       closeHomeQTChoicePopup();
       verifiedHomeWalletUser.current = null;
+      setDirectRun(null);
       setHomeCharacterItemsOwner(null);
       // Revoke this queue immediately even if the old profile is still on
       // screen while the route's ordinary account refresh is completing.
@@ -1617,6 +1628,49 @@ export default function HomePage() {
 
   function acknowledgePostReflectionReward() {
     acknowledgeRewardReceipt(activeActionReceipt);
+  }
+
+  // The handoff routes a presentation; it cannot create an entitlement. Use
+  // the existing receipt cache (also refreshed by Home's background read).
+  function actionStillPending(action: RewardPresentationReceipt) {
+    return readLocalPendingRewardPresentations(action.userId).some(receipt =>
+      receipt.days === action.days && rewardReceiptIdentity(receipt) === rewardReceiptIdentity(action));
+  }
+
+  useEffect(() => {
+    if (!requestedAction || playingDirectAction || !homePopupsReady || rewardDialogBlocked
+      || verifiedHomeWalletUser.current !== requestedAction.userId
+      || requestedAction.date !== getLocalDateString()
+      || String(profile?.last_checkin ?? "").slice(0, 10) !== requestedAction.date
+      || Number(profile?.streak_days) !== requestedAction.days || !actionStillPending(requestedAction)) return;
+    // Wait only for this map's background. Sprite decoding is handled by
+    // RewardMapActor. Unrelated avatar items and badge lookups never gate it.
+    const section = treeSectionRef.current;
+    const background = section?.querySelector<HTMLImageElement>(CURRENT_SCENE + " > img");
+    if (!section || !background) return;
+    const start = () => {
+      if (!background.complete || !background.naturalWidth || !background.isConnected || homeEntryRef.current !== homeEntry
+        || document.visibilityState !== "visible" || verifiedHomeWalletUser.current !== requestedAction.userId
+        || requestedAction.date !== getLocalDateString() || !actionStillPending(requestedAction)) return;
+      section.scrollIntoView({ block: "nearest", behavior: "instant" });
+      setDirectRun(requestedAction);
+    };
+    if (background.complete) start();
+    else background.addEventListener("load", start);
+    if (document.visibilityState !== "visible") document.addEventListener("visibilitychange", start);
+    return () => {
+      background.removeEventListener("load", start);
+      document.removeEventListener("visibilitychange", start);
+    };
+  }, [requestedAction, playingDirectAction, homePopupsReady, rewardDialogBlocked, homeEntry,
+      profile?.last_checkin, profile?.streak_days, rootsManRequestToken]);
+
+  function confirmDirectAction() {
+    if (!requestedAction || homeEntryRef.current !== homeEntry || rewardDialogBlocked
+      || requestedAction.date !== getLocalDateString() || Number(profile?.streak_days) !== requestedAction.days
+      || verifiedHomeWalletUser.current !== requestedAction.userId || !actionStillPending(requestedAction)) return;
+    claimedRewardReceiptsRef.current.add(rewardReceiptIdentity(requestedAction));
+    acknowledgeRewardReceipt(requestedAction);
   }
 
   useEffect(() => {
@@ -1759,9 +1813,9 @@ export default function HomePage() {
   }
 
   useEffect(() => {
-    // A gift push is an explicit one-visit destination. Keep earned receipts
-    // unclaimed until the next ordinary Home; progress/reward writes still run.
-    if (isGiftNotificationHome || !rewardPresentationsReady || loading || homeLoadFailed || rewardDialogBlocked || showWelcomeBack || !profile || showRootsManPopup || rewardMapNotice || progressUpdateInFlightRef.current) return;
+    // A gift push and a confirmed direct animation each own one visit. Any
+    // late receipts stay unclaimed until the next ordinary Home.
+    if (isDirectRewardHome || isGiftNotificationHome || !rewardPresentationsReady || loading || homeLoadFailed || rewardDialogBlocked || showWelcomeBack || !profile || showRootsManPopup || rewardMapNotice || progressUpdateInFlightRef.current) return;
     if (openingPersonalChallengeProfile) return;
     if (showNextProgressPopup() || badgePopup || gardenPopup.show) return;
     if (wordCheckPending) return;
@@ -1783,7 +1837,7 @@ export default function HomePage() {
       openRootsManExperience();
       return;
     }
-  }, [isGiftNotificationHome, rewardPresentationsReady, activityPresentationsReady, activityBadgeRecoveryPending, loading, homeLoadFailed, rewardDialogBlocked, showWelcomeBack, profile, badgePopup, gardenPopup.show, rewardMapNotice, showRootsManPopup, showRootsMan, pendingActivityBadgeCount, queuedActivityBadges, wordCheckPending, openingPersonalChallengeProfile, deferPersonalBadge, rootsManRequestToken]);
+  }, [isDirectRewardHome, isGiftNotificationHome, rewardPresentationsReady, activityPresentationsReady, activityBadgeRecoveryPending, loading, homeLoadFailed, rewardDialogBlocked, showWelcomeBack, profile, badgePopup, gardenPopup.show, rewardMapNotice, showRootsManPopup, showRootsMan, pendingActivityBadgeCount, queuedActivityBadges, wordCheckPending, openingPersonalChallengeProfile, deferPersonalBadge, rootsManRequestToken]);
 
   function openRootsManExperience() {
     setShowRootsMan(false);
@@ -2874,7 +2928,8 @@ export default function HomePage() {
           <TreeGrowth
             days={showRootsMan ? rewardActionDisplayDays : rewardMapDisplayDays}
             lastCheckin={profile?.last_checkin ?? null}
-            showRootsMan={showRootsMan}
+            showRootsMan={showRootsMan || playingDirectAction}
+            onDirectActionVisible={playingDirectAction ? confirmDirectAction : undefined}
             ownerName={profile?.name ?? t("profile_default_name", lang)}
             avatarType={currentAvatarType}
             heartShopItemIds={itemsReady ? enabledHeartShopItemIds : []}

@@ -1,0 +1,474 @@
+/* Only the content can scroll. Reserve the last row for the primary action
+   so the amount of text and share feedback cannot move its touch target. */
+.screen {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  justify-content: center;
+  background: #fcfaf4;
+  color: #26382d;
+  text-align: center;
+  padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  letter-spacing: -.03em;
+}
+
+.screen:lang(ko) { word-break: keep-all; }
+.frame {
+  width: min(100%, 450px);
+  position: relative;
+  container-type: size;
+  overflow: hidden;
+  isolation: isolate;
+}
+.body {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  justify-items: center;
+  padding-top: max(14px, var(--safe-area-top));
+  padding-bottom: max(24px, calc(var(--safe-area-bottom) + 12px), var(--native-bottom-system-bar));
+}
+.scroll, .message {
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.content {
+  width: 100%;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(14px, 3.2cqh, 40px) 0 clamp(20px, 3cqh, 42px);
+}
+.visual, .message { display: contents; }
+
+.art, .scenicArt {
+  display: grid;
+  place-items: center;
+  position: relative;
+  isolation: isolate;
+  width: min(78cqw, 38cqh);
+  aspect-ratio: 1.15;
+  animation: pop .64s cubic-bezier(.17, .8, .25, 1.19) both;
+}
+.art img, .scenicArt img { display: block; object-fit: contain; user-select: none; -webkit-user-drag: none; }
+.halo {
+  position: absolute;
+  inset: 5% 11%;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side at 50% 48%, #deebce, #eaf1dd 83%, #eff4e5);
+}
+.halo::before {
+  content: "";
+  position: absolute;
+  inset: -6%;
+  border-radius: 50%;
+  border: 1.6px dashed #cbd9ba;
+}
+.book {
+  width: 66%;
+  height: 76%;
+  position: absolute;
+  top: 11%;
+  filter: drop-shadow(0 10px 6px #59390615);
+  animation: float 3s ease-in-out infinite;
+}
+.roundcheck {
+  position: absolute;
+  width: 18%;
+  aspect-ratio: 1;
+  right: 20%;
+  bottom: 16%;
+  border: 4px solid #fffef5;
+  border-radius: 50%;
+  background: #609262;
+  box-shadow: 0 3px #396d49, 0 6px 12px #4f723334;
+  display: grid;
+  place-items: center;
+  animation: pop .42s .35s ease-out both;
+}
+.roundcheck svg { width: 66%; height: 66%; stroke: white; stroke-width: 3.4; }
+.spark { position: absolute; height: auto; animation: twinkle 2.3s ease-in-out infinite; z-index: 4; }
+
+.art[data-badge-key] { animation: none; }
+.badge {
+  position: absolute;
+  width: 91%;
+  height: 105%;
+  z-index: 2;
+  animation: pop .66s cubic-bezier(.15, .83, .3, 1.14) both;
+}
+.art[data-badge-key="badge_rootsman_bible"] .badge { width: 98%; height: 113%; }
+.art[data-badge-key^="fruit_badge_"] .badge { width: 74%; height: 85%; }
+.fireworks {
+  position: absolute;
+  width: 100cqw;
+  height: 139%;
+  left: 50%;
+  top: 48%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  mask-image: linear-gradient(to bottom, transparent 0, #000 5%, #000 85%, transparent 94%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 5%, #000 85%, transparent 94%);
+}
+.screen[data-qt-reward-step="action"] .art {
+  animation: plainIn .32s ease both;
+  width: min(70cqw, 35cqh);
+}
+.actor { position: absolute; height: 89%; width: 67%; image-rendering: pixelated; }
+.scenicArt { width: min(84cqw, 47cqh); aspect-ratio: 1.55; }
+.scenery {
+  width: 100%;
+  aspect-ratio: 16/9;
+  border-radius: 22px;
+  border: 5px solid white;
+  box-shadow: 0 0 0 1px #d7dbc5, 0 12px 26px #67502f1a;
+}
+
+.copy {
+  width: 100%;
+  position: relative;
+  padding: 0 4%;
+  margin-top: clamp(14px, 3.4cqh, 40px);
+  animation: rise .45s .08s ease-out both;
+}
+.kicker {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: clamp(.8125rem, 3.5cqw, 1rem);
+  padding: 5px 14px;
+  line-height: 1.5;
+  background: #e7f0dc;
+  color: #486b47;
+  border-radius: 24px;
+  font-weight: 750;
+  margin-bottom: clamp(8px, 1.55cqh, 16px);
+}
+.kicker svg { flex: none; width: 1.2em; height: 1.2em; stroke-width: 2.4; }
+.screen[data-qt-reward-step="badge"] .kicker { color: #8a5c1f; font-weight: 700; background: #fff0d0; }
+.copy h1 {
+  font-size: clamp(1.38rem, 7.15cqw, 2rem);
+  line-height: 1.36;
+  letter-spacing: -.055em;
+  font-weight: 850;
+  text-wrap: balance;
+}
+.desc, .notice {
+  font-size: clamp(.875rem, 4cqw, 1.125rem);
+  font-weight: 500;
+  line-height: 1.72;
+  color: #5d675e;
+  letter-spacing: -.035em;
+  margin-top: clamp(8px, 1.45cqh, 16px);
+  white-space: pre-line;
+  text-wrap: pretty;
+}
+.notice { font-size: .875rem; padding-inline: 4%; }
+.heart {
+  margin: clamp(14px, 2.65cqh, 26px) auto 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 21px;
+  border-radius: 99px;
+  color: #865b20;
+  background: #fff3d4;
+  font-size: clamp(.875rem, 3.8cqw, 1.05rem);
+  font-weight: 750;
+  border: 1px solid #efdaaa;
+  box-shadow: 0 3px #f4e3ba;
+  animation: rise .41s .32s ease-out both;
+}
+.heart svg {
+  height: 1.35em;
+  width: 1.42em;
+  flex: none;
+  filter: drop-shadow(0 1px 0 #bb711a);
+  animation: beat .65s .57s cubic-bezier(.34, 1.56, .64, 1) both;
+}
+
+.foot {
+  width: 100%;
+  flex: none;
+  padding: 0 6.4%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(9px, 1.3cqh, 14px);
+}
+.share { width: 100%; }
+.share > div { display: flex; flex-direction: column; align-items: center; }
+.share [role="status"] { margin: 0 0 6px !important; }
+.share button:not(:first-child) { margin: 0 0 6px !important; }
+
+.share button:first-child {
+  order: 1;
+  /* Two lines at 1.2 plus the border and fractional pixel rounding. */
+  min-height: max(2.4em + 3px, clamp(46px, 6.45cqh, 54px)) !important;
+  padding: 0 10px !important;
+  line-height: 1.2;
+  border-radius: 16px;
+  color: #40483e;
+  font-size: clamp(.875rem, 4cqw, 1.0625rem);
+  font-weight: 650;
+}
+.next {
+  font-size: clamp(1rem, 4.5cqw, 1.25rem);
+  line-height: 1.25;
+  font-weight: 750;
+  width: 100%;
+  /* Always reserve two lines of the 1.12 checking label at large text sizes. */
+  min-height: max(2.25em, clamp(46px, 7.2cqh, 62px));
+  padding: 0 2em;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  color: white;
+  background: #537d56;
+  box-shadow: 0 4px #3e6343, inset 0 1px #709873;
+  border-radius: 16px;
+  border: none;
+  letter-spacing: -.035em;
+  transition: background .16s;
+}
+.screen .next[aria-busy="true"] { padding-inline: 8px; line-height: 1.12; }
+.next svg { width: 1.12em; height: 1.12em; stroke-width: 2.45; flex: none; }
+.arrow { position: absolute; right: 6%; top: 50%; transform: translateY(-50%); }
+.spinner { animation: rotate .8s linear infinite; }
+.next:enabled:hover { background: #507b54; }
+.next:enabled:active { background: #466c4b; box-shadow: 0 4px #3e6343, inset 0 2px #385d3a; }
+.next:disabled { cursor: wait; }
+.foot button { touch-action: manipulation; }
+.foot button:focus-visible { outline: 3px solid var(--sage-dark); outline-offset: 3px; }
+
+.party { pointer-events: none; position: absolute; inset: 0; overflow: hidden; z-index: 1; }
+.party i { position: absolute; top: -4%; border-radius: 2px; animation-name: drop; animation-timing-function: ease-in-out; animation-fill-mode: both; }
+@keyframes drop {
+  from { transform: translateY(-3cqh) rotate(0); }
+  20% { opacity: .92; }
+  75% { opacity: .65; }
+  to { transform: translate(var(--dx), 99cqh) rotate(var(--turn)); opacity: 0; }
+}
+@keyframes pop {
+  0% { opacity: 0; transform: scale(.62) translateY(3cqh); }
+  70% { opacity: 1; transform: scale(1.04); }
+  100% { transform: scale(1); }
+}
+@keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+@keyframes plainIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes float { 50% { transform: translateY(-1.1%); } }
+@keyframes beat { 0%, 100% { transform: scale(1); } 30% { transform: scale(1.32); } }
+@keyframes rotate { to { transform: rotate(1turn); } }
+@keyframes twinkle {
+  0%, 100% { transform: scale(1) rotate(0); }
+  50% { transform: scale(.72) rotate(18deg); opacity: .7; }
+}
+
+:global([data-theme="dark"]) .screen { background: var(--bg); color: var(--text); }
+:global([data-theme="dark"]) .screen :is(.desc, .notice, .share button:first-child) { color: var(--text2); }
+:global([data-theme="dark"]) .halo { background: var(--sage-light); }
+:global([data-theme="dark"]) .scenery { border-color: var(--bg2); }
+:global([data-theme="dark"]) .screen .kicker { background: var(--surface-sage-selected); color: var(--sage-dark); }
+:global([data-theme="dark"]) .screen[data-qt-reward-step="badge"] .kicker,
+:global([data-theme="dark"]) .heart { background: var(--surface-gold-subtle); color: var(--text-gold-strong); }
+:global([data-theme="dark"]) .heart { border-color: var(--border-gold-soft); box-shadow: none; }
+
+@container (height < 685px) {
+  .art { width: min(68cqw, 35cqh); }
+  .desc { line-height: 1.62; }
+  .copy { margin-top: 2.35cqh; }
+  .copy h1 { font-size: clamp(1.25rem, min(6.7cqw, 4.35cqh), 1.75rem); }
+  .heart { margin-top: 2.2cqh; padding: 7px 16px; }
+}
+@container (aspect-ratio > .62) {
+  .art { width: 32cqh; }
+  .copy { margin-top: 1.75cqh; }
+}
+@supports not (width: 1cqw) {
+  .art, .screen[data-qt-reward-step="action"] .art { width: min(280px, 70vw, 36vh); }
+  .scenicArt { width: min(330px, 84vw, 46vh); }
+  .content { padding: 32px 0; }
+  .copy { margin-top: 20px; }
+  .copy h1 { font-size: 24px; }
+  .desc { margin-top: 10px; }
+  .kicker { margin-bottom: 12px; }
+  .heart { margin-top: 18px; }
+  .foot { gap: 12px; }
+  .next { min-height: max(2.25em, 48px); }
+  .fireworks { width: 130%; }
+}
+
+/* The left illustration may use the full safe height. The right column
+   ends with the share button (when available) and the primary button. */
+.columns .frame { width: min(100%, 960px); }
+.columns .body {
+  --button-width: 380px;
+  --button-gap: clamp(8px, 2.65vh, 14px);
+  grid-template-columns: minmax(0, 42fr) minmax(0, 58fr);
+  grid-template-rows: minmax(0, 1fr) auto auto auto;
+  column-gap: 4%;
+  padding: max(12px, calc(var(--safe-area-top) + 4px)) 3.5%
+    max(clamp(16px, 3vh, 28px), calc(var(--safe-area-bottom) + 9px), calc(var(--native-bottom-system-bar) + 5px));
+}
+.columns .scroll, .columns .content, .columns .foot,
+.columns .share, .columns .share > div { display: contents; }
+.columns .visual {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  grid-area: 1 / 1 / -1;
+  align-self: stretch;
+  justify-self: stretch;
+  display: grid;
+  place-items: center;
+  container-type: size;
+}
+.columns .art, .columns.screen[data-qt-reward-step="action"] .art, .columns .scenicArt {
+  min-width: 0;
+  width: min(94%, 87vh, 322px);
+  width: min(94%, 87cqh, 322px);
+}
+.columns .art[data-badge-key] { width: min(87%, 81cqh, 312px); }
+.columns .fireworks { width: 129%; height: 130%; }
+.columns .scenicArt { width: min(100%, 137cqh); }
+.columns .scenery { border-width: 4px; border-radius: 17px; }
+.columns .message {
+  grid-area: 1 / 2 / 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-bottom: clamp(6px, 2vh, 18px);
+}
+.columns .copy { flex: none; max-width: 435px; margin: auto 0; padding: 0; }
+.columns .copy h1 { font-size: clamp(1.2rem, min(3.35vw, 6.7vh), 1.875rem); line-height: 1.22; }
+.columns .kicker { font-size: clamp(.8125rem, 3.75vh, 1rem); line-height: 1.28; padding: 4px 12px; margin-bottom: clamp(6px, 2.2vh, 12px); }
+.columns .desc, .columns .notice {
+  font-size: clamp(.875rem, min(2.2vw, 4.3vh), 1.0625rem);
+  line-height: 1.44;
+  margin-top: clamp(6px, 2.1vh, 12px);
+  white-space: normal;
+  text-wrap: pretty;
+}
+.columns .notice { font-size: .8125rem; }
+.columns .heart { font-size: clamp(.875rem, 3.95vh, 1.0625rem); padding: 6px 14px; margin-top: clamp(8px, 3vh, 17px); line-height: 1.3; }
+.columns .next, .columns .share button:first-child {
+  max-width: var(--button-width);
+  align-self: end;
+  border-radius: 13px;
+}
+.columns .next {
+  grid-area: 4 / 2;
+  min-height: max(2.25em, clamp(44px, 12vh, 56px));
+  font-size: clamp(1rem, 4.6vh, 1.1875rem);
+}
+.columns .share button:first-child {
+  grid-area: 3 / 2;
+  margin-bottom: var(--button-gap);
+  min-height: max(2.4em + 3px, clamp(44px, 11.6vh, 52px)) !important;
+  font-size: clamp(.875rem, 4.1vh, 1.0625rem);
+}
+
+@media (max-height: 340px) {
+  .columns .copy h1 { font-size: clamp(1.125rem, 3.1vw, 1.3rem); }
+  .columns .desc, .columns .notice { margin-top: 5px; line-height: 1.33; }
+  .columns .kicker { margin-bottom: 5px; padding-block: 3px; }
+  .columns .heart { padding: 4px 12px; margin-top: 7px; }
+}
+
+/* Give the artwork and controls breathing room on full-sized displays. */
+@media (min-height: 701px) {
+  .columns .frame { width: min(100%, 1056px); }
+  .columns .body { grid-template-columns: minmax(0, 46fr) minmax(0, 54fr); column-gap: 6%; --button-width: 392px; }
+  .columns .art, .columns.screen[data-qt-reward-step="action"] .art { width: min(96%, 380px); }
+  .columns .art[data-badge-key] { width: min(87%, 350px); }
+  .columns .copy h1 { font-size: 2rem; line-height: 1.32; }
+  .columns .desc { font-size: 1.125rem; line-height: 1.65; margin-top: 12px; }
+  .columns .kicker { padding: 6px 15px; margin-bottom: 14px; }
+  .columns .heart { padding: 10px 20px; margin-top: 20px; }
+  .columns .next, .columns .share button:first-child { border-radius: 16px; }
+}
+
+/* The app's desktop layout includes landscape tablets. Center the approved
+   392px group so the last button stays put as the text and share row change.
+   Phones can also use .columns, but must keep their bottom-aligned controls. */
+@media (min-width: 960px) and (min-height: 500px) and (orientation: landscape) {
+  :global(html[data-roots-desktop-client]) .columns .body {
+    --group-inset: max(0px, 50cqh - 196px);
+    padding-top: max(12px, calc(var(--safe-area-top) + 4px), var(--group-inset));
+    padding-bottom: max(clamp(16px, 3vh, 28px), calc(var(--safe-area-bottom) + 9px),
+      calc(var(--native-bottom-system-bar) + 5px), var(--group-inset));
+  }
+  :global(html[data-roots-desktop-client]) .columns[data-qt-reward-step="complete"] .art {
+    max-width: 87cqh;
+  }
+  /* At large text sizes, let the space above the copy shrink before
+     scrolling. The illustration and both action rows keep their positions. */
+  :global(html[data-roots-desktop-client]) .columns .message {
+    --copy-room: max(0px, var(--group-inset) - max(12px, var(--safe-area-top) + 4px));
+    margin-top: calc(0px - var(--copy-room));
+  }
+  :global(html[data-roots-desktop-client]) .columns .message::before {
+    content: "";
+    flex: 0 1 var(--copy-room);
+  }
+}
+
+/* Use the space below the illustration for optional photo messages.
+   Neither status text nor the memo action changes the bottom button row. */
+.columns .body:has(.notice) .visual { grid-row-end: 2; }
+.columns .body:has(.share [role="status"]):not(:has(.notice)) .visual { grid-row-end: 3; }
+.columns .notice {
+  grid-area: 2 / 1;
+  margin: 0;
+  padding: 3px 0;
+  line-height: 1.3;
+}
+.columns .share [role="status"] {
+  grid-area: 3 / 1;
+  align-self: center;
+  line-height: 1.3 !important;
+  margin: 0 !important;
+}
+.columns .share button:not(:first-child) { grid-area: 4 / 1; align-self: center; margin: 0 !important; }
+.columns .share [role="status"]:last-child { grid-row-end: 5; }
+
+/* In a narrow landscape window the native reading column is magnified by
+   the app. Cancel just that magnification on the fixed reward overlay. */
+@media (min-width: 600px) and (orientation: landscape) {
+  :global(html[data-native-platform="ios"][data-native-form-factor="tablet"]) .screen:not(.columns) {
+    zoom: calc(1 / var(--roots-tablet-zoom, 1));
+  }
+}
+
+/* A narrow desktop or split tablet can be in portrait layout even in a short window. */
+@media (orientation: landscape) and (max-height: 700px) {
+  .screen:not(.columns) .content { padding-block: 10px; }
+  .screen:not(.columns) .art { max-width: max(115px, 26cqh); }
+  .screen:not(.columns) .desc { line-height: 1.48; white-space: normal; }
+  .screen:not(.columns) .scenicArt { max-width: 39cqh; }
+}
+
+/* Leave room for photo warnings, share results and the optional memo action. */
+.screen:not(.columns) .body:has(.notice, .share [role="status"]) .content { padding-block: 10px; }
+.screen:not(.columns) .body:has(.notice, .share [role="status"]) .art { max-width: max(92px, calc(100cqh - 570px)); }
+.screen:not(.columns) .body:has(.notice, .share [role="status"]) .heart { margin-top: 12px; padding: 7px 16px; }
+.screen:not(.columns) .notice { line-height: 1.4; }
+
+@media (prefers-reduced-motion: reduce) {
+  .screen *, .screen *::before { animation: none !important; transition: none !important; }
+  .party { display: none; }
+}

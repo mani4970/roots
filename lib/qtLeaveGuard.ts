@@ -1,4 +1,4 @@
-export type QTLeaveState = { dirty: boolean; busy: boolean };
+export type QTLeaveState = { dirty: boolean; busy: boolean; completionReady?: boolean };
 
 const HISTORY_KEY = "rootsQTLeaveGuard";
 
@@ -27,11 +27,14 @@ export function createQTLeaveGuard({
   const ownsTopEntry = () => win.history.state?.[HISTORY_KEY] === id;
   const needsGuard = () => {
     const state = getState();
-    return !bypass && (state.dirty || state.busy);
+    return !bypass && (state.dirty || state.busy || state.completionReady);
   };
 
   function canLeave() {
     if (bypass) return true;
+    // Reuse the writer's existing same-page entry throughout the rewards.
+    // Only the explicit Home button calls leaveAfterSave to release it.
+    if (getState().completionReady) return false;
     prepareLeave?.();
     const state = getState();
     if (state.busy) {
@@ -112,6 +115,8 @@ export function createQTLeaveGuard({
   }
 
   function onBeforeUnload(event: BeforeUnloadEvent) {
+    // The record is already saved. Never prompt on a reload or tab close.
+    if (getState().completionReady) return;
     if (!bypass) prepareLeave?.();
     if (!needsGuard()) return;
     event.preventDefault();
