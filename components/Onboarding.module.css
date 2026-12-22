@@ -890,3 +890,282 @@
     max-width: 430px;
   }
 }
+
+/* Full-window landscape introduction. The sample navigation is part of
+   the illustration, so Home must not inset this overlay for its own menu. */
+.overlay.landscape {
+  --muted: #666b64;
+  --roots-nav-active: #446848;
+  --roots-nav-icon: #527b54;
+  --roots-nav-muted: #697265;
+  background: var(--paper);
+  padding: 0;
+  overflow: hidden;
+  -webkit-text-size-adjust: 100%;
+}
+
+:global(html[data-roots-desktop="wide"] .roots-desktop-home .home-entry-popup) > .landscape {
+  padding: 0 !important;
+}
+
+@media (min-width: 600px) and (max-width: 959.98px) {
+  /* Native Mac windows below the sidebar breakpoint still zoom the body. */
+  :global(html[data-native-platform="ios"][data-native-form-factor="tablet"]) .overlay.landscape {
+    zoom: calc(1 / var(--roots-tablet-zoom, 1));
+    padding: 0;
+  }
+}
+
+.stage {
+  --edge: max(4.8vw, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  --top: max(14px, var(--safe-area-top));
+  --bottom: max(14px, var(--safe-area-bottom), var(--native-bottom-system-bar));
+  --available: calc(100dvh - var(--top) - var(--bottom));
+  display: grid;
+  grid-template-columns: minmax(0, 1.26fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  width: min(calc(100% - 2 * var(--edge)), 1170px);
+  height: 100%;
+  padding: var(--top) 0 var(--bottom);
+  align-items: center;
+  gap: clamp(44px, 6.8vw, 112px);
+  color: #272b25;
+}
+
+.example {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(23px, 2.4vw, 36px);
+  min-width: 0;
+}
+
+.example .visual { max-width: 380px; flex: 1; min-width: 0; }
+.stage .scene { width: 100%; }
+.stage .copy { max-width: none; }
+
+/* Keep the dots and primary action in one place for all six steps. */
+.column {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  height: min(392px, 100dvh - 78px, var(--available) - 12px);
+  min-width: 0;
+  text-align: center;
+}
+
+.message {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-height: 0;
+  padding-bottom: 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.message .copy { margin-top: auto; }
+.message > :last-child { margin-bottom: auto; }
+.stage .headline {
+  font-size: clamp(30px, 3vw, 42px);
+  line-height: 1.33;
+  letter-spacing: -.045em;
+  display: block;
+}
+.stage .headline .headline-measure { display: none; }
+.stage .description {
+  line-height: 1.65;
+  font-size: clamp(16px, 1.43vw, 20px);
+  width: 100%;
+  max-width: 20em;
+  text-wrap: balance;
+  letter-spacing: -.03em;
+}
+.stage .footer { padding: 0; width: min(92%, 392px); margin: 0 auto; }
+.stage .next {
+  height: 56px;
+  font-size: 18px;
+  border-radius: 16px;
+  background: #557c58;
+  border-color: #557c58;
+  box-shadow: 0 4px #3e6042;
+}
+.stage .next:hover { background: #4b704e; }
+.stage .next:active { box-shadow: 0 1px #3e6042; transform: translateY(2px); }
+.stage .dots { margin-bottom: 20px; }
+.stage .dot.active { background: #557c58; }
+.stage:not([lang=ko]) .headline {
+  font-size: clamp(24px, 2.3vw, 34px);
+  line-height: 1.3;
+  letter-spacing: -.03em;
+  word-break: normal;
+  text-wrap: balance;
+}
+.stage:not([lang=ko]) .description {
+  font-size: clamp(15px, 1.32vw, 18px);
+  letter-spacing: 0;
+  word-break: normal;
+}
+.stage[data-kind=closing] .headline { font-size: clamp(26px, 2.25vw, 34px); line-height: 1.4; }
+.stage[data-kind=closing] .headline span { margin-top: 14px; }
+.stage .closing-art { width: min(68%, 390px, 63dvh); max-width: 100%; }
+.stage .closing-visual { width: 100%; }
+.stage .demo-tab.active { background: #e8f1e5; box-shadow: none; }
+.stage .active .demo-tab-label { font-weight: 800; }
+
+.stage .closing-art img { aspect-ratio: 1308 / 1202; }
+.stage .growth-image { aspect-ratio: 1672 / 941; }
+/* Leave room for the two tilted illustrations around their center. */
+.stage .focus-card.map-card.growth-card { aspect-ratio: .94; }
+.stage .focus-card:not(.growth-card) {
+  width: 100%;
+  padding: clamp(18px, 2.05vw, 30px);
+  box-shadow: 0 12px 40px #4e482516, 0 3px 6px #66553306;
+  border-radius: 24px;
+}
+
+/* Large windows using the same sidebar as the live app. */
+.sidebar .method { font-size: clamp(14px, 1.3vw, 17px); min-height: clamp(46px, 4.4vw, 56px); gap: 10px; }
+.sidebar .method-list { gap: 12px; }
+.sidebar .card-heading, .sidebar .classic-bless { font-size: clamp(17px, 1.65vw, 22px); }
+.sidebar .prayer-main-tab { font-size: clamp(13px, 1.25vw, 16px); }
+.sidebar .prayer-sub-tab { font-size: clamp(13px, 1.2vw, 15px); }
+.sidebar .tile-image-wrap { height: clamp(86px, 8.5vw, 110px); }
+.sidebar .tile-map { height: 90%; }
+.sidebar .character-crop { width: clamp(86px, 8.5vw, 110px); }
+.sidebar .tile-label { font-size: clamp(12px, 1.07vw, 14.5px); word-break: keep-all; }
+.sidebar .focus-card.map-card.growth-card { width: min(90%, 332px, 55dvh); }
+.sidebar .heart-balance { font-size: 14px; }
+.sidebar .demo-tabbar {
+  flex: 0 0 clamp(126px, 12.5vw, 156px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  align-self: center;
+  border-radius: 21px;
+  padding: 10px;
+  width: auto;
+  height: auto;
+  box-shadow: 0 5px 25px #4949340d, inset 0 0 0 1px #e9e5db;
+  user-select: none;
+  background: #fffefa;
+}
+.sidebar .demo-tab {
+  justify-content: flex-start;
+  flex-direction: row;
+  gap: clamp(8px, .86vw, 13px);
+  padding: 0 10%;
+  height: clamp(50px, 4.7vw, 62px);
+  border: 0;
+  border-radius: 12px;
+}
+.sidebar .demo-tab-label { font-size: clamp(14px, 1.2vw, 16px); font-weight: 550; }
+.sidebar:not([lang=ko]) .demo-tab { padding: 0 6%; gap: 6px; }
+.sidebar:not([lang=ko]) .demo-tab-label { font-size: clamp(11.5px, 1.05vw, 14px); }
+.sidebar .demo-tab svg { width: clamp(20px, 1.82vw, 25px); height: auto; }
+
+@media (min-width: 960px) and (max-width: 1110px) {
+  .sidebar .demo-tabbar { padding: 8px; flex-basis: 136px; }
+  .sidebar:not([lang=ko]) .demo-tab-label { font-size: 11.5px; letter-spacing: -.4px; }
+  .sidebar:not([lang=ko]) .tile-label { font-size: 11px; word-break: normal; }
+  .sidebar:not([lang=ko]) .card-heading { font-size: 16px; }
+  .sidebar .heart-balance { padding: 6px 8px; font-size: 12px; }
+  .sidebar .focus-card:not(.growth-card) { padding: 18px; }
+  .sidebar { gap: 4.7vw; }
+  .sidebar .example { gap: 2vw; }
+}
+
+/* Phones and compact windows keep their actual bottom menu. */
+.bottom {
+  grid-template-columns: 1fr 1fr;
+  gap: 5vw;
+  max-width: 835px;
+  --edge: max(5.5vw, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  --top: max(12px, var(--safe-area-top));
+}
+.bottom .example {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) 46px;
+  gap: 12px;
+  justify-content: stretch;
+  justify-items: center;
+  height: min(100dvh - 58px, 332px, var(--available));
+}
+.bottom[data-kind=closing] .example { display: flex; justify-content: center; }
+.bottom .example .visual { width: min(100%, 322px); margin: auto; }
+.bottom .column { height: min(100dvh - 58px, 320px, var(--available) - 12px); }
+.bottom .message { gap: 14px; padding-bottom: 4px; }
+.bottom .headline { font-size: clamp(22px, 3.35vw, 29px); }
+.bottom:not([lang=ko]) .headline, .bottom[data-kind=closing] .headline {
+  font-size: clamp(17px, 2.6vw, 23px);
+}
+.bottom .description, .bottom:not([lang=ko]) .description {
+  font-size: clamp(12px, 1.88vw, 16px);
+  line-height: 1.44;
+}
+.bottom .footer { width: min(100%, 320px); }
+.bottom .next { font-size: 16px; height: 46px; border-radius: 12px; }
+.bottom .dots { margin: 0 0 12px; gap: 6px; }
+.bottom .dot { height: 6px; }
+.bottom .demo-tabbar { width: min(100%, 322px); height: 46px; border-radius: 12px; }
+.bottom .demo-tab { gap: 3px; padding: 0; }
+.bottom .demo-tab svg { width: 17px; }
+.bottom .demo-tab-label { font-size: clamp(8.5px, 1.14vw, 10px); letter-spacing: -.3px; }
+.bottom[lang=fr] .demo-tab-label, .bottom[lang=de] .demo-tab-label {
+  font-size: clamp(7.7px, 1.04vw, 9px);
+}
+.bottom .focus-card:not(.growth-card) { padding: 14px 16px; border-radius: 18px; }
+.bottom .method { font-size: 13px; min-height: 36px; padding: 6px 8px; }
+.bottom .method-list { gap: 6px; }
+.bottom .card-heading, .bottom .classic-bless { font-size: 16px; }
+.bottom .prayer-main-tab, .bottom .prayer-sub-tab { font-size: 12px; }
+.bottom .tile-image-wrap { height: clamp(58px, 19dvh, 82px); }
+.bottom .tile-map { height: 90%; }
+.bottom .character-crop { width: clamp(58px, 19dvh, 82px); }
+.bottom .tile-label { font-size: 11.5px; }
+.bottom:not([lang=ko]) .tile-label { font-size: 11px; word-break: normal; }
+.bottom .focus-card.map-card.growth-card { width: min(74%, 100dvh - 130px, var(--available) - 72px); }
+.bottom .shop-heading { gap: 4px; }
+.bottom .shop-heading .card-heading { min-width: 0; overflow-wrap: anywhere; gap: 5px; }
+.bottom .heart-balance { padding: 5px 7px; gap: 4px; font-size: 12px; }
+.bottom .closing-art { width: min(75%, 65dvh); }
+
+@media (max-height: 360px) {
+  .bottom .example { gap: 7px; grid-template-rows: minmax(0, 1fr) 42px; }
+  .bottom .demo-tabbar { height: 42px; }
+  .bottom .focus-card:not(.growth-card) { padding: 10px 12px; }
+  .bottom .method { min-height: 31px; padding: 4px 8px; font-size: 12px; }
+  .bottom .reflection-card .card-heading { margin-bottom: 9px; }
+  .bottom .shop-heading { margin-bottom: 9px; }
+  .bottom .shop-tile { padding: 8px 7px; }
+  .bottom .message { gap: 10px; }
+  .bottom .headline { font-size: 22px; }
+  .bottom:not([lang=ko]) .headline { font-size: 17px; }
+  .bottom .dots { margin-bottom: 9px; }
+  .bottom .description, .bottom:not([lang=ko]) .description { font-size: 12px; }
+}
+
+@media (max-width: 580px) {
+  .bottom {
+    --edge: max(3vw, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+    gap: 3vw;
+  }
+  .bottom:not([lang=ko]) .demo-tabbar { grid-template-columns: .82fr .89fr 1.09fr 1.39fr .81fr; }
+  .bottom .shop-heading .card-heading { font-size: 13px; }
+  .bottom .heart-balance { padding: 4px; font-size: 10px; }
+}
+
+@media (max-height: 310px) {
+  .bottom .focus-card:not(.growth-card) { padding: 6px 9px; }
+  .bottom .card-heading { font-size: 13px; gap: 4px; }
+  .bottom .card-heading > svg { width: 18px; height: 18px; }
+  .bottom .reflection-card .card-heading, .bottom .shop-heading { margin-bottom: 5px; }
+  .bottom .method { min-height: 26px; padding: 2px 6px; font-size: 11.5px; }
+  .bottom .method-list { gap: 4px; }
+  .bottom .shop-tile { padding: 4px; }
+  .bottom .tile-label, .bottom:not([lang=ko]) .tile-label { font-size: 10px; line-height: 1.15; margin-top: 3px; }
+  .bottom .tile-image-wrap { height: 45px; }
+  .bottom .character-crop { width: 45px; }
+  .bottom .heart-balance { padding: 4px; font-size: 10px; }
+  .bottom .prayer-subtabs { margin-top: 8px; }
+}

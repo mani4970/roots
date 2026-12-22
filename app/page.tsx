@@ -2767,6 +2767,7 @@ export default function HomePage() {
       </ObservationPopup>
 
       <AdventAnnouncementPopup open={visibleAdventAnnouncement || giftReminder.visible} lang={lang}
+        lastDay={advent.day === 24}
         reminderRef={giftReminder.reminderRef}
         onClose={giftReminder.visible ? giftReminder.dismiss : adventAnnouncement.dismiss}
         onOpenCalendar={giftReminder.visible ? () => { giftReminder.dismiss(); advent.open(); } : undefined} />

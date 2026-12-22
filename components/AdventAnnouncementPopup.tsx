@@ -58,16 +58,41 @@ const REMINDER: Record<Lang, { title: string; body: string; action: string; late
   },
 };
 
+const LAST_DAY_REMINDER: Record<Lang, { title: string; body: string }> = {
+  ko: {
+    title: "오늘이 마지막 날이에요 🎁",
+    body: "아직 열지 않은 선물을 아드벤트 캘린더에서 확인해 보세요!",
+  },
+  en: {
+    title: "Today is the last day! 🎁",
+    body: "Check the Advent Calendar for unopened gifts!",
+  },
+  de: {
+    title: "Heute ist der letzte Tag! 🎁",
+    body: "Im Adventskalender warten noch ungeöffnete Geschenke auf dich!",
+  },
+  fr: {
+    title: "C’est le dernier jour ! 🎁",
+    body: "Il te reste des cadeaux à ouvrir dans le calendrier de l’Avent !",
+  },
+  es: {
+    title: "¡Hoy es el último día! 🎁",
+    body: "¡Mira qué regalos te quedan por abrir en el calendario de Adviento!",
+  },
+};
+
 type Props = {
   open: boolean;
   lang: Lang;
+  lastDay: boolean;
   onClose: () => void;
   onOpenCalendar?: () => void;
   reminderRef?: RefObject<HTMLDivElement>;
 };
 
-export default function AdventAnnouncementPopup({ open, lang, onClose, onOpenCalendar, reminderRef }: Props) {
-  const copy = onOpenCalendar ? REMINDER[lang] : COPY[lang];
+export default function AdventAnnouncementPopup({ open, lang, lastDay, onClose, onOpenCalendar, reminderRef }: Props) {
+  const reminders = lastDay ? LAST_DAY_REMINDER : REMINDER;
+  const copy = onOpenCalendar ? reminders[lang] : COPY[lang];
 
   return (
     <HomeHubDialog open={open} title={copy.title} closeLabel={t("close", lang)}

@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useAndroidBackHandler } from "@/lib/androidBackNavigation";
 import { getOnboardingText, type OnboardingLanguage, type OnboardingText } from "@/lib/onboardingText";
+import { isDesktopLayout, subscribeToDesktopLayout } from "@/lib/desktopLayout";
 import { useLang } from "@/lib/useLang";
 import styles from "./Onboarding.module.css";
 
@@ -80,9 +81,30 @@ function FeatureCard({ kind, copy }: { kind: Exclude<SlideKind, "closing">; copy
   return <div className={classes("focus-card", ...modifiers)} role="img" aria-label={label} data-onboarding-card={kind}><div className={styles["card-content"]} aria-hidden="true">{content}</div></div>;
 }
 
+// Orientation alone never determines the example menu. Match the same
+// device and window checks as BottomNav, including folded and split views.
+const landscapeQuery = "(orientation: landscape) and (min-width: 460px)";
+
+function getLayout() {
+  if (!window.matchMedia(landscapeQuery).matches) return "portrait";
+  return isDesktopLayout() ? "sidebar" : "bottom";
+}
+
+function subscribeLayout(update: () => void) {
+  const orientation = window.matchMedia(landscapeQuery);
+  const unsubscribe = subscribeToDesktopLayout(update);
+  orientation.addEventListener("change", update);
+  return () => {
+    orientation.removeEventListener("change", update);
+    unsubscribe();
+  };
+}
+
 /** The view is shared by the app entry point and isolated layout checks. */
 export function OnboardingContent({ lang, onClose }: { lang: OnboardingLanguage; onClose: () => void }) {
   const [page, setPage] = useState(0);
+  const layout = useSyncExternalStore(subscribeLayout, getLayout, () => "portrait" as const);
+  const landscape = layout !== "portrait";
   const copy = getOnboardingText(lang);
   const kind = KINDS[page];
   const slide = copy.slides[page];
@@ -102,39 +124,71 @@ export function OnboardingContent({ lang, onClose }: { lang: OnboardingLanguage;
     return true;
   });
 
+  const heading = (
+    <div className={styles.copy} aria-live="polite" aria-atomic="true" data-onboarding-copy>
+      <h2 className={styles.headline} data-onboarding-title>
+        {isLast ? <>{slide.line1}<span className={styles["headline-accent"]}>{slide.line2}</span></> : copy.slides.slice(0, 5).flatMap((text, index) => [
+          <span className={classes("headline-lead", index !== page && "headline-measure")} key={`lead-${index}`} aria-hidden={index !== page ? true : undefined} data-onboarding-title-lead={index === page ? "" : undefined}>{text.line1}</span>,
+          <span className={classes("headline-accent", index !== page && "headline-measure")} key={`accent-${index}`} aria-hidden={index !== page ? true : undefined} data-onboarding-title-accent={index === page ? "" : undefined}>{text.line2}</span>,
+        ])}
+      </h2>
+    </div>
+  );
+  const description = slide.desc && <p className={styles.description} data-onboarding-description>{slide.desc}</p>;
+  const visual = isLast ? (
+    <div className={styles["closing-visual"]} data-onboarding-visual>
+      <div className={styles["closing-art"]}><img src={ASSETS.closing} alt={copy.closingAlt} draggable={false} /></div>
+    </div>
+  ) : (
+    <div className={styles.visual} data-onboarding-visual>
+      <div className={styles.scene}><FeatureCard kind={kind} copy={copy} /></div>
+    </div>
+  );
+  const tabs = !isLast && (
+    <div className={styles["demo-tabbar"]} role="img" aria-label={copy.navSelected.replace("{tab}", copy.nav[activeTab])} data-onboarding-tabs>
+      {copy.nav.map((text, index) => <span className={classes("demo-tab", index === activeTab && "active")} key={index} aria-hidden="true" data-selected={index === activeTab ? "true" : undefined}>
+        <Icon name={navIcons[index]} /><span className={styles["demo-tab-label"]}>{text}</span>
+        {index === activeTab && <span className={styles["demo-tab-touch"]} key={page} />}
+      </span>)}
+    </div>
+  );
+  const footer = (
+    <footer className={styles.footer}>
+      <div className={styles.dots}>{KINDS.map((_, index) => <span className={classes("dot", index === page && "active")} key={index} aria-current={index === page ? "step" : undefined} aria-label={copy.slideLabel.replace("{n}", String(index + 1)).replace("{total}", String(KINDS.length))} />)}</div>
+      <button type="button" className={styles.next} onClick={isLast ? onClose : () => setPage(current => Math.min(current + 1, KINDS.length - 1))} data-onboarding-next>{isLast ? copy.start : copy.next}</button>
+    </footer>
+  );
+
   return (
-    <div className={styles.overlay} data-roots-onboarding>
-      <section className={styles.onboarding} lang={lang} data-kind={kind} role="dialog" aria-modal="true" aria-label={copy.dialogLabel}>
-        <div className={styles["content-body"]} data-onboarding-body>
-          <div className={styles["feature-group"]}>
-            <div className={styles.copy} aria-live="polite" aria-atomic="true" data-onboarding-copy>
-              <h2 className={styles.headline} data-onboarding-title>
-                {isLast ? <>{slide.line1}<span className={styles["headline-accent"]}>{slide.line2}</span></> : copy.slides.slice(0, 5).flatMap((text, index) => [
-                  <span className={classes("headline-lead", index !== page && "headline-measure")} key={`lead-${index}`} aria-hidden={index !== page ? true : undefined} data-onboarding-title-lead={index === page ? "" : undefined}>{text.line1}</span>,
-                  <span className={classes("headline-accent", index !== page && "headline-measure")} key={`accent-${index}`} aria-hidden={index !== page ? true : undefined} data-onboarding-title-accent={index === page ? "" : undefined}>{text.line2}</span>,
-                ])}
-              </h2>
+    <div className={classes("overlay", landscape && "landscape")} data-roots-onboarding>
+      <section className={landscape ? classes("stage", layout) : styles.onboarding}
+        lang={lang} data-kind={kind} role="dialog" aria-modal="true" aria-label={copy.dialogLabel}>
+        {landscape ? (
+          <>
+            <div className={styles.example} data-onboarding-body>
+              {layout === "sidebar" && tabs}
+              {visual}
+              {layout === "bottom" && tabs}
             </div>
-            {!isLast ? <div className={styles.middle} data-onboarding-middle>
-              {slide.desc && <p className={styles.description} data-onboarding-description>{slide.desc}</p>}
-              <div className={styles.visual} data-onboarding-visual>
-                <div className={styles.scene}><FeatureCard kind={kind} copy={copy} /></div>
+            <div className={styles.column}>
+              <div className={styles.message}>{heading}{description}</div>
+              {footer}
+            </div>
+          </>
+        ) : (
+          <>
+            <div className={styles["content-body"]} data-onboarding-body>
+              <div className={styles["feature-group"]}>
+                {heading}
+                {isLast ? visual : (
+                  <div className={styles.middle} data-onboarding-middle>{description}{visual}</div>
+                )}
               </div>
-            </div> : <div className={styles["closing-visual"]} data-onboarding-visual>
-              <div className={styles["closing-art"]}><img src={ASSETS.closing} alt={copy.closingAlt} draggable={false} /></div>
-            </div>}
-          </div>
-          {!isLast && <div className={styles["demo-tabbar"]} role="img" aria-label={copy.navSelected.replace("{tab}", copy.nav[activeTab])} data-onboarding-tabs>
-            {copy.nav.map((text, index) => <span className={classes("demo-tab", index === activeTab && "active")} key={index} aria-hidden="true" data-selected={index === activeTab ? "true" : undefined}>
-              <Icon name={navIcons[index]} /><span className={styles["demo-tab-label"]}>{text}</span>
-              {index === activeTab && <span className={styles["demo-tab-touch"]} key={page} />}
-            </span>)}
-          </div>}
-        </div>
-        <footer className={styles.footer}>
-          <div className={styles.dots}>{KINDS.map((_, index) => <span className={classes("dot", index === page && "active")} key={index} aria-current={index === page ? "step" : undefined} aria-label={copy.slideLabel.replace("{n}", String(index + 1)).replace("{total}", String(KINDS.length))} />)}</div>
-          <button type="button" className={styles.next} onClick={isLast ? onClose : () => setPage(current => Math.min(current + 1, KINDS.length - 1))} data-onboarding-next>{isLast ? copy.start : copy.next}</button>
-        </footer>
+              {tabs}
+            </div>
+            {footer}
+          </>
+        )}
       </section>
     </div>
   );
