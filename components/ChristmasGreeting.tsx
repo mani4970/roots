@@ -3,7 +3,9 @@
 import Image from "next/image";
 import { createPortal } from "react-dom";
 import { CHRISTMAS_GREETING_MS as duration, playChristmasFireworks } from "./christmasFireworks";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { App } from "@capacitor/app";
+import { Capacitor } from "@capacitor/core";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { storageGet, storageSet } from "@/lib/clientStorage";
 import { CHRISTMAS_DAY } from "@/lib/christmasLoading";
 import { getLocalDateString } from "@/lib/date";
@@ -21,6 +23,26 @@ const greetings: Record<Lang, [string, string, string]> = {
 
 const seen = new Set<string>();
 
+// Read the device receipt once per eligible account. The same render that
+// removes the greeting releases queued dialogs, even if storage is unavailable.
+export function useChristmasGreeting(owner: string | null) {
+  const [released, setReleased] = useState<string | null>(null);
+  const key = useMemo(() => {
+    if (!owner) return null;
+    const id = getUserCampaignLocalStorageKey("christmas_greeting_2026", owner);
+    return seen.has(id) || storageGet(id) === "1" ? null : id;
+  }, [owner]);
+  const finish = useCallback((completed: boolean) => {
+    if (!key) return;
+    if (completed) {
+      seen.add(key);
+      storageSet(key, "1");
+    }
+    setReleased(key);
+  }, [key]);
+  return { pending: !!key && released !== key, finish };
+}
+
 function Lights() {
   return (
     <>
@@ -36,60 +58,67 @@ function Lights() {
   );
 }
 
-// A local decoration, independent of all gift receipts and navigation.
-export default function ChristmasGreeting({ userId, lang }: { userId: string; lang: Lang }) {
-  const key = getUserCampaignLocalStorageKey("christmas_greeting_2026", userId);
-  const [finished, setFinished] = useState(() => seen.has(key) || storageGet(key) === "1");
+export default function ChristmasGreeting({ lang, onFinish }: {
+  lang: Lang; onFinish: (completed: boolean) => void;
+}) {
   const [image, setImage] = useState<"loading" | "ready" | "missing">("loading");
   const [playing, setPlaying] = useState(false);
   const layer = useRef<HTMLDivElement>(null);
   const gold = useRef<HTMLCanvasElement>(null);
+  const available = useRef<() => boolean>(() => false);
 
+  // A stalled optional image must not stall the queue. The text, town
+  // and fireworks still get the full duration in the existing no-art layout.
   useEffect(() => {
-    if (!playing || finished || !gold.current || !layer.current) return;
-    return playChristmasFireworks(gold.current, layer.current);
-  }, [playing, finished]);
+    if (image !== "loading") return;
+    const timeout = window.setTimeout(() => setImage("missing"), 1500);
+    return () => window.clearTimeout(timeout);
+  }, [image]);
+
+  // Start the clock only after React commits the visible layer. The same
+  // duration applies with reduced motion or when canvas isn't available.
+  useEffect(() => {
+    const node = layer.current;
+    if (!playing || !node) return;
+    const stop = gold.current && playChristmasFireworks(gold.current, node);
+    let timer: number | undefined;
+    const frame = requestAnimationFrame(() => {
+      timer = window.setTimeout(() => {
+        if (node.isConnected && available.current()) onFinish(true);
+      }, duration);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+      stop?.();
+    };
+  }, [playing, onFinish]);
 
   useEffect(() => {
     const node = layer.current;
-    if (finished || !node?.parentElement || image === "loading") return;
-    let visible = false;
+    if (!node?.parentElement || image === "loading") return;
+    let active = true;
     let inView = false;
-    let saved = false;
-    let receipt: number | undefined;
-    let end: number | undefined;
-    function clear() {
-      window.clearTimeout(receipt);
-      window.clearTimeout(end);
-    }
-    function available() {
-      return inView && document.visibilityState === "visible" && getLocalDateString() === CHRISTMAS_DAY
-        && !document.querySelector('[role="dialog"][aria-modal="true"],.home-received-gift-backdrop');
-    }
-    function finish() {
-      clear();
-      setFinished(true);
-    }
+    let disposed = false;
+    let offscreen: number | undefined;
+    let listener: { remove(): Promise<void> } | undefined;
+    const foreground = () => active && document.visibilityState === "visible"
+      && getLocalDateString() === CHRISTMAS_DAY;
+    available.current = () => foreground() && inView &&
+      !document.querySelector('[role="dialog"][aria-modal="true"],.home-received-gift-backdrop');
     function check() {
-      const next = available();
-      if (next === visible) return;
-      visible = next;
-      clear();
-      if (!next) {
-        setPlaying(false);
-        if (saved) finish();
-        return;
+      if (disposed) return;
+      setPlaying(available.current());
+      // An intentionally scrolled-away map cannot hold notices forever.
+      // Leave it unseen so the next ordinary visit can play the greeting.
+      if (inView || !foreground()) {
+        window.clearTimeout(offscreen);
+        offscreen = undefined;
+      } else if (offscreen === undefined) {
+        offscreen = window.setTimeout(() => {
+          if (!disposed && !inView && foreground()) onFinish(false);
+        }, duration);
       }
-      if (seen.has(key) || storageGet(key) === "1") { finish(); return; }
-      setPlaying(true);
-      // A late dialog or a tab switch during the entrance must not consume it.
-      receipt = window.setTimeout(() => {
-        if (!available()) { check(); return; }
-        seen.add(key);
-        storageSet(key, "1");
-        saved = true;
-      }, 1200);
-      end = window.setTimeout(finish, duration);
     }
 
     // A landscape phone has very little map space between the header
@@ -117,7 +146,7 @@ export default function ChristmasGreeting({ userId, lang }: { userId: string; la
     if (bottomNav) resize.observe(bottomNav);
     window.addEventListener("resize", fit);
 
-    // Some portals (e.g. a received gift) own their visibility independently.
+    // Manual dialogs and a backgrounded app interrupt playback without a receipt.
     const dialogs = new MutationObserver(check);
     dialogs.observe(document.body, { childList: true, subtree: true });
     const map = new IntersectionObserver(([entry]) => {
@@ -126,17 +155,29 @@ export default function ChristmasGreeting({ userId, lang }: { userId: string; la
     }, { threshold: .5 });
     map.observe(node);
     document.addEventListener("visibilitychange", check);
+    if (Capacitor.isNativePlatform() && Capacitor.isPluginAvailable("App")) {
+      void App.addListener("appStateChange", ({ isActive }) => {
+        active = isActive;
+        check();
+      }).then(handle => {
+        if (disposed) void handle.remove();
+        else listener = handle;
+      }).catch(() => {});
+    }
+    check();
     return () => {
-      clear();
+      disposed = true;
+      available.current = () => false;
+      window.clearTimeout(offscreen);
+      if (listener) void listener.remove();
       resize.disconnect();
       window.removeEventListener("resize", fit);
       dialogs.disconnect();
       map.disconnect();
       document.removeEventListener("visibilitychange", check);
     };
-  }, [finished, image, key]);
+  }, [image, onFinish]);
 
-  if (finished) return null;
   const [caption, first, second] = greetings[lang];
   return (
     <div ref={layer} className={styles.greeting} lang={lang} data-playing={playing || undefined}
@@ -145,7 +186,7 @@ export default function ChristmasGreeting({ userId, lang }: { userId: string; la
       {image !== "missing" && (
         <Image src="/images/seasonal/advent-2026/calendar.webp" className={styles.nativity}
           alt="" width={1296} height={1536} sizes="(min-width: 960px) 360px, 210px"
-          draggable={false} loading="eager" onLoad={() => setImage("ready")} onError={() => setImage("missing")} />
+          draggable={false} loading="eager" onLoad={() => setImage(state => state === "loading" ? "ready" : state)} onError={() => setImage("missing")} />
       )}
       <div aria-hidden="true"><Lights /></div>
       {playing && createPortal(

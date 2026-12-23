@@ -24,7 +24,7 @@ import HomeLoadingScreen from "@/components/HomeLoadingScreen";
 import HomeProfileWait, { retryPendingImages } from "@/components/HomeProfileWait";
 import TabLoadingScreen, { preparingTabClass, tabBodyClass, useTabReveal } from "@/components/TabLoadingScreen";
 import { winterDecorations } from "@/lib/christmasLoading";
-import ChristmasGreeting from "@/components/ChristmasGreeting";
+import ChristmasGreeting, { useChristmasGreeting } from "@/components/ChristmasGreeting";
 import AdventHomeTile from "@/components/AdventHomeTile";
 import { AdventCalendarDialog, AdventFinishDialog, AdventGiftDialog } from "@/components/AdventCalendarDialogs";
 import AdventAnnouncementPopup from "@/components/AdventAnnouncementPopup";
@@ -664,7 +664,6 @@ export default function HomePage() {
     wordWalkDone && homeDataDateRef.current === challengeLocalDate ? completedQtRecordId : null,
   );
   const winter = winterDecorations(challengeLocalDate);
-  const [giftQueueIdleFor, setGiftQueueIdleFor] = useState<string | null>(null);
   const adventAnnouncement = useAdventAnnouncement(
     !loading && !homeLoadFailed ? profile?.id ?? null : null,
     challengeLocalDate,
@@ -758,7 +757,13 @@ export default function HomePage() {
     || homeHubOpen;
   // Do not let a late reward or optional update interrupt a draw or its result.
   const homeDialogBlocked = homePanelOpen || yearVerse.active || openingYearVerseProfile;
-  const rewardDialogBlocked = homeDialogBlocked || !!effectiveUpdatePrompt;
+  // Reserve ordinary Home on the first eligible render, before any notice
+  // can be displayed or acknowledged. Loading and reward sync stay independent.
+  const christmas = useChristmasGreeting(
+    winter.celebrate && homePopupsReady && generalHomePopupsAllowed && !showRootsMan ? profile.id : null,
+  );
+  const deferHomePopups = homeDialogBlocked || christmas.pending;
+  const rewardDialogBlocked = deferHomePopups || !!effectiveUpdatePrompt;
   // Reserve only ordinary Home. A gift push, direct watering, onboarding
   // or mandatory update keeps its own route and never consumes this reward.
   const januaryEligible = generalHomePopupsAllowed && homePopupsReady && challengeOwner === profile?.id
@@ -778,9 +783,9 @@ export default function HomePage() {
   // General Home notices retain their existing sequence. A completed reflection
   // gets its own visit: ordinary notices stay unseen until the next Home entry.
   const visibleWelcomeBack = generalHomePopupsAllowed && homePopupsReady && showWelcomeBack
-    && !effectiveUpdatePrompt?.mandatory && !homeDialogBlocked;
+    && !effectiveUpdatePrompt?.mandatory && !deferHomePopups;
   const visibleRequiredUpdatePrompt = homePopupsReady && effectiveUpdatePrompt
-    && (effectiveUpdatePrompt.mandatory || (!showWelcomeBack && !homeDialogBlocked))
+    && (effectiveUpdatePrompt.mandatory || (!showWelcomeBack && !deferHomePopups))
     ? effectiveUpdatePrompt : null;
   const visibleCompanionAcceptanceNotice = generalHomePopupsAllowed && homePopupsReady
     && companionAcceptanceCheckReady
@@ -788,7 +793,7 @@ export default function HomePage() {
     && !handlingCompanionAcceptanceNotice
     && !requiredUpdatePrompt
     && !showWelcomeBack
-    && !homeDialogBlocked;
+    && !deferHomePopups;
   const canShowProgressPopups = homePopupsReady
     && !isDirectRewardHome
     && !isGiftNotificationHome
@@ -2191,7 +2196,7 @@ export default function HomePage() {
   }
 
   const rewardCampaignPopupBlocked =
-    loading || !rewardPresentationsReady || pendingRewardReceiptCount > 0 ||
+    christmas.pending || loading || !rewardPresentationsReady || pendingRewardReceiptCount > 0 ||
     !activityPresentationsReady || activityBadgeRecoveryPending || pendingActivityBadgeCount > 0 ||
     !companionNoticeGateReady ||
     !!companionAcceptanceNotice ||
@@ -2227,7 +2232,7 @@ export default function HomePage() {
     generalHomePopupsAllowed && !!monthlyBadgeAward &&
     !monthlyBadgeAwardPopupBlocked;
   const homePopupBlocked =
-    deferCampaignsForVerse || loading || !rewardPresentationsReady || pendingRewardReceiptCount > 0 ||
+    christmas.pending || deferCampaignsForVerse || loading || !rewardPresentationsReady || pendingRewardReceiptCount > 0 ||
     !activityPresentationsReady || activityBadgeRecoveryPending || pendingActivityBadgeCount > 0 ||
     !companionNoticeGateReady ||
     !!companionAcceptanceNotice ||
@@ -2310,7 +2315,9 @@ export default function HomePage() {
     && announcementRewardChecksReadyFor === profile?.id && !visibleMessengerShareAnnouncement;
   const visibleAdventAnnouncement = adventNoticeReady && adventAnnouncement.pending;
 
-  const otherHomePopupOpen = homeDialogBlocked || !!effectiveUpdatePrompt || visibleWelcomeBack
+  // Only an actual dialog may bypass the map loader. A queued optional
+  // update must not hold up the very animation it is waiting for.
+  const otherHomePopupOpen = homeDialogBlocked || !!visibleRequiredUpdatePrompt || visibleWelcomeBack
     || visibleCompanionAcceptanceNotice || !!visibleBadgePopup || showGardenUpdatePopup || !!visibleRewardMapNotice
     || visibleRootsManPopup || visibleAvatarChoiceModal || visibleMonthlyBadgeAward
     || !!visibleChallengeReward || !!visiblePersonalChallengeReward || visiblePersonalChallengeAnnouncement
@@ -2434,11 +2441,7 @@ export default function HomePage() {
   const preparingHome = homePopupsReady && !homeRevealed && !priorityEntry
     && (waitingDetails || characterSettledFor !== profile.id || mapSettledFor !== mapKey);
 
-  // This layer never delays Home, the map or any of the existing dialogs.
-  const showChristmasGreeting = winter.celebrate && homePopupsReady && homeRevealed
-    && !preparingHome && !priorityEntry && adventNoticeReady && adventFinish.settled
-    && giftQueueIdleFor === profile?.id
-    && (!messengerShareAnnouncementEligible || messengerCheckedFor === profile?.id);
+  const showChristmasGreeting = christmas.pending && homeRevealed && !preparingHome && !priorityEntry;
 
   function retryHome() {
     if (loading) { void load(); return; }
@@ -2806,7 +2809,6 @@ export default function HomePage() {
       {homePopupsReady && (
         <Suspense fallback={null}>
           <HomeHeartShopGift key={`${profile.id}:${homeEntry?.giftIntent?.token ?? "general"}`} userId={profile.id} lang={lang}
-            onIdleChange={winter.celebrate ? setGiftQueueIdleFor : undefined}
             targetGiftId={isGiftNotificationHome ? homeEntry?.giftIntent?.giftId : undefined}
             eligible={isGiftNotificationHome
               ? !homeDialogBlocked && !effectiveUpdatePrompt
@@ -2988,7 +2990,7 @@ export default function HomePage() {
         <div ref={treeSectionRef}>
           <TreeGrowth
             decoration={showChristmasGreeting
-              ? <ChristmasGreeting key={profile.id} userId={profile.id} lang={lang} />
+              ? <ChristmasGreeting key={profile.id} lang={lang} onFinish={christmas.finish} />
               : null}
             days={showRootsMan ? rewardActionDisplayDays : rewardMapDisplayDays}
             lastCheckin={profile?.last_checkin ?? null}

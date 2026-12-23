@@ -197,16 +197,30 @@ function homeNodes(root) {
 function evaluateHomeVisibility(root, overrides = {}) {
   const nodes = homeNodes(root);
   const names = ['isPostReflectionHome', 'isGiftNotificationHome', 'generalHomePopupsAllowed',
-    'effectiveUpdatePrompt', 'homePanelOpen', 'homeDialogBlocked', 'rewardDialogBlocked', 'homePopupsReady',
-    'visibleWelcomeBack', 'visibleRequiredUpdatePrompt'];
+    'effectiveUpdatePrompt', 'homePanelOpen', 'homeDialogBlocked', 'deferHomePopups', 'rewardDialogBlocked', 'homePopupsReady',
+    'visibleWelcomeBack', 'visibleRequiredUpdatePrompt', 'visibleCompanionAcceptanceNotice',
+    'rewardCampaignPopupBlocked', 'homePopupBlocked', 'personalCampaignPopupBlocked', 'adventNoticeReady',
+    'otherHomePopupOpen', 'homeShopEntryBlocked', 'priorityEntry', 'showChristmasGreeting'];
   const defaults = {
     profile: { id: 'user-a' }, homeEntry: { userId: 'user-a' },
-    yearVerse: { active: false }, openingYearVerseProfile: false,
+    yearVerse: { active: false }, openingYearVerseProfile: false, christmas: { pending: false },
     requiredUpdatePrompt: null, loading: false, homeLoadFailed: false, showWelcomeBack: false,
+    companionAcceptanceCheckReady: true, companionAcceptanceNotice: null, handlingCompanionAcceptanceNotice: false,
+    rewardPresentationsReady: true, pendingRewardReceiptCount: 0, activityPresentationsReady: true,
+    activityBadgeRecoveryPending: false, pendingActivityBadgeCount: 0, companionNoticeGateReady: true,
+    badgePopup: null, gardenPopup: { show: false }, rewardMapNotice: null, monthlyBadgeAward: null,
+    challengeRewardQueue: [], challengeRewardActionInFlightRef: { current: false }, progressUpdateInFlightRef: { current: false },
+    personalChallenge: { ready: true, rewards: [], announcementPending: false }, announcementRewardChecksReadyFor: 'user-a',
+    giftReminder: { visible: false }, adventFinish: { visible: false }, homeRevealed: true,
   };
   for (const name of ['showFirstLangPicker', 'showOnboarding', 'showLangPicker', 'showHomeQTDraftChoice',
     'showHomeQTChoice', 'showHomeQTPassageChoice', 'showHomeQTPhotoPassageChoice', 'showHomeQTGuide',
-    'showHomeSundayQT', 'showNotificationSettingsModal', 'homeHubOpen']) defaults[name] = false;
+    'showHomeSundayQT', 'showNotificationSettingsModal', 'homeHubOpen', 'showRootsManPopup', 'showAvatarChoiceModal',
+    'deferCampaignsForVerse', 'visibleMonthlyBadgeAward', 'openingChallengeProfile', 'openingPersonalChallengeProfile',
+    'showRootsMan', 'visibleMessengerShareAnnouncement', 'visibleBadgePopup', 'showGardenUpdatePopup',
+    'visibleRewardMapNotice', 'visibleRootsManPopup', 'visibleAvatarChoiceModal', 'visibleChallengeReward',
+    'visiblePersonalChallengeReward', 'visiblePersonalChallengeAnnouncement', 'visibleAdventAnnouncement',
+    'visibleYearVerse', 'januaryEntryActive', 'preparingHome']) defaults[name] = false;
   const code = names.map(name => { if (!nodes.expressions.has(name)) throw Error(`Missing Home expression: ${name}`); return nodes.expressions.get(name); }).join('\n')
     + `\n({${names.join(',')}})`;
   return plain(vm.runInNewContext(code, { ...defaults, ...overrides }, { timeout: 1000 }));
@@ -364,6 +378,31 @@ function event(key) { return { key, prevented: false, stopped: false, preventDef
     assert.deepEqual(priority.visibleRequiredUpdatePrompt, hard);
     assert.equal(priority.visibleWelcomeBack, false);
     assert.equal(show({ requiredUpdatePrompt: hard, loading: true }).visibleRequiredUpdatePrompt, null);
+  });
+  await test('Christmas holds notices without bypassing the map loader or blocking mandatory updates', () => {
+    const held = extra => evaluateHomeVisibility(ROOT, { christmas: { pending: true }, ...extra });
+    const optional = oldOptional('android');
+    const before = held({ requiredUpdatePrompt: optional, homeRevealed: false, preparingHome: true });
+    assert.equal(before.priorityEntry, false);
+    assert.equal(before.showChristmasGreeting, false);
+    assert.equal(held({ requiredUpdatePrompt: optional }).visibleRequiredUpdatePrompt, null);
+    assert.equal(held({ requiredUpdatePrompt: optional }).showChristmasGreeting, true);
+    assert.equal(held({ showWelcomeBack: true }).visibleWelcomeBack, false);
+    assert.equal(held({ companionAcceptanceNotice: {} }).visibleCompanionAcceptanceNotice, false);
+    const during = held({});
+    assert.equal(during.showChristmasGreeting, true);
+    assert.equal(during.rewardDialogBlocked, true);
+    assert.equal(during.rewardCampaignPopupBlocked, true);
+    assert.equal(during.adventNoticeReady, false);
+    assert.equal(held({ showOnboarding: true }).showChristmasGreeting, false);
+    const hard = androidPrompt(createRuntime(ROOT));
+    const mandatory = held({ requiredUpdatePrompt: hard });
+    assert.deepEqual(mandatory.visibleRequiredUpdatePrompt, hard);
+    assert.equal(mandatory.showChristmasGreeting, false);
+    const after = evaluateHomeVisibility(ROOT);
+    assert.equal(after.showChristmasGreeting, false);
+    assert.equal(after.adventNoticeReady, true);
+    assert.equal(evaluateHomeVisibility(ROOT, { showWelcomeBack: true }).visibleWelcomeBack, true);
   });
   await test('global Android gate stays silent when disabled and hands Home back to its existing queue', async () => {
     const disabled = createRuntime(ROOT, { enableAndroidCampaign: false, pathname: '/community', version: '2.2.4', build: '19' });
