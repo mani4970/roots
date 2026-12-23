@@ -23,7 +23,8 @@ import HomeHeader from "@/components/HomeHeader";
 import HomeLoadingScreen from "@/components/HomeLoadingScreen";
 import HomeProfileWait, { retryPendingImages } from "@/components/HomeProfileWait";
 import TabLoadingScreen, { preparingTabClass, tabBodyClass, useTabReveal } from "@/components/TabLoadingScreen";
-import { isChristmasLoadingDate } from "@/lib/christmasLoading";
+import { winterDecorations } from "@/lib/christmasLoading";
+import ChristmasGreeting from "@/components/ChristmasGreeting";
 import AdventHomeTile from "@/components/AdventHomeTile";
 import { AdventCalendarDialog, AdventFinishDialog, AdventGiftDialog } from "@/components/AdventCalendarDialogs";
 import AdventAnnouncementPopup from "@/components/AdventAnnouncementPopup";
@@ -662,7 +663,8 @@ export default function HomePage() {
     challengeLocalDate,
     wordWalkDone && homeDataDateRef.current === challengeLocalDate ? completedQtRecordId : null,
   );
-  const showChristmasWeather = isChristmasLoadingDate(challengeLocalDate);
+  const winter = winterDecorations(challengeLocalDate);
+  const [giftQueueIdleFor, setGiftQueueIdleFor] = useState<string | null>(null);
   const adventAnnouncement = useAdventAnnouncement(
     !loading && !homeLoadFailed ? profile?.id ?? null : null,
     challengeLocalDate,
@@ -2432,6 +2434,12 @@ export default function HomePage() {
   const preparingHome = homePopupsReady && !homeRevealed && !priorityEntry
     && (waitingDetails || characterSettledFor !== profile.id || mapSettledFor !== mapKey);
 
+  // This layer never delays Home, the map or any of the existing dialogs.
+  const showChristmasGreeting = winter.celebrate && homePopupsReady && homeRevealed
+    && !preparingHome && !priorityEntry && adventNoticeReady && adventFinish.settled
+    && giftQueueIdleFor === profile?.id
+    && (!messengerShareAnnouncementEligible || messengerCheckedFor === profile?.id);
+
   function retryHome() {
     if (loading) { void load(); return; }
     if (!preparingHome) return;
@@ -2468,7 +2476,7 @@ export default function HomePage() {
   const homeLoader = (
     <HomeProfileWait key={homeWaitSince} lang={lang} since={homeWaitSince} onRetry={retryHome}>
       {hasShownNavigation ? <TabLoadingScreen lang={lang} />
-        : <HomeLoadingScreen lang={lang} christmas={showChristmasWeather} />}
+        : <HomeLoadingScreen lang={lang} snow={winter.snow} star={winter.star} />}
     </HomeProfileWait>
   );
   if (loading || waitingForJanuary || openingJanuaryProfile) return homeLoader;
@@ -2511,7 +2519,7 @@ export default function HomePage() {
     <>
     {preparingHome && homeLoader}
     <div ref={homePageRef} className={`page roots-home-phase1 roots-desktop-page roots-desktop-home${preparingHome ? " " + preparingTabClass : ""}`}>
-      {showChristmasWeather && !preparingHome && <AdventSnow />}
+      {winter.snow && !preparingHome && <AdventSnow />}
       {toast && (
         <div className="roots-elevation-toast" style={{ position: "fixed", top: "calc(18px + var(--safe-area-top))", left: "50%", transform: "translateX(-50%)", zIndex: 300, background: "var(--surface-card)", color: "var(--text)", border: "1px solid var(--border)", borderRadius: 999, padding: "10px 16px", fontSize: 13, fontWeight: 700, whiteSpace: "nowrap", maxWidth: "calc(100vw - 32px)", overflow: "hidden", textOverflow: "ellipsis" }}>
           {toast}
@@ -2798,6 +2806,7 @@ export default function HomePage() {
       {homePopupsReady && (
         <Suspense fallback={null}>
           <HomeHeartShopGift key={`${profile.id}:${homeEntry?.giftIntent?.token ?? "general"}`} userId={profile.id} lang={lang}
+            onIdleChange={winter.celebrate ? setGiftQueueIdleFor : undefined}
             targetGiftId={isGiftNotificationHome ? homeEntry?.giftIntent?.giftId : undefined}
             eligible={isGiftNotificationHome
               ? !homeDialogBlocked && !effectiveUpdatePrompt
@@ -2964,7 +2973,7 @@ export default function HomePage() {
         onOpenProfile={() => router.push("/profile")}
         userId={profile?.id}
         lang={lang}
-        languageDecoration={showChristmasWeather ? <AdventHomeStar /> : undefined}
+        languageDecoration={winter.star ? <AdventHomeStar /> : undefined}
         menu={showLangPicker ? "language" : null}
         onMenuChange={menu => {
           setShowLangPicker(menu === "language");
@@ -2978,6 +2987,9 @@ export default function HomePage() {
       <div className="roots-home-columns">
         <div ref={treeSectionRef}>
           <TreeGrowth
+            decoration={showChristmasGreeting
+              ? <ChristmasGreeting key={profile.id} userId={profile.id} lang={lang} />
+              : null}
             days={showRootsMan ? rewardActionDisplayDays : rewardMapDisplayDays}
             lastCheckin={profile?.last_checkin ?? null}
             showRootsMan={showRootsMan || playingDirectAction}

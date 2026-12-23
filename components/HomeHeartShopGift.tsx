@@ -25,11 +25,15 @@ async function uploadAcknowledgement(key: string, giftId: string) {
   } catch { /* Home retries the account's pending acknowledgements on resume or reconnect. */ }
 }
 
-type Props = { userId: string; lang: Lang; eligible: boolean; targetGiftId?: string };
+type Props = {
+  userId: string; lang: Lang; eligible: boolean; targetGiftId?: string;
+  onIdleChange?: (owner: string | null) => void;
+};
 
-export default function HomeHeartShopGift({ userId, lang, eligible, targetGiftId }: Props) {
+export default function HomeHeartShopGift({ userId, lang, eligible, targetGiftId, onIdleChange }: Props) {
   const router = useRouter();
   const [gifts, setGifts] = useState<PendingGift[]>([]);
+  const [checked, setChecked] = useState(false);
   const dismissedThisVisit = useRef(false);
   const [editing, setEditing] = useState(false);
   const handled = useRef(new Set<string>());
@@ -39,6 +43,7 @@ export default function HomeHeartShopGift({ userId, lang, eligible, targetGiftId
   useEffect(() => {
     const client = createClient();
     dismissedThisVisit.current = false;
+    setChecked(false);
     handled.current.clear();
     currentAccount.current = null;
     setGifts([]);
@@ -49,6 +54,7 @@ export default function HomeHeartShopGift({ userId, lang, eligible, targetGiftId
 
     async function refresh() {
       if (!active || !foreground) return;
+      if (!dismissedThisVisit.current) setChecked(false);
       const ticket = ++generation;
       const current = () => active && generation === ticket;
       try {
@@ -66,6 +72,7 @@ export default function HomeHeartShopGift({ userId, lang, eligible, targetGiftId
         const unread = targetGiftId ? target ? [target] : [] : await fetchPendingGifts();
         if (current() && !dismissedThisVisit.current && currentAccount.current === userId) {
           setGifts(unread.filter(gift => !handled.current.has(gift.giftId)));
+          setChecked(true);
         }
       } catch { /* This optional popup must not block Home when its RPC is unavailable. */ }
     }
@@ -79,6 +86,7 @@ export default function HomeHeartShopGift({ userId, lang, eligible, targetGiftId
         void refresh();
       } else {
         ++generation;
+        setChecked(false);
         setGifts([]);
       }
     }
@@ -101,7 +109,7 @@ export default function HomeHeartShopGift({ userId, lang, eligible, targetGiftId
       if (!active) return;
       const previous = currentAccount.current;
       currentAccount.current = session?.user.id ?? null;
-      if (currentAccount.current !== userId) { ++generation; setGifts([]); }
+      if (currentAccount.current !== userId) { ++generation; setChecked(false); setGifts([]); }
       else if (previous !== userId) window.setTimeout(() => { void refresh(); }, 0);
     });
     // INITIAL_SESSION schedules the first read when the SDK restores the session.
@@ -131,6 +139,16 @@ export default function HomeHeartShopGift({ userId, lang, eligible, targetGiftId
     };
   }, [key, userId, targetGiftId]);
 
+  // Tell optional Home decorations when the real queue is clear. Changing
+  // the decoration (e.g. midnight) must not restart the subscription or fetch.
+  const idle = !!onIdleChange && checked && !editing && currentAccount.current === userId
+    && !targetGiftId && !gifts.some(candidate => !!getGiftItem(candidate.itemKey, lang));
+  useEffect(() => {
+    if (!onIdleChange || !idle) return;
+    onIdleChange(userId);
+    return () => onIdleChange(null);
+  }, [idle, onIdleChange, userId]);
+
   const gift = eligible && !editing && currentAccount.current === userId
     ? gifts.find(candidate => (!targetGiftId || candidate.giftId === targetGiftId) && !!getGiftItem(candidate.itemKey, lang)) : undefined;
   const item = gift && getGiftItem(gift.itemKey, lang);
@@ -139,6 +157,7 @@ export default function HomeHeartShopGift({ userId, lang, eligible, targetGiftId
   function handleGift(receipt: PendingGift, open: boolean) {
     if (dismissedThisVisit.current || currentAccount.current !== userId || handled.current.has(receipt.giftId)) return;
     dismissedThisVisit.current = true;
+    setChecked(true);
     handled.current.add(receipt.giftId);
     storageSetJson(key, [...new Set([...readAcknowledgements(key), receipt.giftId])]);
     setGifts([]);

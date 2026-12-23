@@ -2,10 +2,10 @@ import Image from "next/image";
 import { t, type Lang } from "@/lib/i18n";
 import styles from "./HomeLoadingScreen.module.css";
 
-type Props = { lang: Lang; christmas?: boolean };
+type Props = { lang: Lang; snow: boolean; star: boolean };
 
 // Presentation only: the caller still owns loading, authentication and rewards.
-export default function HomeLoadingScreen({ lang, christmas = false }: Props) {
+export default function HomeLoadingScreen({ lang, snow, star }: Props) {
   const loader = (
     <div className={`${styles.loader} roots-native-tablet-viewport roots-native-centered-loader`} style={{ minHeight: "100vh", background: "var(--bg)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 24, fontFamily: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" }}>
       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12 }}>
@@ -30,15 +30,15 @@ export default function HomeLoadingScreen({ lang, christmas = false }: Props) {
   );
 
   // No wrapper, images or resource hints outside the selected dates.
-  if (!christmas) return loader;
+  if (!snow) return loader;
 
   return (
     <div className={styles.frame}>
       {loader}
       <div className={styles.decoration} aria-hidden="true">
-        <Image className={styles.star} src="/images/seasonal/christmas-2026/bethlehem-star.webp"
+        {star && <Image className={styles.star} src="/images/seasonal/christmas-2026/bethlehem-star.webp"
           width={1254} height={1254} sizes="(min-width: 600px) 120px, 80px"
-          alt="" draggable={false} loading="eager" decoding="async" fetchPriority="low" />
+          alt="" draggable={false} loading="eager" decoding="async" fetchPriority="low" />}
         <div className={styles.snowScene}>
           <Image className={styles.hills} src="/images/seasonal/christmas-2026/snow-hills.webp"
             width={2172} height={724} sizes="(min-width: 600px) 645px, 100vw"

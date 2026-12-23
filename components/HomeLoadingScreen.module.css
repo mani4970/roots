@@ -101,6 +101,37 @@
   bottom: var(--safe-area-bottom, 0px);
 }
 
+/* In short phone landscape the strip below the dots is too shallow.
+   Use the corners beside the dots, keeping the caption and center clear. */
+@media (orientation: landscape) and (max-height: 480px) {
+  :global(html:not([data-roots-desktop-client], [data-roots-tablet-client], [data-native-form-factor="tablet"])) .star {
+    width: clamp(0px, calc(var(--christmas-half-height) - 108px), 80px);
+  }
+
+  :global(html:not([data-roots-desktop-client], [data-roots-tablet-client], [data-native-form-factor="tablet"])) .snowScene {
+    height: clamp(0px, calc(var(--christmas-half-height) - 76px), 154px);
+  }
+
+  :global(html:not([data-roots-desktop-client], [data-roots-tablet-client], [data-native-form-factor="tablet"])) .hills {
+    height: clamp(0px, calc((var(--christmas-half-height) - 106px) * 1.6), 144px);
+    object-fit: fill;
+  }
+
+  :global(html:not([data-roots-desktop-client], [data-roots-tablet-client], [data-native-form-factor="tablet"])) .trees {
+    left: 2%;
+    bottom: 10%;
+    width: 32%;
+    max-height: 90%;
+  }
+
+  :global(html:not([data-roots-desktop-client], [data-roots-tablet-client], [data-native-form-factor="tablet"])) .snowmen {
+    right: 2%;
+    bottom: 14%;
+    width: 32%;
+    max-height: 86%;
+  }
+}
+
 @media (min-width: 600px) {
   :global(html[data-native-platform="ios"][data-native-form-factor="tablet"]:not([data-roots-desktop-client="tablet"])) .frame {
     --christmas-half-height: calc(var(--roots-tablet-height) / 2);

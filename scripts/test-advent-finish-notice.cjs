@@ -158,6 +158,7 @@ async function testReward(reward) {
   h.allowed = true;
   const view = await h.open(0, false);
   assert.ok(view.visible && view.credited);
+  assert.equal(view.settled, false, "decoration must wait for the reward dialog");
   assert.equal(view.reward, reward);
   assert.equal(view.dismiss(), false, "Back before paint must not confirm");
   h.paint();
@@ -171,6 +172,7 @@ async function testReward(reward) {
   await settle();
   assert.equal(h.acks().length, 1);
   assert.equal(h.db.done, true);
+  assert.equal(h.render().settled, true);
   assert.equal((await device(h.db).open()).visible, false);
   assert.equal(h.db.credits, 1);
 
@@ -251,8 +253,18 @@ async function run() {
   assert.equal((await none.open()).visible, false);
   assert.equal(none.db.credits, 0);
   assert.equal(none.db.calls.length, 1, "manual or ineligible users never reserve a popup");
+  assert.equal(none.render().settled, true);
+  none.native(false);
+  assert.equal(none.render().settled, false);
+  none.db.reward = "hearts";
+  none.native(true);
+  assert.equal(none.render().settled, false);
+  await settle();
+  assert.ok(none.render().visible && !none.render().settled);
+  assert.equal(none.db.credits, 1);
   const invalid = makeDevice(server("unexpected"));
   assert.equal((await invalid.open()).reward, null, "unknown reward must never default to a badge");
   assert.equal(invalid.acks().length, 0);
+  assert.equal(invalid.render().settled, false);
 }
 run().catch(error => { console.error(error); process.exitCode = 1; });

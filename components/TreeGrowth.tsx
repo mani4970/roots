@@ -1,5 +1,5 @@
 "use client";
-import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import Image from "next/image";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import RewardMapDayBadge from "./RewardMapDayBadge";
@@ -28,6 +28,7 @@ import {
 } from "@/lib/rewardMaps";
 
 interface TreeGrowthProps {
+  decoration?: ReactNode;
   days: number;
   lastCheckin: string | null;
   showRootsMan?: boolean;
@@ -62,7 +63,7 @@ export default function TreeGrowth(props: TreeGrowthProps) {
 }
 
 /** The same map view is available to local QA without account or language syncing. */
-export function RewardMapView({ days, lastCheckin, showRootsMan = false, onDirectActionVisible, ownerName, avatarType, heartShopItemIds = [], lang, night }: TreeGrowthProps & { lang: Lang; night?: boolean }) {
+export function RewardMapView({ decoration, days, lastCheckin, showRootsMan = false, onDirectActionVisible, ownerName, avatarType, heartShopItemIds = [], lang, night }: TreeGrowthProps & { lang: Lang; night?: boolean }) {
   const cycles = useMemo(() => getVisibleRewardMapCycles(days), [days]);
   const [selectedIndex, setSelectedIndex] = useState(() => Math.max(cycles.length - 1, 0));
   const scrollerRef = useRef<HTMLDivElement | null>(null);
@@ -244,6 +245,7 @@ export function RewardMapView({ days, lastCheckin, showRootsMan = false, onDirec
             />
           ))}
         </div>
+        {decoration}
         {cycles.length > 1 && (
           <>
             <button type="button" className={`${styles.arrow} ${styles.previous}`}

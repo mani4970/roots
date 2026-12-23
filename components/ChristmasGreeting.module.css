@@ -1,0 +1,160 @@
+/* A temporary layer inside the existing 16:9 map, below all Home dialogs. */
+.greeting {
+  position: absolute;
+  z-index: 6; /* Above animated map friends, below Home popups and snow. */
+  inset: 0;
+  overflow: hidden;
+  border-radius: 20px;
+  pointer-events: none;
+  user-select: none;
+  container-type: size;
+  isolation: isolate;
+  visibility: hidden;
+  background: linear-gradient(165deg, #102d78 3%, #071d56 50%, #24498e 82%, #ad7796 104%);
+}
+.greeting[data-playing] {
+  visibility: visible;
+  animation: visit var(--duration) ease both;
+}
+.nativity {
+  display: block;
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 49%;
+  height: auto;
+  image-rendering: pixelated;
+  -webkit-mask-image: linear-gradient(90deg, black 68%, transparent 100%);
+  mask-image: linear-gradient(90deg, black 68%, transparent 100%);
+}
+.glow {
+  position: absolute;
+  left: 24.5%;
+  top: 12.5%;
+  width: 30%;
+  aspect-ratio: 1;
+  background: radial-gradient(circle, #fffcea 0 3%, #ffe195b8 7%, #ffb63466 23%, transparent 67%);
+  transform: translate(-50%, -50%);
+  mix-blend-mode: screen;
+}
+.town {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 65%;
+  height: 23%;
+  -webkit-mask-image: linear-gradient(90deg, transparent, black 28%);
+  mask-image: linear-gradient(90deg, transparent, black 28%);
+}
+.message {
+  position: absolute;
+  top: 0;
+  bottom: 7%;
+  left: 44%;
+  right: 2%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #fff7e2;
+  text-shadow: 0 2px 2px #08143c85;
+  text-align: center;
+  white-space: nowrap;
+}
+.message > span {
+  display: flex;
+  align-items: center;
+  gap: 1.8cqw;
+  font-size: 2.9cqw;
+  letter-spacing: .11em;
+  text-transform: uppercase;
+  color: #ffda84;
+  font-weight: 750;
+}
+.message > span::before, .message > span::after {
+  content: "";
+  width: 1.2cqw;
+  height: 1.2cqw;
+  background: currentColor;
+  transform: rotate(45deg);
+}
+.message > strong {
+  margin-top: 2cqw;
+  font-size: 5.85cqw;
+  font-weight: 850;
+  letter-spacing: -.025em;
+  line-height: 1.27;
+}
+.greeting:lang(ko) .message > span { font-size: 3.5cqw; letter-spacing: .12em; }
+.greeting:lang(ko) .message > strong { font-size: 6.25cqw; letter-spacing: -.045em; }
+.greeting:lang(fr) .message > strong { font-size: 4.85cqw; }
+.greeting:lang(es) .message > strong,
+.greeting:lang(de) .message > strong { font-size: 5.1cqw; }
+.greeting[data-no-art] .message { left: 0; right: 0; }
+.greeting[data-no-art] .glow { left: 50%; width: 17%; }
+.greeting[data-no-art] .town { width: 100%; }
+.greeting[data-playing] .message { animation: welcome .38s ease-out both; }
+
+.sky {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 54% 17%, #fff2c7 0 .30%, transparent .48%),
+    radial-gradient(circle at 94% 24%, #fff2c7 0 .34%, transparent .52%),
+    radial-gradient(circle at 67% 10%, #ffe3a2 0 .36%, transparent .52%),
+    radial-gradient(circle at 49% 62%, #fff4e2 0 .3%, transparent .45%),
+    radial-gradient(circle at 97% 60%, #ffeabe 0 .28%, transparent .42%),
+    radial-gradient(circle at 78% 79%, #ffeabe 0 .36%, transparent .50%);
+}
+
+/* Keep the viewport layer outside the carousel's clipping and scroll area.
+   Above tabs and snow, below menus and modal dialogs. */
+.fireworks {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 60;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Short landscape phones have a fixed bottom tab bar and system insets.
+   Fit only the greeting to the visible upper part of the unmodified map. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .greeting {
+    bottom: auto;
+    top: var(--greeting-top, 0px);
+    height: min(100%, var(--greeting-height, 100%));
+  }
+  .nativity {
+    left: 24.5%;
+    transform: translateX(-50%);
+    height: 103%;
+    width: auto;
+    -webkit-mask-image: linear-gradient(90deg, transparent, black 13% 73%, transparent);
+    mask-image: linear-gradient(90deg, transparent, black 13% 73%, transparent);
+  }
+  .glow { width: min(30cqw, 52cqh); }
+  .greeting:lang(ko) .message > span, .message > span {
+    font-size: min(3cqw, 12cqh);
+  }
+  .greeting[lang] .message > strong {
+    margin-top: min(2cqw, 4cqh);
+    font-size: min(4.85cqw, 18cqh);
+  }
+  .greeting:lang(ko) .message > strong { font-size: min(6.25cqw, 19cqh); }
+}
+
+@keyframes visit {
+  0%, 100% { opacity: 0; }
+  5.74%, 87.4% { opacity: 1; }
+}
+@keyframes welcome {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .greeting[data-playing], .greeting[data-playing] .message { animation: none; }
+  .fireworks { display: none; }
+}

@@ -87,6 +87,9 @@ type FinishNotice = { owner: string; reward: "badge" | "hearts" };
 
 export function useAdventFinish2026(userId: string | null, day: string, canPresent: boolean) {
   const owner = inWindow(day) ? userId : null;
+  // Read-only signal for a decorative Home animation. Never advance the notice
+  // or infer that a check succeeded from an empty UI during a retry.
+  const [settledFor, setSettledFor] = useState<string | null>(null);
   const [paidFor, setPaidFor] = useState<string | null>(null);
   const [shown, setShown] = useState<FinishNotice | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -124,6 +127,7 @@ export function useAdventFinish2026(userId: string | null, day: string, canPrese
   }, [userId, owner, day]);
 
   useEffect(() => {
+    setSettledFor(null);
     setPaidFor(null);
     setShown(null);
     if (!owner) return;
@@ -181,17 +185,18 @@ export function useAdventFinish2026(userId: string | null, day: string, canPrese
       checking = true;
       try {
         if (!pending) {
+          setSettledFor(null);
           // Both day-24 awards and on-time proof recovery are independent of the UI.
           await flushAdventCompletions(client, account);
           if (!current(id)) return;
           const paid = await finishRpc("sync_advent_finish_2026", account, { p_present: false });
           if (!current(id)) return;
           if (typeof paid !== "boolean") throw new Error("Advent finish unavailable");
-          if (!paid) return;
+          if (!paid) { setSettledFor(account); return; }
           pending = true;
           setPaidFor(account);
         }
-        if (unsent(account)) { void sendConfirmation(account); return; }
+        if (unsent(account)) { setSettledFor(account); void sendConfirmation(account); return; }
         if (!freeToShow()) return;
         if (!token) {
           token = interrupted?.owner === account ? interrupted.token : createGiftRequestId();
@@ -203,7 +208,10 @@ export function useAdventFinish2026(userId: string | null, day: string, canPrese
         if (result !== "reserved_badge" && result !== "reserved_hearts") {
           hide();
           if (result === "busy") later(45_200);
-          else closed = true;
+          else {
+            closed = true;
+            if (result === "done") setSettledFor(account);
+          }
           return;
         }
         if (!freeToShow()) return;
@@ -229,6 +237,7 @@ export function useAdventFinish2026(userId: string | null, day: string, canPrese
       if (!current(generation) || !showing || !token || !ready.current || !foreground()
         || painted.current !== contentRef.current || !onScreen(contentRef.current)) return false;
       closed = true;
+      setSettledFor(owner);
       hide();
       outstanding.set(owner, token);
       storageSet(keyFor(owner), token);
@@ -236,7 +245,11 @@ export function useAdventFinish2026(userId: string | null, day: string, canPrese
       return true;
     };
     const resume = () => {
-      if (!foreground()) { hide(); return; }
+      if (!foreground()) {
+        if (!closed && !pending) setSettledFor(null);
+        hide();
+        return;
+      }
       if (signedIn && unsent(account)) void sendConfirmation(account);
       retries = 0;
       void refresh();
@@ -259,6 +272,7 @@ export function useAdventFinish2026(userId: string | null, day: string, canPrese
         checking = pending = closed = false;
         token = null;
         hide();
+        setSettledFor(null);
         setPaidFor(null);
       }
     });
@@ -268,7 +282,10 @@ export function useAdventFinish2026(userId: string | null, day: string, canPrese
       void App.addListener("appStateChange", ({ isActive }) => {
         nativeActive = isActive;
         if (isActive) resume();
-        else hide();
+        else {
+          if (!closed && !pending) setSettledFor(null);
+          hide();
+        }
       }).then(handle => { if (disposed) void handle.remove(); else listener = handle; }).catch(() => {});
     }
     return () => {
@@ -290,6 +307,7 @@ export function useAdventFinish2026(userId: string | null, day: string, canPrese
   return {
     visible,
     reward: visible ? shown.reward : null,
+    settled: !!owner && owner === settledFor,
     credited: !!owner && owner === paidFor,
     contentRef,
     dismiss: () => !!owner && owner === shown?.owner && !!confirm.current?.(),
