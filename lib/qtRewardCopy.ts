@@ -19,7 +19,6 @@ export type QTRewardStep = { kind: "complete" } | QTBadgeStep | MapStep;
 
 export const qtRewardText = {
   share: { ko: "묵상 공유하기", en: "Share reflection", de: "Stille Zeit teilen", fr: "Partager ma méditation", es: "Compartir meditación" },
-  checking: { ko: "보상 확인 중", en: "Checking rewards", de: "Belohnungen werden geprüft", fr: "Vérification des récompenses", es: "Comprobando recompensas" },
   garden: { ko: "물 주러 갈까요?", en: "Ready to water the garden?", de: "Wollen wir den Garten gießen?", fr: "On arrose le jardin ?", es: "¿Regamos el jardín?" },
   peaceArk: { ko: "방주를 지으러 가요!", en: "Let’s build the ark!", de: "Bauen wir die Arche!", fr: "Construisons l’arche !", es: "¡Construyamos el arca!" },
   nehemiahWall: { ko: "느헤미야 성벽", en: "Nehemiah’s Wall", de: "Nehemias Mauer", fr: "Muraille de Néhémie", es: "Muralla de Nehemías" },

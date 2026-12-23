@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { ArrowRight, Check, ChevronRight, House, Sprout } from "lucide-react";
-import { t, type Lang } from "@/lib/i18n";
+import { Check, ChevronRight } from "lucide-react";
+import type { Lang } from "@/lib/i18n";
 import { getPersonalCampaignText } from "@/lib/personalReflectionChallengeText";
 import { JANUARY_PERSONAL_CHALLENGE as campaign, type PersonalChallengeReward } from "@/lib/personalReflectionChallenges";
 import { RewardHeart, useQTRewardColumns } from "./QTRewardView";
 import { startQtBadgeFireworks } from "./qtBadgeFireworks";
+import { RewardImage, RewardNext, useRewardActions } from "./RewardActions";
 import base from "./QTRewardView.module.css";
 import styles from "./JanuaryChallengeView.module.css";
 
@@ -14,6 +15,8 @@ type Props = {
   lang: Lang;
   days: number;
   last?: boolean;
+  busy?: boolean;
+  onRetry?: () => void;
   onNext: () => void;
   reward?: PersonalChallengeReward;
   onViewBadge?: () => void;
@@ -81,15 +84,15 @@ function Fireworks({ finish = false }: { finish?: boolean }) {
   return <canvas aria-hidden="true" className={finish ? styles.bursts : base.fireworks} ref={ref} />;
 }
 
-function Meter({ days, label }: { days: number; label: string }) {
+function Meter({ days, label, onReady }: { days: number; label: string; onReady: () => void }) {
   const done = days === total;
   const [advanced, setAdvanced] = useState(() => typeof window !== "undefined" &&
     window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   useEffect(() => {
-    if (advanced) return;
+    if (advanced) { onReady(); return; }
     const timer = window.setTimeout(() => setAdvanced(true), done ? 209 : 690);
     return () => window.clearTimeout(timer);
-  }, [advanced, done]);
+  }, [advanced, done, onReady]);
 
   return (
     <div className={styles.meter}>
@@ -125,21 +128,17 @@ function Meter({ days, label }: { days: number; label: string }) {
   );
 }
 
-function Badge() {
-  const [art, setArt] = useState<"loading" | "ready" | "failed">("loading");
+function Badge({ onReady }: { onReady: () => void }) {
   return (
     <div className={`${base.art} ${styles.art}`} data-badge-key={campaign.id}>
       <Fireworks />
-      {art !== "ready" && <Sprout className={styles.placeholder} aria-hidden="true" />}
-      {art !== "failed" && <img className={`${base.badge} ${styles.badge}`} alt="" decoding="sync" fetchPriority="high"
-        src={campaign.badgeImagePath} onLoad={() => setArt("ready")} onError={() => setArt("failed")}
-        ref={image => { if (art === "loading" && image?.complete && image.naturalWidth) setArt("ready"); }} />}
+      <RewardImage className={`${base.badge} ${styles.badge}`} alt="" src={campaign.badgeImagePath} onReady={onReady} />
     </div>
   );
 }
 
 /** Only an existing award can enter the badge screen. Neither button credits a reward. */
-export default function JanuaryChallengeView({ lang, days, last, onNext, reward, onViewBadge }: Props) {
+export default function JanuaryChallengeView({ lang, days, last, busy, onRetry, onNext, reward, onViewBadge }: Props) {
   const columns = useQTRewardColumns();
   const labels = getPersonalCampaignText(lang, campaign.id)!;
   const text = copy[lang];
@@ -147,14 +146,9 @@ export default function JanuaryChallengeView({ lang, days, last, onNext, reward,
   const home = !!reward || last;
   const chip = <div className={`${base.kicker} ${styles.kicker}`}>{labels.title}</div>;
   const title = reward ? text.badge(labels.badgeName) : done ? text.finished : text.today;
-  const primary = (
-    <button type="button" className={`${base.next} ${styles.next}`} onClick={onNext}
-      data-challenge-next="" data-qt-reward-next="">
-      {home && <House aria-hidden="true" />}
-      {home ? (lang === "ko" ? "홈으로 가기" : t("qt_complete_go_home", lang)) : t("onboarding_next", lang)}
-      {!home && <ArrowRight aria-hidden="true" className={base.arrow} />}
-    </button>
-  );
+  const { visible, onReady } = useRewardActions(reward?.awardId ?? "day-" + days);
+  const primary = <RewardNext challenge className={styles.next} lang={lang} visible={visible}
+    home={home} busy={busy} onNext={onNext} onRetry={onRetry} />;
   return (
     <div className={`${base.screen} ${styles.challenge} ${columns ? base.columns + " " + styles.columns : ""}`}
       lang={lang} data-january-challenge={reward ? "reward" : done ? "complete" : "progress"}
@@ -164,9 +158,9 @@ export default function JanuaryChallengeView({ lang, days, last, onNext, reward,
           <div className={base.scroll}>
             <div className={`${base.content} ${styles.content}`}>
               <div className={base.visual}>
-                {reward ? <Badge /> : <>
+                {reward ? <Badge onReady={onReady} /> : <>
                   {!columns && chip}
-                  <Meter key={days} days={days} label={labels.genericTitle} />
+                  <Meter onReady={onReady} key={days} days={days} label={labels.genericTitle} />
                 </>}
               </div>
               <div className={`${base.message} ${styles.message}`}>
@@ -184,9 +178,9 @@ export default function JanuaryChallengeView({ lang, days, last, onNext, reward,
             {reward ? (
               <div className={styles.actions}>
                 {primary}
-                <button type="button" className={styles.viewBadge} data-challenge-profile="" onClick={onViewBadge}>
+                {visible && <button type="button" className={styles.viewBadge} data-challenge-profile="" disabled={busy} onClick={onViewBadge}>
                   {labels.viewBadge}<ChevronRight aria-hidden="true" />
-                </button>
+                </button>}
               </div>
             ) : primary}
           </div>

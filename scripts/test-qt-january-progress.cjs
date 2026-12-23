@@ -80,11 +80,17 @@ async function run() {
   }
   assert.equal(reads.length, 10);
   for (overrides of [{ has_challenge: false }, { challenge_id: "different" }, { has_missed_day: true },
-    { today_completed: false }, { required_days: 9 }, { completed_days: 9 }, { consecutive_days: 9 },
-    { completed_dates: Array(10).fill(dateFor(10)) }, { is_complete: false }, { awarded: true }]) {
+    { required_days: 9 }, { awarded: true }]) {
     assert.equal(await read(client, proof(10), active), null);
   }
+  for (overrides of [{ today_completed: false }, { completed_days: 9 }, { consecutive_days: 9 },
+    { completed_dates: Array(10).fill(dateFor(10)) }, { is_complete: false }]) {
+    assert.equal(await read(client, proof(10), active), "retry");
+  }
   overrides = {};
+  await assert.rejects(read({ rpc: async () => ({ data: null }) }, proof(10), active));
+  await assert.rejects(read({ rpc: async () => ({ error: Error("lost reply") }) }, proof(10), active));
+  assert.equal(await read(client, proof(10), active), 10);
   let current = true;
   const changedOwner = { async rpc(...args) { current = false; return client.rpc(...args); } };
   assert.equal(await read(changedOwner, proof(10), () => current), null);
@@ -94,6 +100,35 @@ async function run() {
   assert.equal(await read(client, proof(11), active), null);
   assert.equal(reads.length, count);
   assert.equal(writes.length, 10);
-  console.log("PASS January progress 1–10, proof ordering, owner/record/date isolation, missed days, malformed response, midnight, no grants");
+  // Simulate a lost proof response. Joining or reading cannot manufacture a
+  // second proof, grant a heart, award a badge, or consume a queued record.
+  const { flushPersonalChallengeCompletions: flush, hasPendingJanuaryProgress: pending } =
+    load("@/lib/personalReflectionChallenges");
+  const item = { ...proof(4), userId: uuid(401), qtRecordId: uuid(402) };
+  at(item.date);
+  const attempts = [];
+  const writer = { async rpc(name, params) {
+    assert.equal(name, "record_personal_challenge_completion");
+    attempts.push(params);
+    return attempts.length === 1 ? { data: null } : { data: { recorded: true } };
+  }};
+  assert.equal(await record(writer, item.userId, item.date, item.qtRecordId), false);
+  assert.equal(pending(item.userId, item.date, item.qtRecordId), true);
+  assert.equal(pending(item.userId, item.date, uuid(900)), false);
+  assert.equal(pending(user, item.date, item.qtRecordId), false);
+  assert.equal(pending(item.userId, dateFor(5), uuid(900)), true);
+  assert.equal(await read(client, item, active), "retry");
+  assert.equal(attempts.length, 1);
+  await Promise.all(Array.from({ length: 8 }, () => flush(writer, item.userId)));
+  assert.equal(attempts.length, 2);
+  assert.deepEqual(attempts[0], attempts[1]);
+  assert.equal(await read(client, item, active), 4);
+  await flush(writer, item.userId);
+  assert.equal(attempts.length, 2);
+  const rejected = { ...item, qtRecordId: uuid(403) };
+  const denial = { rpc: async () => ({ data: { recorded: false, reason: "not_completed" } }) };
+  assert.equal(await record(denial, item.userId, item.date, rejected.qtRecordId), false);
+  assert.equal(await read(client, rejected, active), null);
+  console.log("PASS January 1–10, proof ordering, malformed/lost replies, retry isolation, midnight, no grants");
 }
 run().catch(error => { console.error(error); process.exitCode = 1; });

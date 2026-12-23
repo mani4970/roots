@@ -325,6 +325,14 @@ export async function recordPersonalChallengeReflectionCompletedBestEffort(
   return completionConfirmed(proof);
 }
 
+/** The completion screen must not treat a queued proof as a missed day.
+ * Ignore another record for today or any later date. */
+export function hasPendingJanuaryProgress(userId: string, date: string, recordId: string) {
+  return readCompletionProofs(userId).some(proof =>
+    proof.completionDate >= JANUARY_PERSONAL_CHALLENGE.startDate
+    && (proof.completionDate < date || (proof.completionDate === date && proof.qtRecordId === recordId)));
+}
+
 export function hasUnsentJanuaryCompletion(userId: string) {
   return readCompletionProofs(userId).some(({ completionDate }) =>
     completionDate >= JANUARY_PERSONAL_CHALLENGE.startDate && completionDate <= JANUARY_PERSONAL_CHALLENGE.endDate);
@@ -378,7 +386,11 @@ export async function acknowledgePersonalChallengeReward(supabase: any, userId: 
 
 export async function loadPersonalChallengeStatus(supabase: any, today: string): Promise<PersonalChallengeStatus | null> {
   if (!DATE.test(today)) return null;
-  return normalizePersonalChallengeStatus(await rpc(supabase, "get_personal_challenge_status", { p_today: today }));
+  const result = await rpc(supabase, "get_personal_challenge_status", { p_today: today });
+  if (toObject(result)?.has_challenge === false) return null;
+  const status = normalizePersonalChallengeStatus(result);
+  if (!status) throw new Error("Missing personal challenge status");
+  return status;
 }
 export async function claimPersonalChallengeRewards(supabase: any, today: string): Promise<PersonalChallengeReward[]> {
   if (!DATE.test(today)) return [];

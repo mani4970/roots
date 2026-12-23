@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowRight, Check, Construction, Droplets, Hammer, HandHeart, House, Loader2, Sparkles, Sprout } from "lucide-react";
+import { Check, Construction, Droplets, Hammer, HandHeart, Sparkles, Sprout } from "lucide-react";
 import { isDesktopLayout, subscribeToDesktopLayout } from "@/lib/desktopLayout";
 import { t, type Lang } from "@/lib/i18n";
 import { getRootsAvatarImageSrc, getRootsAvatarLabel, type RootsAvatarType } from "@/lib/avatar";
@@ -10,6 +10,7 @@ import { getQtRewardCopy, qtRewardText, type QTRewardStep } from "@/lib/qtReward
 import type { QtShareRecord } from "@/lib/qtShare";
 import QtExternalShareButton from "@/components/QtExternalShareButton";
 import { startQtBadgeFireworks } from "./qtBadgeFireworks";
+import { RewardImage, RewardNext, useRewardActions } from "./RewardActions";
 import styles from "./QTRewardView.module.css";
 
 export type { QTBadgeStep, QTRewardStep } from "@/lib/qtRewardCopy";
@@ -24,6 +25,7 @@ type Props = {
   onNext: () => void;
   last: boolean;
   busy: boolean;
+  onRetry?: () => void;
 };
 
 const sparkleLayout = [
@@ -79,11 +81,21 @@ export function RewardHeart({ label }: { label: string }) {
   );
 }
 
-function Illustration({ step, avatarType, lang }: Pick<Props, "step" | "avatarType" | "lang">) {
+/** Resolve once per transition so preloading uses the same art as the view. */
+export function rewardImageSource(step: QTRewardStep, avatarType: RootsAvatarType) {
+  if (step.kind === "complete") return "/icon-qt.webp";
+  if (step.kind === "badge") return step.img;
+  if (step.kind === "action") return getRootsAvatarImageSrc(avatarType);
+  const hour = new Date().getHours();
+  return getRewardMapBackground(getCurrentRewardMapCycle(step.days), hour >= 19 || hour < 6, avatarType);
+}
+
+function Illustration({ step, avatarType, lang, onReady }: Pick<Props, "step" | "avatarType" | "lang"> & { onReady: () => void }) {
+  const src = rewardImageSource(step, avatarType);
   if (step.kind === "complete") return (
     <div className={styles.art}>
       <div className={styles.halo} />
-      <img className={styles.book} src="/icon-qt.webp" alt={t("qt_complete_title", lang)} />
+      <RewardImage onReady={onReady} className={styles.book} src={src} alt={t("qt_complete_title", lang)} />
       <span className={styles.roundcheck}><Check aria-hidden="true" /></span>
       <Twinkles />
     </div>
@@ -91,20 +103,18 @@ function Illustration({ step, avatarType, lang }: Pick<Props, "step" | "avatarTy
   if (step.kind === "badge") return (
     <div className={styles.art} data-badge-key={step.key}>
       <BadgeFireworks />
-      <img className={styles.badge} src={step.img} alt="" />
+      <RewardImage onReady={onReady} className={styles.badge} src={src} alt="" />
     </div>
   );
   if (step.kind === "action") return (
     <div className={styles.art}>
-      <img className={styles.actor} src={getRootsAvatarImageSrc(avatarType)} alt={getRootsAvatarLabel(avatarType, lang)} />
+      <RewardImage onReady={onReady} className={styles.actor} src={src} alt={getRootsAvatarLabel(avatarType, lang)} />
       <Twinkles />
     </div>
   );
-  const hour = new Date().getHours();
-  const background = getRewardMapBackground(getCurrentRewardMapCycle(step.days), hour >= 19 || hour < 6, avatarType);
   return (
     <div className={styles.scenicArt}>
-      <img className={styles.scenery} src={background} alt="" />
+      <RewardImage onReady={onReady} className={styles.scenery} src={src} alt="" />
     </div>
   );
 }
@@ -143,14 +153,32 @@ export function useQTRewardColumns() {
   return useSyncExternalStore(subscribeToRewardLayout, getRewardColumnsSnapshot, () => false);
 }
 
+// Keep a newly confirmed +1 on screen before revealing the buttons.
+// A very late receipt must not remove controls that are already in use.
+function useWaitForHeart(earned: boolean, pending: boolean) {
+  const revealed = useRef(false);
+  const [shown, setShown] = useState(false);
+  const waiting = pending || (earned && !shown && !revealed.current);
+  useEffect(() => {
+    if (!waiting) revealed.current = true;
+  }, [waiting]);
+  useEffect(() => {
+    if (!earned || revealed.current) return;
+    const timer = window.setTimeout(() => setShown(true), 550);
+    return () => window.clearTimeout(timer);
+  }, [earned]);
+  return waiting;
+}
+
 /** Display only. The caller supplies earned items, handles acknowledgement and owns the Home transition. */
-export default function QTRewardView({ step, lang, avatarType, heart, notice, shareRecord, onNext, last, busy }: Props) {
+export default function QTRewardView({ step, lang, avatarType, heart, notice, shareRecord, onNext, last, busy, onRetry }: Props) {
   const complete = step.kind === "complete";
   const columns = useQTRewardColumns();
   const [sharing, setSharing] = useState(false);
   const { label, title, msg } = getQtRewardCopy(step, avatarType, lang);
   const identity = step.kind === "badge" ? step.key : step.kind === "complete" ? step.kind : step.kind + step.days;
-  const next = last ? (lang === "ko" ? "홈으로 가기" : t("qt_complete_go_home", lang)) : t("onboarding_next", lang);
+  const { visible, onReady } = useRewardActions(identity);
+  const waiting = useWaitForHeart(complete && heart, !visible);
 
   return (
     <div className={columns ? `${styles.screen} ${styles.columns}` : styles.screen} lang={lang} data-qt-completion="ready" data-qt-reward-step={step.kind}>
@@ -160,7 +188,7 @@ export default function QTRewardView({ step, lang, avatarType, heart, notice, sh
           <div key={identity} className={styles.scroll}>
             <div className={styles.content}>
               <div className={styles.visual}>
-                <Illustration step={step} avatarType={avatarType} lang={lang} />
+                <Illustration onReady={onReady} step={step} avatarType={avatarType} lang={lang} />
               </div>
               <div className={styles.message}>
                 <div className={styles.copy} aria-live="polite">
@@ -175,17 +203,13 @@ export default function QTRewardView({ step, lang, avatarType, heart, notice, sh
           </div>
           <div className={styles.foot}>
             {complete && shareRecord && (
-              <div className={styles.share}>
-                <QtExternalShareButton record={shareRecord} lang={lang} disabled={busy}
+              <div className={styles.share} style={{ visibility: waiting ? "hidden" : "visible" }}>
+                <QtExternalShareButton quietPreparation record={shareRecord} lang={lang} disabled={waiting || busy || !!onRetry}
                   label={qtRewardText.share[lang]} onSharingChange={setSharing} />
               </div>
             )}
-            <button type="button" className={styles.next} data-qt-reward-next="" disabled={busy || (!!shareRecord && sharing)}
-              aria-busy={busy} onClick={onNext}>
-              {busy ? <><Loader2 className={styles.spinner} aria-hidden="true" />{qtRewardText.checking[lang]}</> : (
-                <>{last && <House aria-hidden="true" />}{next}{!last && <ArrowRight aria-hidden="true" className={styles.arrow} />}</>
-              )}
-            </button>
+            <RewardNext lang={lang} visible={!waiting} busy={busy} home={last}
+              disabled={!!shareRecord && sharing} onNext={onNext} onRetry={onRetry} />
           </div>
         </div>
       </div>

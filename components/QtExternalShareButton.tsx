@@ -22,11 +22,12 @@ type Props = {
   style?: CSSProperties;
   disabled?: boolean;
   label?: string;
+  quietPreparation?: boolean;
   onSharingChange?: (sharing: boolean) => void;
 };
 
 /** Both logos describe example share targets. One button opens the OS chooser. */
-export default function QtExternalShareButton({ record, lang, photoUrl, style, disabled = false, label, onSharingChange }: Props) {
+export default function QtExternalShareButton({ record, lang, photoUrl, style, disabled = false, label, quietPreparation, onSharingChange }: Props) {
   const labels = COPY[lang];
   const isPhoto = isQtPhotoRecord(record);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
@@ -84,8 +85,9 @@ export default function QtExternalShareButton({ record, lang, photoUrl, style, d
   }
 
   const hasMemo = isPhoto && !!(record.photo_caption || record.meditation)?.trim();
+  const showPreparation = preparing && (!quietPreparation || retry > 0) && !disabled;
   const message = photoError ? labels.prepareFailed
-    : preparing ? labels.preparing
+    : showPreparation ? labels.preparing
     : result === "copied" ? labels.copied
     : result === "photo-downloaded-and-copied" ? labels.downloadedCopied
     : result === "photo-downloaded" ? labels.downloaded
@@ -98,7 +100,7 @@ export default function QtExternalShareButton({ record, lang, photoUrl, style, d
   return <div style={{ width: "100%", ...style }}>
     <button type="button" className="btn-outline" onClick={() => void share()} disabled={disabled || preparing || sharing}
       style={{ width: "100%", minHeight: 44, padding: "10px 14px", display: "flex", alignItems: "center", justifyContent: "center", gap: 10, whiteSpace: "normal" }}>
-      {(preparing || sharing) ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <span aria-hidden="true" style={{ display: "inline-flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+      {(showPreparation || sharing) ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <span aria-hidden="true" style={{ display: "inline-flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
         {/* Original official resource files, scaled without recoloring/cropping. */}
         <img src="/share/kakaotalk.svg" alt="" width={24} height={24} style={{ objectFit: "contain", display: "block" }} />
         <img src="/share/whatsapp.svg" alt="" width={24} height={24} style={{ objectFit: "contain", display: "block" }} />
@@ -106,7 +108,7 @@ export default function QtExternalShareButton({ record, lang, photoUrl, style, d
       <span>{label ?? labels.share}</span>
     </button>
     {message && <p role="status" aria-live="polite" style={{ margin: "8px 0 0", color: "var(--text2)", fontSize: 12, lineHeight: 1.55, overflowWrap: "anywhere" }}>{message}</p>}
-    {hasMemo && photoFile && (result === "shared" || result === "photo-downloaded" || result === "copy-failed") && <button type="button" className="btn-text"
+    {hasMemo && photoFile && (result === "shared" || result === "photo-downloaded" || result === "copy-failed") && <button type="button" className="btn-text" disabled={disabled}
       onClick={async () => setResult(await copyText(formatQtPhotoShareText(record, lang)) ? "memo-copied" : "copy-failed")}
       style={{ marginTop: 4, padding: "6px 8px", minHeight: 44, fontSize: 12, color: "var(--sage)", background: "transparent", border: 0, cursor: "pointer" }}>{labels.copyMemo}</button>}
   </div>;

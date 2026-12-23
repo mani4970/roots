@@ -140,7 +140,7 @@
   position: relative;
   padding: 0 4%;
   margin-top: clamp(14px, 3.4cqh, 40px);
-  animation: rise .45s .08s ease-out both;
+  animation: rise .32s ease-out both;
 }
 .kicker {
   display: inline-flex;
@@ -190,7 +190,7 @@
   font-weight: 750;
   border: 1px solid #efdaaa;
   box-shadow: 0 3px #f4e3ba;
-  animation: rise .41s .32s ease-out both;
+  animation: rise .3s .06s ease-out both;
 }
 .heart svg {
   height: 1.35em;
@@ -230,7 +230,7 @@
   line-height: 1.25;
   font-weight: 750;
   width: 100%;
-  /* Always reserve two lines of the 1.12 checking label at large text sizes. */
+  /* The reserved slot and both action labels keep the same minimum height. */
   min-height: max(2.25em, clamp(46px, 7.2cqh, 62px));
   padding: 0 2em;
   position: relative;
@@ -246,7 +246,10 @@
   letter-spacing: -.035em;
   transition: background .16s;
 }
-.screen .next[aria-busy="true"] { padding-inline: 8px; line-height: 1.12; }
+.next.reserved { visibility: hidden; pointer-events: none; }
+.next[aria-busy="true"] { opacity: 1; background: #537d56; color: white; }
+.next[aria-busy="true"] .spinner { width: 25px; height: 25px; }
+.fallback { width: 42%; height: auto; color: var(--sage-dark, #537d56); }
 .next svg { width: 1.12em; height: 1.12em; stroke-width: 2.45; flex: none; }
 .arrow { position: absolute; right: 6%; top: 50%; transform: translateY(-50%); }
 .spinner { animation: rotate .8s linear infinite; }
