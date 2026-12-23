@@ -134,6 +134,7 @@ import { consumeGiftHomeIntent, GIFT_HOME_INTENT_EVENT, type GiftHomeIntent } fr
 import { acknowledgeMessengerShareAnnouncement, isMessengerShareAnnouncementEligible, readMessengerShareAnnouncementSeen } from "@/lib/messengerShareAnnouncement";
 
 const HomeHeartShopGift = lazy(() => import("@/components/HomeHeartShopGift"));
+const HomePersonalNotice = lazy(() => import("@/components/HomePersonalNotice"));
 const YearVerse2027Dialog = lazy(() => import("@/components/YearVerse2027Dialog"));
 
 const QT_COMPLETION_WATERING_KEY_PREFIX = "qt_completion_pending_watering_";
@@ -266,6 +267,7 @@ export default function HomePage() {
   const retryHomeItems = useRef<(() => void) | null>(null);
   const homePageRef = useRef<HTMLDivElement>(null);
   const [homeRevealed, setHomeRevealed] = useState(false);
+  const [giftsIdleFor, setGiftsIdleFor] = useState<string | null>(null);
   const revealHome = useCallback(() => setHomeRevealed(true), []);
   const [homeItemsFailed, setHomeItemsFailed] = useState(false);
   const [characterSettledFor, setCharacterSettledFor] = useState<string | null>(null);
@@ -2443,6 +2445,17 @@ export default function HomePage() {
 
   const showChristmasGreeting = christmas.pending && homeRevealed && !preparingHome && !priorityEntry;
 
+  // This is the last ordinary Home dialog. A late reward preempts it in the
+  // same render. Never make loading, saving, or an award depend on this check.
+  const personalNoticeEligible = homePopupsReady && generalHomePopupsAllowed
+    && verifiedHomeWalletUser.current === profile?.id && homeRevealed && !preparingHome
+    && !januaryEntryActive && !christmas.pending && !homeShopEntryBlocked && !toast
+    && !openingChallengeProfile && !openingPersonalChallengeProfile && !handlingCompanionAcceptanceNotice;
+  const personalNoticeQueueReady = adventNoticeReady && !wordCheckPending && !advent.loading
+    && (!messengerShareAnnouncementEligible || messengerCheckedFor === profile?.id)
+    && (challengeLocalDate < "2026-12-25" || challengeLocalDate > "2026-12-26" || adventFinish.settled)
+    && giftsIdleFor === profile?.id;
+
   function retryHome() {
     if (loading) { void load(); return; }
     if (!preparingHome) return;
@@ -2809,6 +2822,7 @@ export default function HomePage() {
       {homePopupsReady && (
         <Suspense fallback={null}>
           <HomeHeartShopGift key={`${profile.id}:${homeEntry?.giftIntent?.token ?? "general"}`} userId={profile.id} lang={lang}
+            onIdleChange={setGiftsIdleFor}
             targetGiftId={isGiftNotificationHome ? homeEntry?.giftIntent?.giftId : undefined}
             eligible={isGiftNotificationHome
               ? !homeDialogBlocked && !effectiveUpdatePrompt
@@ -2817,6 +2831,13 @@ export default function HomePage() {
               && !visiblePersonalChallengeReward && !visiblePersonalChallengeAnnouncement
               && !visibleMessengerShareAnnouncement && !visibleAdventAnnouncement && !giftReminder.visible
               && !adventFinish.visible} />
+        </Suspense>
+      )}
+
+      {generalHomePopupsAllowed && verifiedHomeWalletUser.current === profile.id && homeRevealed && (
+        <Suspense fallback={null}>
+          <HomePersonalNotice key={profile.id} owner={profile.id} lang={lang}
+            eligible={personalNoticeEligible} queueReady={personalNoticeQueueReady} />
         </Suspense>
       )}
 
