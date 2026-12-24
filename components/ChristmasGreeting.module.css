@@ -95,6 +95,29 @@
 .greeting[data-no-art] .town { width: 100%; }
 .greeting[data-playing] .message { animation: welcome .38s ease-out both; }
 
+/* WebKit applies the native reading column's zoom again to container units.
+   Fit only the copy beside the art, including while the window rotates. */
+@media (min-width: 600px) {
+  :global(html[data-native-ios-device]) .greeting:not([data-no-art]) .message {
+    scale: calc(1 / var(--roots-tablet-zoom, 1));
+    max-height: var(--greeting-height, 100%);
+  }
+
+  /* Keep the normal upright iPad and unzoomed sidebar layouts unchanged. */
+  @media (orientation: portrait) {
+    :global(html[data-native-ios-device][data-roots-ipad-portrait]) .greeting .message {
+      scale: none;
+      max-height: none;
+    }
+  }
+  @media (min-width: 960px) {
+    :global(html[data-native-ios-device][data-roots-desktop="wide"]) .greeting .message {
+      scale: none;
+      max-height: none;
+    }
+  }
+}
+
 .sky {
   position: absolute;
   inset: 0;
