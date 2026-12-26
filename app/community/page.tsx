@@ -1068,6 +1068,30 @@ function useReflectionNudgeStatus(
   };
 }
 
+// This limit is for a stalled auxiliary request, not a deadline for first paint.
+// Never time out the access, membership or visibility checks into a visible feed.
+async function readQtFeedPart<T>(
+  label: string,
+  read: (signal: AbortSignal) => Promise<T>,
+): Promise<T | null> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const stalled = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new Error("Community request timed out"));
+        controller.abort();
+      }, 10_000);
+    });
+    return await Promise.race([read(controller.signal), stalled]);
+  } catch (error) {
+    console.warn(label, error);
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function CommunityPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -1119,9 +1143,9 @@ function CommunityPageContent() {
   if (!communityProfileCardsRef.current) communityProfileCardsRef.current = createCommunityProfileCardCache();
   const communityChallengeAvailabilityRef = useRef<ReturnType<typeof createCommunityChallengeAvailabilityCache> | null>(null);
   if (!communityChallengeAvailabilityRef.current) communityChallengeAvailabilityRef.current = createCommunityChallengeAvailabilityCache();
-  const qtCommentCountRevisionsRef = useRef<Record<string, number>>({});
-  const qtCommentCountRequestIdsRef = useRef<Record<string, number>>({});
-  const qtCommentCountRequestSeqRef = useRef(0);
+  const qtFeedVersionRef = useRef(0);
+  const qtReactionVersionsRef = useRef<Record<string, number>>({});
+  const qtCommentVersionsRef = useRef<Record<string, number>>({});
   const communityModerationMetaPromiseRef = useRef<{
     userId: string;
     promise: Promise<CommunityModerationMeta>;
@@ -1162,9 +1186,11 @@ function CommunityPageContent() {
   const [likedPrayerIds, setLikedPrayerIds] = useState<string[]>([]);
 
   // 묵상 반응 DB ID는 기존 데이터 호환을 위해 bless / cheer / pray를 유지합니다.
+  // null means a failed feed read with no previous result. {} is a verified zero.
   const [qtReactionCounts, setQtReactionCounts] = useState<
-    Record<string, Record<string, number>>
+    Record<string, Record<string, number> | null>
   >({});
+  const [retryingReactionId, setRetryingReactionId] = useState<string | null>(null);
   // 사용자에게는 아멘! / 축복해요! / 기도해요로 표시합니다.
   const [myQtReactions, setMyQtReactions] = useState<Record<string, string>>(
     {},
@@ -3601,16 +3627,6 @@ function CommunityPageContent() {
     return { scope: "partner", scopeId: row.user_id === currentUserId ? partnerId : currentUserId };
   }
 
-  async function fetchQtCommentCountMeta(supabase: any, rows: any[], contextForRow: (row: any) => QtCommentContext) {
-    try {
-      return await loadQtCommentCounts(supabase, rows.map((row) => ({ qtId: row.id, ...contextForRow(row) })));
-    } catch (error) {
-      // Reading existing reflections stays available if the new SQL is not installed yet.
-      console.warn("묵상 댓글 개수 조회 실패:", error);
-      return {};
-    }
-  }
-
   // 프로필 fetch 헬퍼
   async function fetchProfiles(supabase: any, data: any[], viewerId: string | null = userId) {
     const uids = Array.from(new Set(data.map((r: any) => r.user_id)));
@@ -3621,31 +3637,109 @@ function CommunityPageContent() {
 
   function updateQtCommentCount(qtId: string, context: QtCommentContext, count: number) {
     const key = qtCommentContextKey(qtId, context);
-    qtCommentCountRevisionsRef.current[key] = (qtCommentCountRevisionsRef.current[key] ?? 0) + 1;
+    qtCommentVersionsRef.current[key] = ++qtFeedVersionRef.current;
     setQtCommentCounts((previous) => ({ ...previous, [key]: count }));
   }
 
-  async function refreshQtCommentCounts(
-    supabase: any, rows: any[], contextForRow: (row: any) => QtCommentContext,
-    isCurrent: () => boolean,
+  // The same reflection can be visible in several feeds. A late read or retry
+  // must not replace a more recent summary or a user's own change.
+  function applyQtReactions(
+    version: number,
+    counts: Record<string, Record<string, number>>,
+    mine: Record<string, string>,
   ) {
-    const requestId = ++qtCommentCountRequestSeqRef.current;
-    const revisions: Record<string, number> = {};
-    rows.forEach((row) => {
-      const key = qtCommentContextKey(row.id, contextForRow(row));
-      revisions[key] = qtCommentCountRevisionsRef.current[key] ?? 0;
-      qtCommentCountRequestIdsRef.current[key] = requestId;
-    });
-    const counts = await fetchQtCommentCountMeta(supabase, rows, contextForRow);
+    const accepted: typeof counts = {};
+    const selected: typeof mine = {};
+    for (const [id, values] of Object.entries(counts)) {
+      if ((qtReactionVersionsRef.current[id] ?? 0) > version) continue;
+      qtReactionVersionsRef.current[id] = version;
+      accepted[id] = values;
+      selected[id] = mine[id] ?? "";
+    }
+    if (!Object.keys(accepted).length) return;
+    setQtReactionCounts((prev) => ({ ...prev, ...accepted }));
+    setMyQtReactions((prev) => ({ ...prev, ...selected }));
+  }
+
+  async function retryDetailReactions(qtId: string) {
+    if (!userId || retryingReactionId === qtId) return;
+    const version = ++qtFeedVersionRef.current;
+    setRetryingReactionId(qtId);
+    try {
+      const result = await readQtFeedPart("묵상 반응 조회 실패:", (signal) =>
+        fetchQtReactions(createClient(), [qtId], userId, signal));
+      if (result) applyQtReactions(version, result.counts, result.mine);
+    } finally {
+      setRetryingReactionId((current) => current === qtId ? null : current);
+    }
+  }
+
+  async function loadQtCards(
+    supabase: any, rows: any[], uid: string,
+    contextForRow: (row: any) => QtCommentContext,
+    isCurrent: () => boolean, publish: (cards: any[]) => void,
+  ) {
     if (!isCurrent()) return;
-    setQtCommentCounts((previous) => {
-      if (!isCurrent()) return previous;
-      const currentCounts = Object.fromEntries(Object.entries(counts).filter(([key]) =>
-        qtCommentCountRequestIdsRef.current[key] === requestId &&
-        (qtCommentCountRevisionsRef.current[key] ?? 0) === revisions[key],
-      ));
-      return { ...previous, ...currentCounts };
-    });
+    if (!rows.length) {
+      publish([]);
+      return;
+    }
+    const version = ++qtFeedVersionRef.current;
+    const ids = rows.map((row) => row.id);
+    const contexts = rows.map((row) => ({ qtId: row.id, ...contextForRow(row) }));
+    const readReactions = () => readQtFeedPart("묵상 반응 조회 실패:", (signal) =>
+      fetchQtReactions(supabase, ids, uid, signal));
+    const readComments = () => readQtFeedPart("묵상 댓글 개수 조회 실패:", (signal) =>
+      loadQtCommentCounts(supabase, contexts, signal));
+
+    function applyComments(counts: Record<string, number>) {
+      const accepted: Record<string, number> = {};
+      for (const [key, count] of Object.entries(counts)) {
+        if ((qtCommentVersionsRef.current[key] ?? 0) > version) continue;
+        qtCommentVersionsRef.current[key] = version;
+        accepted[key] = count;
+      }
+      if (Object.keys(accepted).length) {
+        setQtCommentCounts((prev) => ({ ...prev, ...accepted }));
+      }
+    }
+
+    // One batch per source for visible rows only. Profile reads share a cache
+    // with other screens, so a timeout here must not abort their requests.
+    const [profiles, reactions, comments] = await Promise.all([
+      readQtFeedPart("묵상 작성자 조회 실패:", () => fetchProfiles(supabase, rows, uid)),
+      readReactions(),
+      readComments(),
+    ]);
+    if (!isCurrent()) return;
+    const cards = sortQtFeedRows(rows.map((row) => ({
+      ...row, profiles: profiles?.[row.user_id] ?? null,
+    })));
+    // Keep these synchronous so the first render includes both summaries.
+    if (reactions) {
+      applyQtReactions(version, reactions.counts, reactions.mine);
+    } else {
+      setQtReactionCounts((prev) => {
+        const next = { ...prev };
+        for (const id of ids) next[id] ??= null;
+        return next;
+      });
+    }
+    if (comments) applyComments(comments);
+    publish(cards);
+
+    // Keep unknown values unset. Retry only the failed read once, independently.
+    if (!reactions || !comments) {
+      setTimeout(() => {
+        if (!isCurrent()) return;
+        if (!reactions) void readReactions().then((result) => {
+          if (result && isCurrent()) applyQtReactions(version, result.counts, result.mine);
+        });
+        if (!comments) void readComments().then((result) => {
+          if (result && isCurrent()) applyComments(result);
+        });
+      }, 1_500);
+    }
   }
 
   async function loadQtPhotoUrls(supabase: any, rows: any[]) {
@@ -3875,6 +3969,7 @@ function CommunityPageContent() {
     }
     if (!directUserId || context?.isCurrent?.() === false) return null;
 
+    const version = ++qtFeedVersionRef.current;
     const directContent = await loadCommunityNotificationDirectContent(
       supabase,
       directUserId,
@@ -3894,14 +3989,7 @@ function CommunityPageContent() {
       )
         return null;
 
-      setQtReactionCounts((prev) => ({
-        ...prev,
-        ...directContent.reactionCounts,
-      }));
-      setMyQtReactions((prev) => ({
-        ...prev,
-        ...directContent.myReaction,
-      }));
+      applyQtReactions(version, directContent.reactionCounts, directContent.myReaction);
 
       if (target.scope === "group") {
         setGroupQts((prev) =>
@@ -3980,6 +4068,7 @@ function CommunityPageContent() {
       if (controller.signal.aborted) return;
       if (!focus) { publishCommentNotificationChange(); setCommentNotificationStatus("unavailable"); return; }
       // Load only this reflection's reaction summary, independently of all feeds.
+      const version = ++qtFeedVersionRef.current;
       const reactions = await supabase.from("qt_reactions").select("qt_id,reaction,user_id")
         .eq("qt_id", focus.record.id).abortSignal(controller.signal);
       if (controller.signal.aborted) return;
@@ -3990,8 +4079,7 @@ function CommunityPageContent() {
           counts[reaction.reaction] = (counts[reaction.reaction] ?? 0) + 1;
           if (reaction.user_id === userId) mine = reaction.reaction;
         }
-        setQtReactionCounts(current => ({ ...current, [focus.record.id]: counts }));
-        setMyQtReactions(current => ({ ...current, [focus.record.id]: mine }));
+        applyQtReactions(version, { [focus.record.id]: counts }, { [focus.record.id]: mine });
       }
       if (focus.record.photo_path) void loadQtPhotoUrls(supabase, [focus.record]);
       setCommentNotificationFocus(focus);
@@ -4339,43 +4427,29 @@ function CommunityPageContent() {
             "qt_records",
             qtIds,
           );
-          const profMap = await fetchProfiles(supabase, qtRows, user.id);
           if (!isCurrent()) return;
-          const rowsWithProfiles = sortQtFeedRows(
-            qtRows.map((row: any) => {
-              const recipient = recipientMap[row.id] ?? null;
-              const partnerSharedAt = recipient?.created_at ?? row.created_at;
-              return {
-                ...row,
-                profiles: profMap[row.user_id] ?? null,
-                partnerSharedAt,
-                isUnreadInPartner:
-                  recipient?.owner_id === partnerId &&
-                  recipient?.recipient_id === user.id &&
-                  isLaterThan(partnerSharedAt, previousSeenAt),
-              };
-            }),
-          );
-
           const visibleRows = filterHiddenItems(
-            "qt",
-            rowsWithProfiles,
-            currentHiddenKeys,
-            currentHiddenUserIds,
+            "qt", qtRows, currentHiddenKeys, currentHiddenUserIds,
+          ).map((row: any) => {
+            const recipient = recipientMap[row.id] ?? null;
+            const partnerSharedAt = recipient?.created_at ?? row.created_at;
+            return {
+              ...row,
+              partnerSharedAt,
+              isUnreadInPartner:
+                recipient?.owner_id === partnerId &&
+                recipient?.recipient_id === user.id &&
+                isLaterThan(partnerSharedAt, previousSeenAt),
+            };
+          });
+          await loadQtCards(
+            supabase, visibleRows, user.id,
+            (row) => partnerQtCommentContext(row, user.id, partnerId), isCurrent,
+            (cards) => {
+              setPartnerQts(cards);
+              setLoadingPartnerQts(false);
+            },
           );
-          void refreshQtCommentCounts(supabase, visibleRows, (row) => partnerQtCommentContext(row, user.id, partnerId), isCurrent);
-          setPartnerQts(visibleRows);
-          setLoadingPartnerQts(false);
-
-          void fetchQtReactions(supabase, qtIds, user.id)
-            .then(({ counts, mine }) => {
-              if (!isCurrent()) return;
-              setQtReactionCounts((prev) => ({ ...prev, ...counts }));
-              setMyQtReactions((prev) => ({ ...prev, ...mine }));
-            })
-            .catch((error) =>
-              console.warn("동역자 묵상 반응 조회 실패:", error),
-            );
         } else if (directTarget?.contentKind !== "qt") {
           setPartnerQts([]);
         }
@@ -4577,9 +4651,7 @@ function CommunityPageContent() {
   }
 
   // qt_reactions 로드 헬퍼 - qtIds 목록의 반응 카운트 + 내 반응 가져오기
-  async function fetchQtReactions(supabase: any, qtIds: string[], uid: string) {
-    if (qtIds.length === 0) return { counts: {}, mine: {} };
-
+  async function fetchQtReactions(supabase: any, qtIds: string[], uid: string, signal: AbortSignal) {
     const counts: Record<string, Record<string, number>> = {};
     const mine: Record<string, string> = {};
 
@@ -4587,13 +4659,10 @@ function CommunityPageContent() {
       const { data: rxData, error } = await supabase
         .from("qt_reactions")
         .select("qt_id, reaction, user_id")
-        .in("qt_id", ids);
+        .in("qt_id", ids)
+        .abortSignal(signal);
 
-      if (error) {
-        console.warn("묵상 반응 조회 실패:", error.message);
-        continue;
-      }
-
+      if (error) throw error;
       ids.forEach((id) => { counts[id] = {}; });
       (rxData ?? []).forEach((r: any) => {
         if (!counts[r.qt_id]) counts[r.qt_id] = {};
@@ -4842,40 +4911,14 @@ function CommunityPageContent() {
           fetchQtFeedRows(supabase, "%all%", COMMUNITY_ALL_QT_LIMIT),
         ]);
         const visibleQtData = filterHiddenItems("qt", qtData, moderationMeta.hiddenKeys, moderationMeta.hiddenUserIds);
-        const profileMap = await fetchProfiles(supabase, visibleQtData, user.id);
-
-        if (!isCurrentMainTabRequest(targetTab, requestId)) return;
-
-        setQtShares(
-          sortQtFeedRows(
-            filterHiddenItems(
-              "qt",
-              visibleQtData.map((row: any) => ({
-                ...row,
-                profiles: profileMap[row.user_id] ?? null,
-              })),
-              moderationMeta.hiddenKeys,
-              moderationMeta.hiddenUserIds,
-            ),
-          ),
+        await loadQtCards(
+          supabase, visibleQtData, user.id, () => ({ scope: "all", scopeId: null }),
+          () => isCurrentMainTabRequest(targetTab, requestId),
+          (cards) => {
+            setQtShares(cards);
+            markMainTabReady(targetTab, requestId);
+          },
         );
-        if (!markMainTabReady(targetTab, requestId)) return;
-
-        // Reactions enrich already-visible meditation cards and must not delay
-        // the first public-community paint.
-        void refreshQtCommentCounts(supabase, visibleQtData, () => ({ scope: "all", scopeId: null }),
-          () => isCurrentMainTabRequest(targetTab, requestId));
-        const qtIds = visibleQtData.map((row: any) => row.id);
-        void fetchQtReactions(supabase, qtIds, user.id)
-          .then(({ counts, mine }) => {
-            if (!isCurrentMainTabRequest(targetTab, requestId)) return;
-            setQtReactionCounts((current) => ({ ...current, ...counts }));
-            setMyQtReactions((current) => ({ ...current, ...mine }));
-          })
-          .catch((error) =>
-            console.warn("전체 묵상 반응 보조 조회 실패:", error),
-          );
-
         return;
       }
 
@@ -5150,35 +5193,20 @@ function CommunityPageContent() {
         );
         if (!isCurrent()) return;
         if (data && user) {
-          const profMap = await fetchProfiles(supabase, data, user.id);
-          if (!isCurrent()) return;
-          const withProfs = filterHiddenItems(
-            "qt",
-            data.map((r: any) => ({
-              ...r,
-              profiles: profMap[r.user_id] ?? null,
-              isUnreadInGroup: isLaterThan(
-                qtUnreadActivityTime(r),
-                previousSeenAt,
-              ),
-            })),
-            currentHiddenKeys,
-            currentHiddenUserIds,
+          const visibleRows = filterHiddenItems(
+            "qt", data, currentHiddenKeys, currentHiddenUserIds,
+          ).map((row: any) => ({
+            ...row,
+            isUnreadInGroup: isLaterThan(qtUnreadActivityTime(row), previousSeenAt),
+          }));
+          await loadQtCards(
+            supabase, visibleRows, user.id, () => ({ scope: "group", scopeId: group.id }),
+            isCurrent, (cards) => {
+              setGroupQts(cards);
+              setLoadingGroupQts(false);
+            },
           );
-          void refreshQtCommentCounts(supabase, withProfs, () => ({ scope: "group", scopeId: group.id }), isCurrent);
-          setGroupQts(sortQtFeedRows(withProfs));
-          setLoadingGroupQts(false);
-          const qtIds = data.map((r: any) => r.id);
-
-          void fetchQtReactions(supabase, qtIds, user.id)
-            .then(({ counts, mine }) => {
-              if (!isCurrent()) return;
-              setQtReactionCounts((prev) => ({ ...prev, ...counts }));
-              setMyQtReactions((prev) => ({ ...prev, ...mine }));
-            })
-            .catch((error) =>
-              console.warn("그룹 묵상 반응 조회 실패:", error),
-            );
+          if (!isCurrent()) return;
 
           if (group.isMember) {
             void (async () => {
@@ -5327,6 +5355,7 @@ function CommunityPageContent() {
           console.error("반응 취소 실패:", delErr);
           return;
         }
+        qtReactionVersionsRef.current[qtId] = ++qtFeedVersionRef.current;
         setMyQtReactions((prev) => {
           const n = { ...prev };
           delete n[qtId];
@@ -5360,6 +5389,7 @@ function CommunityPageContent() {
             return;
           }
         }
+        qtReactionVersionsRef.current[qtId] = ++qtFeedVersionRef.current;
         setMyQtReactions((prev) => ({ ...prev, [qtId]: reactionId }));
         setQtReactionCounts((prev) => {
           const cur = { ...prev[qtId] };
@@ -6198,8 +6228,16 @@ function CommunityPageContent() {
               })}
             </div>
             <div style={{ borderTop: "1px solid var(--border)", marginTop: 28, paddingTop: 20 }}>
-              <CommunityReactionButtons qtId={r.id} counts={qtReactionCounts[r.id] ?? {}}
-                selectedReaction={myQtReactions[r.id]} lang={lang} onReact={reactToQT} />
+              {qtReactionCounts[r.id] === null ? (
+                <button type="button" className="btn-outline"
+                  disabled={retryingReactionId === r.id}
+                  onClick={() => void retryDetailReactions(r.id)}>
+                  {c("common_retry")}
+                </button>
+              ) : (
+                <CommunityReactionButtons qtId={r.id} counts={qtReactionCounts[r.id] ?? {}}
+                  selectedReaction={myQtReactions[r.id]} lang={lang} onReact={reactToQT} />
+              )}
             </div>
             {userId && (
               <QtComments key={qtCommentContextKey(r.id, qtDetailContext)} qtId={r.id} userId={userId}
@@ -7008,7 +7046,7 @@ function CommunityPageContent() {
                     </div>
                     <QtFeedPreview row={r} photoUrl={qtPhotoUrls[r.id]} lang={lang} />
                     <QtReactionSummary
-                      counts={qtReactionCounts[r.id]}
+                      counts={qtReactionCounts[r.id] ?? undefined}
                       selectedReaction={myQtReactions[r.id]}
                       commentCount={qtCommentCounts[qtCommentContextKey(r.id, partnerQtCommentContext(r, userId!, selectedPartner.partner_id))]}
                       lang={lang}
@@ -7887,7 +7925,7 @@ function CommunityPageContent() {
                       </div>
                       <QtFeedPreview row={r} photoUrl={qtPhotoUrls[r.id]} lang={lang} />
                     <QtReactionSummary
-                      counts={qtReactionCounts[r.id]}
+                      counts={qtReactionCounts[r.id] ?? undefined}
                       selectedReaction={myQtReactions[r.id]}
                       commentCount={qtCommentCounts[qtCommentContextKey(r.id, { scope: "group", scopeId: selectedGroup.id })]}
                       lang={lang}
@@ -9480,7 +9518,7 @@ function CommunityPageContent() {
                         </div>
                         <QtFeedPreview row={r} photoUrl={qtPhotoUrls[r.id]} lang={lang} />
                     <QtReactionSummary
-                      counts={qtReactionCounts[r.id]}
+                      counts={qtReactionCounts[r.id] ?? undefined}
                       selectedReaction={myQtReactions[r.id]}
                       commentCount={qtCommentCounts[qtCommentContextKey(r.id, { scope: "all", scopeId: null })]}
                       lang={lang}
