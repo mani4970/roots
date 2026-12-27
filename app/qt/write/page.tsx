@@ -20,6 +20,7 @@ import {
 } from "@/lib/useLang";
 import { isLang, t, type Lang } from "@/lib/i18n";
 import { translateBibleRef } from "@/lib/bibleBooks";
+import { checkScheduledVerses, scheduledPassageChange } from "@/lib/qtScheduledPassage";
 import { getLocalDateString, getShiftedLocalDateString } from "@/lib/date";
 import { markBibleReflectionCompletedForNotifications } from "@/lib/localNotifications";
 import { ChevronLeft, Check, Loader2, Plus, Trash2, ChevronDown, BookOpen, ChevronUp } from "lucide-react";
@@ -338,6 +339,7 @@ function QTWriteContent() {
       <select
         className="roots-qt-compact-translation-select"
         value={selectedTranslation}
+        disabled={loadingBible}
         onChange={async e => {
           const newId = parseInt(e.target.value);
           await handleBibleTranslationChange(newId);
@@ -444,6 +446,9 @@ function QTWriteContent() {
   const [draftRetryNonce, setDraftRetryNonce] = useState(0);
   const draftRestoredRef = useRef(false);
   const scheduleLoadStartedRef = useRef(false);
+  const manualSelectionRef = useRef(false);
+  const [scheduleLoadError, setScheduleLoadError] = useState(false);
+  const [scheduleRetry, setScheduleRetry] = useState(0);
   const writerLoadSignalRef = useRef<AbortSignal | null>(null);
   const [readingView, setReadingView] = useState<"compact" | "expanded">("expanded");
   const readingPassageRef = useRef<HTMLDivElement | null>(null);
@@ -872,7 +877,7 @@ function QTWriteContent() {
     return { book: bookName, chapter: chap, startV: sv, endV: finalEndVerse, endChapter: finalEndChapter, cross: false, verses: data.verses ?? [], ref: data.reference || ref };
   }
 
-  async function restoreStandardPassages(rawRef: string | null, translationId: number, signal: AbortSignal, keepUnavailableRefs = false) {
+  async function restoreStandardPassages(rawRef: string | null, translationId: number, signal: AbortSignal, keepUnavailableRefs = false, calendarDate?: string) {
     const refs = splitStandardBibleRefs(rawRef);
     if (refs.length === 0) return false;
 
@@ -883,6 +888,12 @@ function QTWriteContent() {
         return null;
       }
     }));
+    if (!signal.aborted && calendarDate && !keepUnavailableRefs && refs.length === 1) {
+      // Validate the stored reading as-is. On error let the normal retry
+      // screen reopen the intact draft instead of falling back to one chapter.
+      const saved = scheduledPassageChange(calendarDate, refs[0], translationId, translationId);
+      if (saved) checkScheduledVerses(saved, translationId, loaded[0]?.verses ?? []);
+    }
     if (signal.aborted || (!keepUnavailableRefs && loaded.every(item => item == null))) return false;
     if (loaded.some(item => item == null)) {
       setBibleError(trQT("본문을 불러오지 못했어요.", lang));
@@ -1047,6 +1058,23 @@ function QTWriteContent() {
       }
 
       setSixStepPassageReselectEnabled(false);
+      const change = !schedule.endChapter || schedule.endChapter === schedule.chapter
+        ? scheduledPassageChange(selectedDate, `${schedule.book} ${schedule.chapter}:${schedule.startVerse}-${schedule.endVerse}`, selectedTranslation)
+        : null;
+      if (change) {
+        try {
+          const loaded = await fetchPassageItemWithTranslation({ ...change, verses: [] }, selectedTranslation, signal);
+          if (signal.aborted) return;
+          checkScheduledVerses(change, selectedTranslation, loaded.verses);
+          applyScheduledPassage(loaded);
+          setBibleStep("done");
+          setPageReady(true);
+        } catch {
+          // Neither a partial reading nor a blank draft should become editable.
+          if (!signal.aborted) setScheduleLoadError(true);
+        }
+        return;
+      }
       try {
         const bookName = schedule.book;
         const chap = schedule.chapter;
@@ -1096,7 +1124,7 @@ function QTWriteContent() {
       }
     };
     void loadSchedulePassage();
-  }, [draftProbeDone]);
+  }, [draftProbeDone, scheduleRetry]);
 
   // 임시저장 데이터 로드
   useEffect(() => {
@@ -1115,6 +1143,8 @@ function QTWriteContent() {
     setPageReady(false);
     draftRestoredRef.current = false;
     scheduleLoadStartedRef.current = false;
+    manualSelectionRef.current = false;
+    setScheduleLoadError(false);
 
     const resetDraftState = () => {
       setFreePassageContinuation(null);
@@ -1174,7 +1204,7 @@ function QTWriteContent() {
           ? await restoreSermonPassages(record.bible_ref, { restoreTitle: record.qt_mode === "sunday", translationId: recordTranslationId }, signal)
           : false;
         const restoredStandardPassages = (record.qt_mode === "6step" || record.qt_mode === "free") && record.bible_ref && !isSermonRef
-          ? await restoreStandardPassages(record.bible_ref, recordTranslationId, signal, record.qt_mode === "free")
+          ? await restoreStandardPassages(record.bible_ref, recordTranslationId, signal, record.qt_mode === "free", record.date)
           : false;
         if (signal.aborted) return;
         if (record.qt_mode === "6step") setSixStepPassageReselectEnabled(true);
@@ -1404,7 +1434,7 @@ function QTWriteContent() {
         ? await restoreSermonPassages(draft.bible_ref, { restoreTitle: draft.qt_mode === "sunday", translationId: restoreTranslationId }, signal)
         : false;
       const restoredDraftStandardPassages = (draft.qt_mode === "6step" || draft.qt_mode === "free") && draft.bible_ref && !isDraftSermonRef
-        ? await restoreStandardPassages(draft.bible_ref, restoreTranslationId, signal, draft.qt_mode === "free")
+        ? await restoreStandardPassages(draft.bible_ref, restoreTranslationId, signal, draft.qt_mode === "free", draft.qt_mode === "6step" ? initialDate : undefined)
         : false;
       if (signal.aborted) return;
       if (draft.qt_mode === "6step") setSixStepPassageReselectEnabled(true);
@@ -1545,7 +1575,7 @@ function QTWriteContent() {
   }
 
   // 번역본 변경은 아래 공통 경로에서 모든 표시 본문을 먼저 검증한 뒤 한 번에 반영합니다.
-  async function fetchPassageItemWithTranslation(item: PassageItem, newTranslationId: number): Promise<PassageItem> {
+  async function fetchPassageItemWithTranslation(item: PassageItem, newTranslationId: number, signal?: AbortSignal): Promise<PassageItem> {
     const effectiveEndChapter = item.cross ? item.endChapter : item.chapter;
     const koBook = (() => {
       const all = [...OT_BOOKS, ...NT_BOOKS];
@@ -1557,8 +1587,8 @@ function QTWriteContent() {
     if (item.cross && effectiveEndChapter !== item.chapter) {
       const maxV1 = getBibleChapterMaxVerse(koBook, item.chapter, newTranslationId);
       const [r1, r2] = await Promise.all([
-        fetch(`/api/bible?translation=${newTranslationId}&book=${encodeURIComponent(item.book)}&chapter=${item.chapter}&startVerse=${item.startV}&endVerse=${maxV1}`),
-        fetch(`/api/bible?translation=${newTranslationId}&book=${encodeURIComponent(item.book)}&chapter=${effectiveEndChapter}&startVerse=1&endVerse=${item.endV}`),
+        fetch(`/api/bible?translation=${newTranslationId}&book=${encodeURIComponent(item.book)}&chapter=${item.chapter}&startVerse=${item.startV}&endVerse=${maxV1}`, signal ? { signal } : undefined),
+        fetch(`/api/bible?translation=${newTranslationId}&book=${encodeURIComponent(item.book)}&chapter=${effectiveEndChapter}&startVerse=1&endVerse=${item.endV}`, signal ? { signal } : undefined),
       ]);
       if (!r1.ok || !r2.ok) throw new Error("Bible translation reload failed");
       const [d1, d2] = await Promise.all([r1.json(), r2.json()]);
@@ -1572,12 +1602,27 @@ function QTWriteContent() {
       return { ...item, verses, ref: `${item.book} ${item.chapter}:${item.startV}-${effectiveEndChapter}:${item.endV}` };
     }
 
-    const res = await fetch(`/api/bible?translation=${newTranslationId}&book=${encodeURIComponent(item.book)}&chapter=${item.chapter}&startVerse=${item.startV}&endVerse=${item.endV}`);
+    const res = await fetch(`/api/bible?translation=${newTranslationId}&book=${encodeURIComponent(item.book)}&chapter=${item.chapter}&startVerse=${item.startV}&endVerse=${item.endV}`, signal ? { signal } : undefined);
     if (!res.ok) throw new Error("Bible translation reload failed");
     const data = await res.json();
     const verses = Array.isArray(data.verses) ? data.verses : [];
     if (verses.length === 0) throw new Error("Bible translation reload was empty");
     return { ...item, verses, ref: data.reference || item.ref };
+  }
+
+  function applyScheduledPassage(item: PassageItem) {
+    setBook(item.book);
+    setChapter(item.chapter);
+    setStartV(item.startV);
+    setEndV(item.endV);
+    setEndChapter(item.endChapter);
+    setCrossChapter(item.cross);
+    setPassageVerses(item.verses);
+    setBibleRef(item.ref);
+    if (passages.length > 0) setPassages([item]);
+    // Verse numbers can refer to different text in the new version. Keep
+    // written quotations, but do not highlight the wrong row by its number.
+    keyVerseSourcesRef.current.clear();
   }
 
   async function reloadDisplayPassagesWithTranslation(newTranslationId: number): Promise<boolean> {
@@ -1586,6 +1631,16 @@ function QTWriteContent() {
 
     setLoadingBible(true);
     try {
+      // Restored drafts use their stored range until the user switches Bibles.
+      const change = mode === "6step" && bibleStep === "done" && displayPassages.length === 1 && !manualSelectionRef.current
+        ? scheduledPassageChange(selectedDate, displayPassages[0].ref, newTranslationId, selectedTranslation)
+        : null;
+      if (change) {
+        const loaded = await fetchPassageItemWithTranslation({ ...change, verses: [] }, newTranslationId);
+        checkScheduledVerses(change, newTranslationId, loaded.verses);
+        applyScheduledPassage(loaded);
+        return true;
+      }
       // Fetch every visible passage first. Commit UI state only after the whole
       // translation succeeds, so the label can never say ESV while NIV text remains.
       const reloaded = await Promise.all(displayPassages.map(item => fetchPassageItemWithTranslation(item, newTranslationId)));
@@ -1814,7 +1869,10 @@ function QTWriteContent() {
         setKeyVerse("");
       }
       passageSelectionBaselineRef.current = "";
-      if (mode === "6step") setSixStepPassageReselectEnabled(true);
+      if (mode === "6step") {
+        manualSelectionRef.current = true;
+        setSixStepPassageReselectEnabled(true);
+      }
       setBibleStep("done");
     } catch {
       setBibleError(trQT("본문을 불러오지 못했어요.", lang));
@@ -3203,7 +3261,7 @@ function QTWriteContent() {
     return <QTCompletionScreen lang={lang} completion={completionHomeReturnRef.current} observationFlow={completionObservationRef.current} shareRecord={completionShareRecordRef.current} onConfirm={returnHomeAfterCompletion} />;
   }
 
-  if (draftLoadError) {
+  if (draftLoadError || scheduleLoadError) {
     return (
       <div className="roots-native-tablet-viewport" style={{ minHeight: "100vh", background: "var(--bg)", display: "flex", flexDirection: "column", padding: "var(--roots-page-top-padding) 20px 24px" }}>
         <button
@@ -3218,9 +3276,15 @@ function QTWriteContent() {
           <div className="roots-elevation-card" style={{ width: "100%", maxWidth: 390, background: "var(--qt-card-surface)", border: "1px solid var(--qt-card-border)", borderRadius: 20, padding: "28px 22px", textAlign: "center" }}>
             <BookOpen size={34} style={{ color: "var(--sage)", marginBottom: 12 }} />
             <p style={{ color: "var(--text)", fontSize: 15, fontWeight: 750, lineHeight: 1.55, marginBottom: 18 }}>
-              {trQT("작성 중인 묵상을 확인하지 못했어요. 인터넷 연결을 확인한 뒤 다시 시도해주세요.", lang)}
+              {scheduleLoadError
+                ? trQT("본문을 불러오지 못했어요.", lang)
+                : trQT("작성 중인 묵상을 확인하지 못했어요. 인터넷 연결을 확인한 뒤 다시 시도해주세요.", lang)}
             </p>
-            <button type="button" onClick={retryDraftLoad} className="btn-primary" style={{ width: "100%" }}>
+            <button type="button" onClick={scheduleLoadError ? () => {
+              scheduleLoadStartedRef.current = false;
+              setScheduleLoadError(false);
+              setScheduleRetry(value => value + 1);
+            } : retryDraftLoad} className="btn-primary" style={{ width: "100%" }}>
               {trQT("다시 시도", lang)}
             </button>
           </div>

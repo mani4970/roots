@@ -21,6 +21,7 @@ import {
   useLang,
 } from "@/lib/useLang";
 import { t } from "@/lib/i18n";
+import { scheduledPassageChange } from "@/lib/qtScheduledPassage";
 import { translateBibleRef, type BibleDisplayLang } from "@/lib/bibleBooks";
 import { BIBLE_CHAPTERS, NT_BOOKS, OT_BOOKS, TRANSLATION_LANG, getBibleVerseNumbers } from "@/lib/bibleData";
 import CursorStableTextarea from "@/components/CursorStableTextarea";
@@ -606,13 +607,16 @@ function PhotoReflectionContent() {
     safeEndChapter,
   );
   const bibleDisplayLang = getBibleDisplayLang(selectedTranslation, lang);
-  const scheduledRef = source === "scheduled" && scheduledBook && scheduledChapter
+  const calendarRef = source === "scheduled" && scheduledBook && scheduledChapter
     ? buildRef(scheduledBook, scheduledChapter, scheduledStart, scheduledEnd, scheduledEndChapter)
     : "";
+  const scheduledRef = scheduledPassageChange(targetDate, calendarRef, selectedTranslation)?.ref ?? calendarRef;
   const customRefs = extraRefs.length > 0 ? extraRefs : [currentCustomRef];
   const bibleRef = scheduledRef || (sundayContext ? buildSundayBibleRef(sermonTitle, customRefs) : customRefs.join(", "));
   const effectiveBibleRef = isEditMode && !passageTouched && originalBibleRef
-    ? originalBibleRef
+    ? (originalTranslation !== null && !sundayContext
+      ? scheduledPassageChange(targetDate, originalBibleRef, selectedTranslation, originalTranslation)?.ref ?? originalBibleRef
+      : originalBibleRef)
     : bibleRef;
   const hasUnsavedPhotoChanges = !editLoading && !editLoadError && Boolean(
     preparedPhoto
@@ -1848,6 +1852,15 @@ function PhotoReflectionContent() {
               lang={lang}
               translationId={selectedTranslation}
               onTranslationChange={next => {
+                if (isEditMode && !passageTouched && !sundayContext && originalTranslation !== null) {
+                  const changed = scheduledPassageChange(targetDate, effectiveBibleRef, next, selectedTranslation);
+                  if (changed) {
+                    setChapter(Number(changed.chapter));
+                    setStartVerse(Number(changed.startV));
+                    setEndChapter(Number(changed.endChapter));
+                    setEndVerse(Number(changed.endV));
+                  }
+                }
                 setTranslationTouched(true);
                 setSelectedTranslation(next);
                 savePreferredTranslationLocally(getStoredLang() ?? lang, next);

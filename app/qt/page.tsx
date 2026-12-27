@@ -13,7 +13,8 @@ import {
   useLang,
 } from "@/lib/useLang";
 import { isLang, t, type TKey } from "@/lib/i18n";
-import { translateBookName, translateBibleRef } from "@/lib/bibleBooks";
+import { scheduledPassageChange } from "@/lib/qtScheduledPassage";
+import { translateBibleRef } from "@/lib/bibleBooks";
 import { buildQTPhotoHref, buildQTWriteHref, consumeReturningFromQTWriter, type QTSchedule } from "@/lib/qtEntry";
 import { loadQTDraftBackup, removeQTDraftBackup } from "@/lib/qtDraftBackup";
 import { getQtDraftSessionUser, withQtDraftTimeout } from "@/lib/qtDraftSync";
@@ -172,6 +173,14 @@ function getMonthGroups(recordsForYear: QTRecord[], year: number): QTMonthGroup[
   return Object.values(grouped).sort((a, b) => b.month - a.month);
 }
 
+function scheduledCardRef(date: string, schedule: QTSchedule, translation: number) {
+  const { book, chapter, start_verse: start, end_verse: end, end_chapter: last } = schedule;
+  if (last && last !== chapter) return `${book} ${chapter}:${start}~${last}:${end}`;
+  const ref = `${book} ${chapter}:${start}${end === start ? "" : `-${end}`}`;
+  const change = scheduledPassageChange(date, ref, translation);
+  return change?.cross ? change.ref.replace("-", "~") : change?.ref ?? ref;
+}
+
 export default function QTPage() {
   const router = useRouter();
   const lang = useLang();
@@ -208,6 +217,9 @@ export default function QTPage() {
     const activeLang = getStoredLang() ?? lang;
     return getPreferredTranslationForLang(activeLang);
   });
+  // Keep the original calendar row for navigation. The writer resolves its own
+  // active Bible version after checking for drafts and local preferences.
+  const todayCardRef = todaySchedule ? scheduledCardRef(localDate, todaySchedule, preferredTranslation) : "";
   const [toast, setToast] = useState<string | null>(null);
   const activeQTModalRef = useRef<QTModalHistoryKind | null>(null);
   const hasQTModalHistoryEntryRef = useRef(false);
@@ -756,12 +768,7 @@ export default function QTPage() {
                   <div className="roots-elevation-card-sage" style={{ background: "var(--qt-sage-subtle-surface)", borderRadius: 14, padding: "12px 16px", border: "1px solid var(--qt-sage-border-soft)" }}>
                     <p style={{ fontSize: 10, fontWeight: 700, color: "var(--sage-dark)", letterSpacing: "0.5px", marginBottom: 4 }}>{t("qt_today_bible_ref", lang)}</p>
                     <p style={{ fontSize: 14, fontWeight: 700, color: "var(--text)", marginBottom: todaySchedule.title ? 2 : 0 }}>
-                      {translateBookName(todaySchedule.book, lang)} {todaySchedule.chapter}:{todaySchedule.start_verse}
-                      {todaySchedule.end_chapter && todaySchedule.end_chapter !== todaySchedule.chapter
-                        ? `~${todaySchedule.end_chapter}:${todaySchedule.end_verse}`
-                        : todaySchedule.end_verse !== todaySchedule.start_verse
-                        ? `-${todaySchedule.end_verse}`
-                        : ""}
+                      {translateBibleRef(todayCardRef, lang)}
                     </p>
                     {todaySchedule.title && <p style={{ fontSize: 12, color: "var(--text-muted-readable)" }}>{todaySchedule.title}</p>}
                   </div>
