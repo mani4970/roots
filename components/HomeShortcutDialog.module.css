@@ -5,3 +5,20 @@
     margin-left: var(--desktop-nav-width);
   }
 }
+
+/* Keep the January invitation and its confirmation together on short phones. */
+@media (orientation: landscape) and (max-height: 440px) {
+  .januaryNotice {
+    --notice-insets: max(10px, var(--safe-area-top)) max(18px, env(safe-area-inset-right))
+      max(10px, var(--safe-area-bottom), var(--native-bottom-system-bar)) max(18px, env(safe-area-inset-left));
+    --notice-width: 460px;
+    --notice-padding: 12px 18px;
+    --notice-badge: 60px;
+    --notice-badge-gap: 4px;
+    --notice-title-margin: 0 0 3px;
+    --notice-title-size: 17px;
+    --notice-period-margin: 0 0 6px;
+    --notice-rule-height: 1.5;
+    --notice-action-gap: 10px;
+  }
+}

@@ -195,13 +195,17 @@ export function usePersonalReflectionChallenge({ userId, today, ready, completed
     };
   }, [userId, today, ready, completedQtRecordId, retryToken, scope]);
 
+  const current = snapshot.scope === scope ? snapshot : null;
+  const cached = userId && today ? readCachedPersonalChallengeStatus(userId, today) : null;
+  const status = current?.hasCard ? current.status : cached?.status ?? null;
+  const campaignId = status?.challengeId;
   const acknowledgeAnnouncement = useCallback(() => {
-    if (!userId || snapshot.scope !== scope || !snapshot.status) return;
-    const campaignId = snapshot.status.challengeId;
+    // A cached card can open and close before the first network response.
+    if (!userId || !campaignId || currentScope.current !== scope) return;
     // Helpers persist the local receipt before their first asynchronous write.
     void acknowledgePersonalChallengeAnnouncement(createClient(), userId, campaignId);
     setSnapshot(previous => previous.scope === scope ? { ...previous, announcementPending: false } : previous);
-  }, [userId, scope, snapshot.scope, snapshot.status]);
+  }, [userId, scope, campaignId]);
 
   const acknowledgeReward = useCallback((reward: PersonalChallengeReward) => {
     if (!userId || snapshot.scope !== scope) return;
@@ -213,10 +217,10 @@ export function usePersonalReflectionChallenge({ userId, today, ready, completed
       : previous);
   }, [userId, scope, snapshot.scope]);
 
-  const current = snapshot.scope === scope ? snapshot : null;
-  const cached = userId && today ? readCachedPersonalChallengeStatus(userId, today) : null;
   return {
-    status: current?.hasCard ? current.status : cached?.status ?? null,
+    status,
+    // The card stays available throughout the notice window, even after confirmation.
+    upcoming: !!status && today < status.startDate && isAnnouncementOpen(status, today),
     rewards: current?.rewards ?? [],
     loading: !current?.hasCard && !cached && (!current || current.loading),
     error: current?.error ?? false,

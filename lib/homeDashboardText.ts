@@ -4,6 +4,7 @@ type HomeDashboardText = {
   routineTitle: string;
   routineCardTitle: readonly string[];
   challengeTitle: string;
+  challengeUpcoming: string;
   gratitudeTitle: string;
   gratitudeCardTitle: readonly string[];
   gratitudeDays: (days: number) => string;
@@ -22,6 +23,7 @@ type HomeDashboardText = {
 const TEXT: Record<Lang, HomeDashboardText> = {
   ko: {
     routineTitle: "묵상과 기도", challengeTitle: "챌린지", gratitudeTitle: "감사 노트",
+    challengeUpcoming: "챌린지 예정",
     routineCardTitle: ["묵상과 기도"], gratitudeCardTitle: ["감사 노트"],
     gratitudeDays: days => `감사를 기록한 날 ${days}일`,
     noChallenge: "현재 진행 중인 챌린지가 없어요.", noChallengeShort: "진행 중인 챌린지 없음",
@@ -33,6 +35,7 @@ const TEXT: Record<Lang, HomeDashboardText> = {
   },
   en: {
     routineTitle: "Reflection and prayer", challengeTitle: "Challenge", gratitudeTitle: "Gratitude journal",
+    challengeUpcoming: "Upcoming challenge",
     routineCardTitle: ["Reflection &", "prayer"], gratitudeCardTitle: ["Gratitude", "journal"],
     gratitudeDays: days => `Gratitude recorded on ${days} ${days === 1 ? "day" : "days"}`,
     noChallenge: "There is no active challenge right now.", noChallengeShort: "No active challenge",
@@ -44,6 +47,7 @@ const TEXT: Record<Lang, HomeDashboardText> = {
   },
   de: {
     routineTitle: "Stille Zeit und Gebet", challengeTitle: "Challenge", gratitudeTitle: "Dankbarkeitstagebuch",
+    challengeUpcoming: "Nächste Challenge",
     routineCardTitle: ["Stille Zeit &", "Gebet"], gratitudeCardTitle: ["Dankbarkeits-", "tagebuch"],
     gratitudeDays: days => `Dankbarkeit an ${days} ${days === 1 ? "Tag" : "Tagen"} festgehalten`,
     noChallenge: "Zurzeit gibt es keine laufende Challenge.", noChallengeShort: "Keine aktive Challenge",
@@ -55,6 +59,7 @@ const TEXT: Record<Lang, HomeDashboardText> = {
   },
   fr: {
     routineTitle: "Méditation et prière", challengeTitle: "Défi", gratitudeTitle: "Carnet de gratitude",
+    challengeUpcoming: "Défi à venir",
     routineCardTitle: ["Méditation &", "prière"], gratitudeCardTitle: ["Carnet de", "gratitude"],
     gratitudeDays: days => `Gratitude notée sur ${days} ${days === 1 ? "jour" : "jours"}`,
     noChallenge: "Aucun défi n’est en cours pour le moment.", noChallengeShort: "Aucun défi en cours",
@@ -66,6 +71,7 @@ const TEXT: Record<Lang, HomeDashboardText> = {
   },
   es: {
     routineTitle: "Devocional y oración", challengeTitle: "Reto", gratitudeTitle: "Diario de gratitud",
+    challengeUpcoming: "Próximo reto",
     routineCardTitle: ["Devocional &", "oración"], gratitudeCardTitle: ["Diario de", "gratitud"],
     gratitudeDays: days => `Gratitud registrada durante ${days} ${days === 1 ? "día" : "días"}`,
     noChallenge: "No hay ningún reto activo en este momento.", noChallengeShort: "No hay retos activos",

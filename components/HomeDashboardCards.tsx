@@ -12,6 +12,7 @@ export type HomeDashboardCardsProps = {
   character: ReactNode;
   routineCompleted: number;
   challenge: PersonalChallengeStatus | null;
+  challengeUpcoming: boolean;
   challengeLoading: boolean;
   challengeError: boolean;
   gratitudeDays?: number | null;
@@ -24,7 +25,7 @@ export type HomeDashboardCardsProps = {
 
 /** Home entry points only: completion, rewards and record writes remain in Home. */
 export default function HomeDashboardCards({
-  lang, character, routineCompleted, challenge, challengeLoading, challengeError, gratitudeDays,
+  lang, character, routineCompleted, challenge, challengeUpcoming, challengeLoading, challengeError, gratitudeDays,
   routineOpen = false, challengeSlot,
   onOpenRoutine, onOpenChallenge, onOpenGratitude,
 }: HomeDashboardCardsProps) {
@@ -39,8 +40,10 @@ export default function HomeDashboardCards({
     : text.noChallengeShort;
   const challengeState = challenge?.isComplete || challenge?.awarded ? text.challengeComplete
     : challenge?.hasMissedDay ? text.challengeMissed : "";
-  const challengeLabel = [text.challengeTitle, challengeError ? text.challengeLoadError : challengeSummary, challengeState]
-    .filter(Boolean).join(". ");
+  const challengeTitle = challengeUpcoming ? text.challengeUpcoming : text.challengeTitle;
+  const challengeLabel = challengeUpcoming ? challengeTitle
+    : [challengeTitle, challengeError ? text.challengeLoadError : challengeSummary, challengeState]
+      .filter(Boolean).join(". ");
   const recordedDays = typeof gratitudeDays === "number" && Number.isSafeInteger(gratitudeDays) && gratitudeDays > 0
     ? gratitudeDays : null;
   const gratitudeCount = recordedDays === null ? "" : `+${recordedDays}`;
@@ -61,9 +64,9 @@ export default function HomeDashboardCards({
 
       {challengeSlot ? challengeSlot(`${styles.tile} ${styles.challenge}`) : (
       <button type="button" className={`${styles.tile} ${styles.challenge}`} onClick={onOpenChallenge}
-        aria-haspopup="dialog" aria-label={challengeLabel} aria-busy={challengeLoading && !challenge}>
+        aria-haspopup="dialog" aria-label={challengeLabel} aria-busy={challengeLoading && !challenge && !challengeUpcoming}>
         <Trophy className={styles.icon} size={30} strokeWidth={2} aria-hidden="true" />
-        {challenge && !challengeError && (
+        {challenge && !challengeUpcoming && !challengeError && (
           <span className={styles.ring} aria-hidden="true">
             <svg viewBox="0 0 44 44" fill="none">
               <circle className={styles.ringTrack} cx="22" cy="22" r="19" />
@@ -75,8 +78,8 @@ export default function HomeDashboardCards({
           </span>
         )}
         <span className={styles.copy}>
-          <span className={styles.title}>{text.challengeTitle}</span>
-          {(!challenge || challengeError) && <span className={styles.summary}>{challengeSummary}</span>}
+          <span className={styles.title}>{challengeTitle}</span>
+          {!challengeUpcoming && (!challenge || challengeError) && <span className={styles.summary}>{challengeSummary}</span>}
         </span>
       </button>
       )}

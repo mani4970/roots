@@ -116,28 +116,29 @@ export default function PersonalReflectionChallengePopup({
       queued={rewardObservation?.queued === true} instanceKey={rewardObservation?.instanceKey}>
     {show && <div
       ref={rootRef} lang={lang}
+      className={isJanuary && mode === "announcement" ? desktopDialog.januaryNotice : undefined}
       style={{ position: "fixed", insetInline: 0, top: "var(--prayer-visible-top, 0px)", height: "var(--prayer-visible-height, 100vh)", zIndex: 270,
         display: "flex", alignItems: "center", justifyContent: "center", boxSizing: "border-box", isolation: "isolate",
-        padding: "max(14px, env(safe-area-inset-top)) 18px max(14px, env(safe-area-inset-bottom))" }}
+        padding: "var(--notice-insets, max(14px, env(safe-area-inset-top)) 18px max(14px, env(safe-area-inset-bottom)))" }}
     >
       <button type="button" tabIndex={-1} aria-hidden="true" {...backdrop}
         style={{ position: "absolute", inset: 0, zIndex: -1, border: 0, padding: 0, background: "#162015B8", backdropFilter: "blur(8px)", WebkitBackdropFilter: "blur(8px)" }} />
       <div
         ref={dialogRef} className={desktopDialog.challenge}
         role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={hideRules && !awaitingReward ? undefined : bodyId} aria-busy={busy}
-        style={{ position: "relative", width: "100%", maxWidth: 340, maxHeight: "100%", overflowY: "auto", boxSizing: "border-box",
-          borderRadius: 25, border: "1px solid #E6E2D9", padding: "26px 23px 22px", background: "#FFFDF8", color: "#30372F", colorScheme: "light",
+        style={{ position: "relative", width: "100%", maxWidth: "var(--notice-width, 340px)", maxHeight: "100%", overflowY: "auto", boxSizing: "border-box",
+          borderRadius: 25, border: "1px solid #E6E2D9", padding: "var(--notice-padding, 26px 23px 22px)", background: "#FFFDF8", color: "#30372F", colorScheme: "light",
           boxShadow: "0 10px 28px #00000020", textAlign: "center", overscrollBehavior: "contain", WebkitOverflowScrolling: "touch" }}
       >
         <button type="button" aria-label={text.close} onClick={() => { if (!busy) onClose(); }} disabled={busy}
           style={{ position: "absolute", top: 5, right: 7, width: 44, height: 44, border: 0, padding: 0, background: "transparent", color: "#757A70", display: "flex", alignItems: "center", justifyContent: "center", cursor: busy ? "default" : "pointer" }}>
           <X size={21} strokeWidth={1.6} aria-hidden="true" />
         </button>
-        {showTopBadge && <img src={actualBadge} alt={text.badgeName} width={topBadgeSize} height={topBadgeSize} style={{ display: "block", width: topBadgeSize, height: topBadgeSize, margin: "0 auto 16px", objectFit: "contain" }} />}
-        <h2 id={titleId} style={{ margin: "8px 16px 25px", fontSize: 19, fontWeight: 650, lineHeight: 1.45, color: "#30372F", overflowWrap: "anywhere", wordBreak: lang === "ko" ? "keep-all" : "normal" }}>{popupTitle}</h2>
-        {mode !== "reward" && <p style={{ margin: "-13px 0 21px", fontSize: 12, lineHeight: 1.5, color: "#6E7468" }}>{popupPeriod}</p>}
+        {showTopBadge && <img src={actualBadge} alt={text.badgeName} width={topBadgeSize} height={topBadgeSize} style={{ display: "block", width: `var(--notice-badge, ${topBadgeSize}px)`, height: `var(--notice-badge, ${topBadgeSize}px)`, margin: "0 auto var(--notice-badge-gap, 16px)", objectFit: "contain" }} />}
+        <h2 id={titleId} style={{ margin: "var(--notice-title-margin, 8px 16px 25px)", fontSize: "var(--notice-title-size, 19px)", fontWeight: 650, lineHeight: 1.45, color: "#30372F", overflowWrap: "anywhere", wordBreak: lang === "ko" ? "keep-all" : "normal" }}>{popupTitle}</h2>
+        {mode !== "reward" && <p style={{ margin: "var(--notice-period-margin, -13px 0 21px)", fontSize: 12, lineHeight: 1.5, color: "#6E7468" }}>{popupPeriod}</p>}
         {!hideRules && (
-          <p id={bodyId} style={{ margin: "0 0 25px", fontSize: 13, lineHeight: 1.8, color: "#30372F", wordBreak: lang === "ko" ? "keep-all" : "normal", overflowWrap: "anywhere" }}>
+          <p id={bodyId} style={{ margin: "0 0 var(--notice-action-gap, 25px)", fontSize: 13, lineHeight: "var(--notice-rule-height, 1.8)", color: "#30372F", wordBreak: lang === "ko" ? "keep-all" : "normal", overflowWrap: "anywhere" }}>
             {mode === "reward" ? text.awarded(rewardHearts) : <>{text.ruleFor(requiredDays)}<br />{text.rewardFor(rewardHearts)}</>}
           </p>
         )}

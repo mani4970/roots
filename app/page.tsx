@@ -347,10 +347,13 @@ export default function HomePage() {
   const prayerEntryRequest = useRef<AbortController | null>(null);
   const [showHomeRoutine, setShowHomeRoutine] = useState(false);
   const [showHomeGratitude, setShowHomeGratitude] = useState(false);
-  const [showHomeChallenge, setShowHomeChallenge] = useState(false);
+  // Invalidate an open card on the first render after midnight or account switch.
+  const homeChallengeKey = profile?.id && challengeLocalDate ? `${profile.id}:${challengeLocalDate}` : null;
+  const [homeChallengeDialogFor, setHomeChallengeDialogFor] = useState<string | null>(null);
+  const showHomeChallenge = !!homeChallengeKey && homeChallengeDialogFor === homeChallengeKey;
   const [openingPersonalChallengeProfile, setOpeningPersonalChallengeProfile] = useState(false);
   useEffect(() => {
-    closeHomeRoutine(); setShowHomeChallenge(false);
+    closeHomeRoutine(); setHomeChallengeDialogFor(null);
     setOpeningPersonalChallengeProfile(false);
   }, [profile?.id, challengeLocalDate]);
   useEffect(() => { setShowHomeGratitude(false); }, [profile?.id]);
@@ -2272,10 +2275,19 @@ export default function HomePage() {
   // Never send January through both the fullscreen and legacy popup paths.
   const visiblePersonalChallengeReward = !generalHomePopupsAllowed || personalCampaignPopupBlocked
     ? null : personalChallenge.rewards.find(row => row.challengeId !== JANUARY_PERSONAL_CHALLENGE.id) ?? null;
-  const visiblePersonalChallengeAnnouncement = generalHomePopupsAllowed && !personalCampaignPopupBlocked
-    && personalChallenge.ready && personalChallenge.rewards.length === 0
-    && announcementRewardChecksReadyFor === profile?.id
-    && personalChallenge.announcementPending;
+  // The card owns the Home dialog slot while open. Only automatic notices
+  // depend on the receipt check and the ordinary Home popup queue.
+  const visiblePersonalChallengeAnnouncement = showHomeChallenge
+    ? personalChallenge.upcoming && !visibleRequiredUpdatePrompt && !showFirstLangPicker && !showOnboarding
+    : generalHomePopupsAllowed && !personalCampaignPopupBlocked
+      && personalChallenge.ready && personalChallenge.rewards.length === 0
+      && announcementRewardChecksReadyFor === profile?.id
+      && personalChallenge.announcementPending;
+
+  function closePersonalChallengeAnnouncement() {
+    setHomeChallengeDialogFor(null);
+    personalChallenge.acknowledgeAnnouncement();
+  }
 
   function finishJanuaryReward(viewBadge: boolean) {
     if (!januaryScreen || !challengeOwner || verifiedHomeWalletUser.current !== challengeOwner
@@ -2378,13 +2390,13 @@ export default function HomePage() {
       return true;
     }
     if (visiblePersonalChallengeAnnouncement) {
-      personalChallenge.acknowledgeAnnouncement();
+      closePersonalChallengeAnnouncement();
       return true;
     }
     if (showHomeRoutine) { closeHomeRoutine(); return true; }
     // Let the gratitude dialog consume Back, including while a save is in flight.
     if (showHomeGratitude) return false;
-    if (showHomeChallenge) { setShowHomeChallenge(false); return true; }
+    if (showHomeChallenge) { setHomeChallengeDialogFor(null); return true; }
     if (showNotificationSettingsModal) {
       setShowNotificationSettingsModal(false);
       return true;
@@ -2728,9 +2740,9 @@ export default function HomePage() {
           </div>
         )}
       </HomeHubDialog>
-      <HomeHubDialog open={showHomeChallenge && !personalChallengeDetails && !visibleRequiredUpdatePrompt}
+      <HomeHubDialog open={showHomeChallenge && !personalChallengeDetails && !personalChallenge.upcoming && !visibleRequiredUpdatePrompt}
         title={dashboardText.challengeTitle} closeLabel={dashboardText.close}
-        onClose={() => setShowHomeChallenge(false)}>
+        onClose={() => setHomeChallengeDialogFor(null)}>
         <p style={{ margin: "8px 0 16px", lineHeight: 1.65, color: "var(--text2)" }} role="status">
           {personalChallenge.loading ? dashboardText.loading : personalChallenge.error ? dashboardText.challengeLoadError : dashboardText.noChallenge}
         </p>
@@ -2795,7 +2807,7 @@ export default function HomePage() {
         requiredDays={personalChallengeDetails?.requiredDays}
         rewardHearts={personalChallengeDetails?.rewardHearts}
         badgeImagePath={personalChallengeDetails?.badgeImagePath}
-        onClose={() => setShowHomeChallenge(false)}
+        onClose={() => setHomeChallengeDialogFor(null)}
       />
       <PersonalReflectionChallengePopup
         show={visiblePersonalChallengeAnnouncement}
@@ -2805,7 +2817,7 @@ export default function HomePage() {
         requiredDays={personalChallenge.status?.requiredDays}
         rewardHearts={personalChallenge.status?.rewardHearts}
         badgeImagePath={personalChallenge.status?.badgeImagePath}
-        onClose={personalChallenge.acknowledgeAnnouncement}
+        onClose={closePersonalChallengeAnnouncement}
       />
       <PersonalReflectionChallengePopup
         show={!!visiblePersonalChallengeReward}
@@ -3029,6 +3041,7 @@ export default function HomePage() {
             routineOpen={showHomeRoutine && !visibleRequiredUpdatePrompt}
             routineCompleted={Number(qtDoneToday) + Number(prayerDoneToday)}
             challenge={currentHomeChallenge}
+            challengeUpcoming={personalChallenge.upcoming}
             challengeLoading={personalChallenge.loading}
             challengeError={personalChallenge.error}
             challengeSlot={advent.visible ? className => (
@@ -3037,7 +3050,7 @@ export default function HomePage() {
             ) : undefined}
             gratitudeDays={gratitudeCount.days}
             onOpenRoutine={() => setShowHomeRoutine(true)}
-            onOpenChallenge={() => setShowHomeChallenge(true)}
+            onOpenChallenge={() => setHomeChallengeDialogFor(homeChallengeKey)}
             onOpenGratitude={() => setShowHomeGratitude(true)}
             character={verifiedHomeWalletUser.current === profile.id && (
               <HomeLoveHeartShop key={profile.id} userId={profile.id} lang={lang}

@@ -474,6 +474,10 @@ export async function readPersonalChallengeAnnouncementSeen(supabase: any, userI
 export async function acknowledgePersonalChallengeAnnouncement(supabase: any, userId: string, challengeId: string): Promise<boolean> {
   if (!userId || !challengeId) return false;
   const key = announcementKeys(userId, challengeId);
+  // Reopening the announcement from Home only retries an unsent receipt.
+  if (acknowledgementMemory.has(key.seen) || storageGet(key.seen)) {
+    return retryAnnouncementAcknowledgement(supabase, userId, challengeId);
+  }
   acknowledgementMemory.add(key.seen);
   acknowledgementMemory.add(key.pending);
   storageSet(key.seen, "true");
