@@ -9,6 +9,7 @@ import { createClient } from "@/lib/supabase";
 import { storageGet, storageRemove, storageSet } from "@/lib/clientStorage";
 import type { Lang } from "@/lib/i18n";
 import { saveLangLocally } from "@/lib/useLang";
+import { claimOAuthCallback } from "@/lib/useOAuthLoading";
 
 const SUPPORTED_LANGS = new Set<Lang>(["ko", "de", "en", "fr", "es"]);
 const ROOTS_WEB_HOSTS = new Set([
@@ -206,6 +207,11 @@ export default function CapacitorAuthBridge() {
       const next = getSafeNext(params.get("next") || storageGet("roots_native_oauth_next"));
       const error = params.get("error") || params.get("error_description");
       const handledCodeKey = code ? `roots_native_oauth_code_${code}` : "";
+      // Only a new social callback owns a pending sign-in. Recovery links and
+      // redeliveries must not cancel a different attempt's dismissal listener.
+      const releaseOAuth = !params.has("next") && !handlingRef.current &&
+        !handledUrls.current.has(rawUrl) && !(handledCodeKey && storageGet(handledCodeKey))
+        ? claimOAuthCallback() : undefined;
 
       debugOAuth("callback params", {
         source,
@@ -240,7 +246,10 @@ export default function CapacitorAuthBridge() {
       if (error || !code) {
         const {
           data: { session },
-        } = await supabase.auth.getSession();
+        } = await supabase.auth.getSession().catch(reason => {
+          releaseOAuth?.();
+          throw reason;
+        });
         debugOAuth("callback missing code or has provider error", {
           source,
           hasSession: Boolean(session),
@@ -250,6 +259,7 @@ export default function CapacitorAuthBridge() {
           router.replace(next);
           router.refresh();
         } else {
+          releaseOAuth?.();
           router.replace(`/login?lang=${encodeURIComponent(lang)}`);
         }
         return;
@@ -317,6 +327,7 @@ export default function CapacitorAuthBridge() {
               "Capacitor OAuth session exchange failed",
               exchangeError.message,
             );
+            releaseOAuth?.();
             router.replace(`/login?lang=${encodeURIComponent(lang)}`);
             return;
           }
@@ -337,6 +348,9 @@ export default function CapacitorAuthBridge() {
         debugOAuth("routing after callback", { source, href });
         router.replace(href);
         router.refresh();
+      } catch (error) {
+        releaseOAuth?.();
+        throw error;
       } finally {
         handlingRef.current = false;
       }

@@ -15,6 +15,7 @@ import { t, type Lang } from "@/lib/i18n";
 import { Loader2, ChevronLeft } from "lucide-react";
 import AuthLanguageSwitcher from "@/components/AuthLanguageSwitcher";
 import { signInWithOAuthProvider } from "@/lib/nativeOAuth";
+import { useOAuthLoading } from "@/lib/useOAuthLoading";
 import AuthOAuthButtons, { type AuthOAuthProvider } from "@/components/AuthOAuthButtons";
 import { isCapacitorApp } from "@/lib/authRedirect";
 import { copyCurrentPageUrl, inAppBrowserText, isInAppBrowser, openCurrentPageInNewWindow } from "@/lib/inAppBrowser";
@@ -56,7 +57,7 @@ export default function SignupPage() {
     noticeKey.current = key;
     return flow;
   }
-  const [oauthLoading, setOauthLoading] = useState<AuthOAuthProvider | null>(null);
+  const { oauthLoading, beginOAuth } = useOAuthLoading();
   const [showBrowserGuide, setShowBrowserGuide] = useState(false);
 
   useAndroidBackHandler(() => {
@@ -72,19 +73,20 @@ export default function SignupPage() {
       setLinkCopied(false);
       return;
     }
-    const observation = startObservation("oauth", "signup_error");
-    setOauthLoading(provider);
-    setError("");
-    const supabase = createClient();
-    saveLangLocally(lang);
+    const release = beginOAuth(provider);
+    if (!release) return;
     try {
+      const observation = startObservation("oauth", "signup_error");
+      setError("");
+      const supabase = createClient();
+      saveLangLocally(lang);
       await observeOAuthRequest(observation, () => signInWithOAuthProvider(supabase, provider, lang, getSafeRedirectFromLocation()));
     } catch (error) {
+      release();
       console.error(`${provider} signup failed`, error);
       const notice = authErrorNotice(error, lang);
       noticeKey.current = notice.key;
       setError(notice.text);
-      setOauthLoading(null);
     }
   }
 

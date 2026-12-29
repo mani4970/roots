@@ -16,6 +16,7 @@ import AuthLanguageSwitcher from "@/components/AuthLanguageSwitcher";
 import { Loader2, ChevronLeft } from "lucide-react";
 import { storageGet } from "@/lib/clientStorage";
 import { signInWithOAuthProvider } from "@/lib/nativeOAuth";
+import { useOAuthLoading } from "@/lib/useOAuthLoading";
 import AuthOAuthButtons, { type AuthOAuthProvider } from "@/components/AuthOAuthButtons";
 import { isCapacitorApp } from "@/lib/authRedirect";
 import { copyCurrentPageUrl, inAppBrowserText, isInAppBrowser, openCurrentPageInNewWindow } from "@/lib/inAppBrowser";
@@ -68,7 +69,7 @@ export default function LoginPage() {
   const fieldsReady = useMacFields ? macFieldsReady : Boolean(email && password);
   const [loading, setLoading] = useState(false);
   const [resetLoading, setResetLoading] = useState(false);
-  const [oauthLoading, setOauthLoading] = useState<AuthOAuthProvider | null>(null);
+  const { oauthLoading, beginOAuth } = useOAuthLoading();
   const [error, setError] = useState("");
   const passwordRequestBusy = useRef(false);
   const authFlows = useRef<Record<string, ObservationFlow | null>>({});
@@ -158,20 +159,21 @@ export default function LoginPage() {
       setLinkCopied(false);
       return;
     }
-    const observation = startObservation("oauth", "login_error");
-    setOauthLoading(provider);
-    setError("");
-    setResetMessage("");
-    const supabase = createClient();
-    saveLangLocally(lang);
+    const release = beginOAuth(provider);
+    if (!release) return;
     try {
+      const observation = startObservation("oauth", "login_error");
+      setError("");
+      setResetMessage("");
+      const supabase = createClient();
+      saveLangLocally(lang);
       await observeOAuthRequest(observation, () => signInWithOAuthProvider(supabase, provider, lang, getSafeRedirectFromLocation()));
     } catch (error) {
+      release();
       console.error(`${provider} login failed`, error);
       const notice = authErrorNotice(error, lang);
       noticeKey.current = notice.key;
       setError(notice.text);
-      setOauthLoading(null);
     }
   }
 
