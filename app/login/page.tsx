@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect, useRef, useCallback, type ChangeEvent } from "react";
 import { LoginResend } from "@/components/AccountMailPanel";
+import PasswordField from "@/components/PasswordField";
 import { authErrorNotice } from "@/lib/authErrorCopy";
 import { startAuthObservation, observeAuthRequest, observeOAuthRequest } from "@/lib/authObservation";
 import type { ObservationFlow } from "@/lib/appObservation";
@@ -280,11 +281,11 @@ export default function LoginPage() {
           />
         </div>
         <div style={{ marginBottom: 16 }}>
-          <label style={{ color: "var(--text3)", fontSize: 12, display: "block", marginBottom: 6 }}>{t("login_password_label", lang)}</label>
-          <input
-            ref={passwordField} type="password"
+          <PasswordField
+            ref={passwordField} lang={lang} label={t("login_password_label", lang)}
+            autoComplete="current-password" submitting={loading || resetLoading || oauthLoading !== null}
             {...(macInputProps ?? { value: password, onChange: (e: ChangeEvent<HTMLInputElement>) => setPassword(e.currentTarget.value) })}
-            placeholder={t("auth_password_placeholder", lang)} className="input-field" style={{ fontSize: 16 }}
+            placeholder={t("auth_password_placeholder", lang)} style={{ fontSize: 16 }}
             onKeyDown={e => e.key === "Enter" && handleLogin()}
           />
           <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 6 }}>

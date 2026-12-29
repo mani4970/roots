@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { AccountMailPanel, SendButton, useEmailRequest } from "@/components/AccountMailPanel";
 import css from "@/components/AccountMail.module.css";
+import PasswordField from "@/components/PasswordField";
 import { forgetSignup, parseMailLink, signupDestination, type MailLink } from "@/lib/accountMail";
 import { accountMailCopy } from "@/lib/accountMailCopy";
 import { authErrorNotice } from "@/lib/authErrorCopy";
@@ -210,14 +211,10 @@ export default function EmailAction() {
 
   if (step === "reset") return <AccountMailPanel lang={lang} title={t("reset_password_title",lang)} back={login}
     actions={<form onSubmit={update}>
-      <label>{t("reset_password_new_label",lang)}
-        <input type="password" autoComplete="new-password" value={password} className="input-field"
-          required disabled={busy} onChange={e => setPassword(e.target.value)}/>
-      </label>
-      <label>{t("reset_password_confirm_label",lang)}
-        <input type="password" autoComplete="new-password" value={confirm} className="input-field"
-          required disabled={busy} onChange={e => setConfirm(e.target.value)}/>
-      </label>
+      <PasswordField lang={lang} label={t("reset_password_new_label",lang)} className={css.resetField}
+        autoComplete="new-password" value={password} required disabled={busy} onChange={e => setPassword(e.target.value)}/>
+      <PasswordField lang={lang} label={t("reset_password_confirm_label",lang)} className={css.resetField}
+        autoComplete="new-password" value={confirm} required disabled={busy} onChange={e => setConfirm(e.target.value)}/>
       {message}
       <button className={primary} disabled={busy || !password || !confirm} type="submit">
         {busy && <Loader2 className="spin" size={16}/>}{t("reset_password_btn",lang)}

@@ -8,6 +8,7 @@ import { Capacitor } from "@capacitor/core";
 import { createClient } from "@/lib/supabase";
 import { useLang } from "@/lib/useLang";
 import { t } from "@/lib/i18n";
+import PasswordField from "@/components/PasswordField";
 
 export default function ResetPasswordPage() {
   const router = useRouter();
@@ -126,12 +127,15 @@ export default function ResetPasswordPage() {
         ) : (
           <>
             <div style={{ marginBottom: 10 }}>
-              <label style={{ color: "var(--text3)", fontSize: 12, display: "block", marginBottom: 6 }}>{t("reset_password_new_label", lang)}</label>
-              <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder={t("auth_password_placeholder", lang)} className="input-field" style={{ fontSize: 16 }} disabled={saving} />
+              <PasswordField lang={lang} label={t("reset_password_new_label", lang)} autoComplete="new-password"
+                value={password} onChange={e => setPassword(e.target.value)}
+                placeholder={t("auth_password_placeholder", lang)} style={{ fontSize: 16 }} disabled={saving} />
             </div>
             <div style={{ marginBottom: 16 }}>
-              <label style={{ color: "var(--text3)", fontSize: 12, display: "block", marginBottom: 6 }}>{t("reset_password_confirm_label", lang)}</label>
-              <input type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder={t("auth_password_placeholder", lang)} className="input-field" style={{ fontSize: 16 }} disabled={saving} onKeyDown={e => e.key === "Enter" && updatePassword()} />
+              <PasswordField lang={lang} label={t("reset_password_confirm_label", lang)} autoComplete="new-password"
+                value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)}
+                placeholder={t("auth_password_placeholder", lang)} style={{ fontSize: 16 }} disabled={saving}
+                onKeyDown={e => e.key === "Enter" && updatePassword()} />
             </div>
 
             {error && <p style={{ color: "var(--auth-danger-text)", fontSize: 12, textAlign: "center", lineHeight: 1.55, marginBottom: 12 }}>{error}</p>}

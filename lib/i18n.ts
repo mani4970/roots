@@ -613,6 +613,8 @@ export const T = {
   auth_language_aria: { ko: "언어 선택", de: "Sprache auswählen", en: "Choose language", fr: "Choisir la langue", es: "Elegir idioma" },
   auth_email_placeholder: { ko: "example@email.com", de: "beispiel@email.com", en: "example@email.com", fr: "exemple@email.com", es: "ejemplo@correo.com" },
   auth_password_placeholder: { ko: "비밀번호", de: "Passwort", en: "Password", fr: "Mot de passe", es: "Contraseña" },
+  auth_show_password: { ko: "비밀번호 보기", de: "Passwort anzeigen", en: "Show password", fr: "Afficher le mot de passe", es: "Mostrar contraseña" },
+  auth_hide_password: { ko: "비밀번호 숨기기", de: "Passwort ausblenden", en: "Hide password", fr: "Masquer le mot de passe", es: "Ocultar contraseña" },
   login_google_btn: { ko: "Google로 계속하기",          de: "Mit Google fortfahren", en: "Continue with Google", fr: "Continuer avec Google", es: "Continuar con Google" },
   login_apple_btn: { ko: "Apple로 계속하기", de: "Mit Apple fortfahren", en: "Continue with Apple", fr: "Continuer avec Apple", es: "Continuar con Apple" },
   login_or_email: { ko: "또는 이메일로",             de: "oder per E-Mail", en: "or by email", fr: "ou par e-mail", es: "o con correo electrónico" },

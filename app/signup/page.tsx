@@ -1,6 +1,7 @@
 "use client";
 import { useState, useRef } from "react";
 import SignupEmailWait from "@/components/SignupEmailWait";
+import PasswordField from "@/components/PasswordField";
 import { rememberSignup, signupMailRedirect } from "@/lib/accountMail";
 import { authErrorNotice } from "@/lib/authErrorCopy";
 import { startAuthObservation, observeAuthRequest, observeOAuthRequest } from "@/lib/authObservation";
@@ -205,10 +206,11 @@ export default function SignupPage() {
           <label style={{ color: "var(--text3)", fontSize: 12, display: "block", marginBottom: 6 }}>{t("login_email_label", lang)}</label>
           <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder={t("auth_email_placeholder", lang)} className="input-field" />
         </div>
-        <div>
-          <label style={{ color: "var(--text3)", fontSize: 12, display: "block", marginBottom: 6 }}>{t("signup_password", lang)}</label>
-          <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder={t("auth_password_placeholder", lang)} className="input-field" />
-        </div>
+        <PasswordField
+          lang={lang} label={t("signup_password", lang)} autoComplete="new-password"
+          value={password} onChange={e => setPassword(e.target.value)} placeholder={t("auth_password_placeholder", lang)}
+          submitting={loading || oauthLoading !== null}
+        />
         {error && <ObservedAuthMessage flow={noticeFlow.current} messageKey={noticeKey.current} style={{ color: "var(--auth-danger-text)", fontSize: 12 }}>{error}</ObservedAuthMessage>}
         <button onClick={() => void handleSignup()} disabled={loading || !nickname || !email || !password} className="btn-primary" style={{ marginTop: 8 }}>
           {loading ? <><Loader2 size={18} className="spin" />{t("signup_loading", lang)}</> : t("signup_btn", lang)}
