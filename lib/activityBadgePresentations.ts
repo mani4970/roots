@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { storageGet, storageSet } from "@/lib/clientStorage";
+import { withQtDraftTimeout } from "@/lib/qtDraftSync";
 import { isActivityBadgeKey, type ActivityBadgeKey } from "@/lib/activityBadgeMetadata";
 
 export * from "@/lib/activityBadgeMetadata";
@@ -18,10 +19,12 @@ type LocalPresentations = {
   acknowledged: ActivityBadgeKey[];
   syncedAcknowledged: ActivityBadgeKey[];
   retryChecks: ActivityBadgeAwardRetry[];
+  noahPrayerIds: string[];
   retryTokens: Partial<Record<ActivityBadgeAwardRetry, string>>;
 };
 const memoryFallback = new Map<string, string>();
 const acknowledgementRequests = new Map<string, Promise<void>>();
+const prayerIdPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 let retryAttemptSequence = 0;
 
 function uniqueKeys(value: unknown): ActivityBadgeKey[] {
@@ -83,11 +86,14 @@ function readLocal(userId: string): LocalPresentations {
       acknowledged: uniqueKeys(value?.acknowledged), syncedAcknowledged: uniqueKeys(value?.syncedAcknowledged),
       retryChecks: Array.isArray(value?.retryChecks)
         ? Array.from(new Set(value.retryChecks.filter(isCheck))) : [],
+      noahPrayerIds: Array.isArray(value?.noahPrayerIds)
+        ? Array.from(new Set<string>(value.noahPrayerIds.filter((id: unknown) =>
+          typeof id === "string" && prayerIdPattern.test(id)))) : [],
       retryTokens: Object.fromEntries(CHECKS
         .filter(kind => typeof value?.retryTokens?.[kind] === "string" && value.retryTokens[kind].length > 0)
         .map(kind => [kind, value.retryTokens[kind]])),
     };
-  } catch { return { pending: [], cached: [], acknowledged: [], syncedAcknowledged: [], retryChecks: [], retryTokens: {} }; }
+  } catch { return { pending: [], cached: [], acknowledged: [], syncedAcknowledged: [], retryChecks: [], noahPrayerIds: [], retryTokens: {} }; }
 }
 function writeLocal(userId: string, value: LocalPresentations): void {
   const key = storageKey(userId);
@@ -211,9 +217,61 @@ export function activeFaithCheck(userId: string, scope: ActivityBadgeAwardRetry)
   const request = activeChecks.get(`${userId}:${scope}`);
   return request && Date.now() - request.started < 8_000 ? request.promise : null;
 }
-export function readActivityBadgeAwardRetries(userId: string, skipActive = false): ActivityBadgeAwardRetry[] {
-  const pending = validOwner(userId) ? readLocal(userId).retryChecks : [];
-  return skipActive ? pending.filter(scope => !activeFaithCheck(userId, scope)) : pending;
+export function readActivityBadgeAwardRetries(userId: string, skipActive = false): (ActivityBadgeAwardRetry | "noah")[] {
+  if (!validOwner(userId)) return [];
+  const { retryChecks, noahPrayerIds } = readLocal(userId);
+  const pending = skipActive ? retryChecks.filter(scope => !activeFaithCheck(userId, scope)) : retryChecks;
+  // Home joins any in-flight Noah request before reading the server receipts.
+  return noahPrayerIds.length ? [...pending, "noah"] : pending;
+}
+
+// SQL 90 needs the exact committed prayer. The general "answer" sync excludes Noah.
+// Store only the ID, never the testimony, before awaiting notification delivery.
+export function queueNoahBadgeCheck(userId: string, prayerId: string): void {
+  if (!validOwner(userId) || !prayerIdPattern.test(prayerId)) return;
+  const local = readLocal(userId);
+  if (!local.noahPrayerIds.includes(prayerId)) {
+    writeLocal(userId, { ...local, noahPrayerIds: [...local.noahPrayerIds, prayerId] });
+  }
+}
+
+const noahRequests = new Map<string, Promise<ActivityBadgeKey[]>>();
+export async function checkNoahBadge(supabase: SupabaseClient, userId: string, prayerId: string): Promise<ActivityBadgeKey[]> {
+  const key = `${userId}:${prayerId}`;
+  const running = noahRequests.get(key);
+  if (running) return running;
+  if (!validOwner(userId) || !readLocal(userId).noahPrayerIds.includes(prayerId)) return [];
+  const request = (async () => {
+    const { data, error } = await withQtDraftTimeout(supabase.rpc("award_own_noah_badge", {
+      p_user_id: userId, p_prayer_item_id: prayerId,
+    }), 5_000, "Noah badge");
+    if (error) throw error;
+    const granted = data?.awarded === true && data.reason === "awarded";
+    const settled = data?.awarded === false && (data.reason === "already_awarded" || data.reason === "not_eligible");
+    if (data?.badge_key !== "badge_noah" || (!granted && !settled)) throw new Error("Invalid Noah badge response");
+    // A lost reply can lead to already_awarded. Only an unacknowledged
+    // server receipt may restore that popup, never the ownership flag itself.
+    const awarded = granted ? recordActivityBadgeAwards(supabase, userId, ["badge_noah"]) : [];
+    const latest = readLocal(userId);
+    // Ownership settles every queued check for this one-time badge. An
+    // ineligible (e.g. deleted) prayer says nothing about another prayer.
+    const noahPrayerIds = data.reason === "not_eligible"
+      ? latest.noahPrayerIds.filter(id => id !== prayerId) : [];
+    writeLocal(userId, { ...latest, noahPrayerIds });
+    return awarded;
+  })();
+  noahRequests.set(key, request);
+  try { return await request; }
+  finally { noahRequests.delete(key); }
+}
+
+async function retryNoahChecks(supabase: SupabaseClient, userId: string) {
+  const awarded: ActivityBadgeKey[] = [];
+  for (const id of readLocal(userId).noahPrayerIds) {
+    try { awarded.push(...await checkNoahBadge(supabase, userId, id)); }
+    catch { break; } // Leave unresolved IDs for the next Home refresh.
+  }
+  return { awarded };
 }
 function markRetry(userId: string, kind: ActivityBadgeAwardRetry, token: string, pending: boolean): void {
   const local = readLocal(userId);
@@ -256,6 +314,7 @@ async function checkFaithBadges(supabase: SupabaseClient, userId: string, scope:
 }
 
 export async function retryPendingActivityBadgeAwards(supabase: SupabaseClient, userId: string): Promise<ActivityBadgeKey[]> {
-  const results = await Promise.allSettled(readActivityBadgeAwardRetries(userId, true).map(kind => syncFaithBadges(supabase, userId, kind)));
+  const results = await Promise.allSettled(readActivityBadgeAwardRetries(userId, true).map(kind =>
+    kind === "noah" ? retryNoahChecks(supabase, userId) : syncFaithBadges(supabase, userId, kind)));
   return uniqueKeys(results.flatMap(result => result.status === "fulfilled" ? result.value.awarded : []));
 }

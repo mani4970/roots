@@ -1,4 +1,4 @@
-import { recordActivityBadgeAwards, syncFaithBadges } from "@/lib/activityBadgePresentations";
+import { checkNoahBadge, queueNoahBadgeCheck, syncFaithBadges } from "@/lib/activityBadgePresentations";
 import { beginObservation, observe, observationError, type ObservationFlow } from "@/lib/appObservation";
 import { createAnsweredPrayerNotificationsBestEffort } from "@/lib/notifications/create";
 import { createClient } from "@/lib/supabase";
@@ -76,6 +76,7 @@ export async function savePrayerTestimony({ prayer, testimony, userId, source, p
 
   // The answer is committed. Failures in these independent follow-ups must never
   // ask the author to submit the same testimony again.
+  queueNoahBadgeCheck(userId, prayer.id);
   try {
     const { data: recipientRows, error: recipientError } = await supabase.from("prayer_item_recipients")
       .select("recipient_id").eq("prayer_item_id", prayer.id).eq("owner_id", userId);
@@ -90,14 +91,7 @@ export async function savePrayerTestimony({ prayer, testimony, userId, source, p
   }
 
   try {
-    const { data, error } = await supabase.rpc("award_own_noah_badge", {
-      p_user_id: userId, p_prayer_item_id: prayer.id,
-    });
-    if (error) throw error;
-    if (data?.awarded === true) {
-      recordActivityBadgeAwards(supabase, userId, ["badge_noah"]);
-      awardedBadges.push("badge_noah");
-    }
+    awardedBadges.push(...await checkNoahBadge(supabase, userId, prayer.id));
   } catch (error) {
     event("stage_failed", "badge", observationError(error));
     console.warn("노아 배지를 저장하지 못했어요:", error);
