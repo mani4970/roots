@@ -16,6 +16,7 @@ import OverviewTabLoading, { useInitialOverviewWait } from "@/components/Overvie
 import { useTabReveal } from "@/components/TabLoadingScreen";
 import { useChallengeLocalDate } from "@/lib/useChallengeLocalDate";
 import "./desktop-community.css";
+import emptyGroups from "./EmptyGroups.module.css";
 import "./group-challenge.css";
 import PrayerCardDeck, { type PrayerCardEntry } from "@/components/PrayerCardDeck";
 import CommunityPrayerTestimonyDialog from "@/components/CommunityPrayerTestimonyDialog";
@@ -9543,38 +9544,32 @@ function CommunityPageContent() {
             )}
             {groups.length === 0 ? (
               <section
-                className="card"
+                className={`card ${emptyGroups.panel}`}
                 aria-labelledby="community-empty-groups-title"
-                style={{ padding: "26px 20px 20px", textAlign: "center" }}
               >
-                <div
-                  aria-hidden="true"
-                  style={{
-                    display: "flex", alignItems: "center", justifyContent: "center",
-                    width: 48, height: 48, margin: "0 auto 14px", borderRadius: 16,
-                    background: "var(--community-card-muted-surface)", color: "var(--sage-dark)",
-                  }}
-                >
+                <div className={emptyGroups.icon} aria-hidden="true">
                   <Users size={26} strokeWidth={1.6} />
                 </div>
-                <h2
-                  id="community-empty-groups-title"
-                  style={{ margin: "0 auto", maxWidth: 340, fontSize: 16, fontWeight: 700, color: "var(--text)", lineHeight: 1.45, overflowWrap: "anywhere", wordBreak: lang === "ko" ? "keep-all" : "normal" }}
-                >
-                  {c("community_group_empty_title")}
-                </h2>
-                <p style={{ margin: "9px auto 20px", maxWidth: 340, color: "var(--text3)", fontSize: 13, lineHeight: 1.55, overflowWrap: "anywhere", whiteSpace: "pre-line" }}>
-                  {c("community_group_empty_body")}
-                </p>
-                <div style={{ display: "flex", flexDirection: "column", gap: 6, maxWidth: 340, margin: "0 auto" }}>
+                <div className={emptyGroups.copy}>
+                  <h2 id="community-empty-groups-title" style={{ fontSize: 16 }}>
+                    {c("community_group_empty_title")}
+                  </h2>
+                  <p style={{ fontSize: 13 }}>{c("community_group_empty_body")}</p>
+                </div>
+                <div className={emptyGroups.actions}>
                   <button
                     type="button"
+                    aria-describedby="community-empty-groups-privacy"
                     onClick={() => setShowGroupForm(true)}
                     className="btn-sage"
-                    style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 44, padding: "12px 14px", whiteSpace: "normal", lineHeight: 1.4 }}
                   >
-                    <Plus size={16} style={{ flexShrink: 0 }} /> {c("community_new_private_group")}
+                    <Plus size={16} aria-hidden="true" style={{ flexShrink: 0 }} />
+                    {c("community_group_empty_create")}
                   </button>
+                  <p id="community-empty-groups-privacy" style={{ fontSize: 13 }}>
+                    <Lock size={14} aria-hidden="true" style={{ verticalAlign: "-0.14em", marginRight: 5 }} />
+                    {c("community_group_empty_privacy")}
+                  </p>
                 </div>
               </section>
             ) : (
@@ -9725,6 +9720,7 @@ function CommunityPageContent() {
   }
 
   const activeTab = TABS.find((item) => item.id === tab)!;
+  const emptyGroupList = tab === "group" && !loading && !preparingNudges && !loadError && groups.length === 0;
   // A new selection starts at the top of the reader without remounting the list.
   const detailId = selectedPartner?.partner_id ?? selectedGroup?.id ?? (isInlineQt ? detailQt.id : "");
   const detailKey = `${tab}-${detailId}`;
@@ -9751,7 +9747,7 @@ function CommunityPageContent() {
                 renderQTDetailModal(detailQt, closeQtDetail, true)
               ) : (
                 <div className="community-split-placeholder">
-                  <p>{c(activeTab.prompt)}</p>
+                  <p>{c(emptyGroupList ? "community_group_empty_invite" : activeTab.prompt)}</p>
                 </div>
               )}
             </section>
@@ -9776,20 +9772,23 @@ function CommunityPageContent() {
             position: "fixed",
             inset: 0,
             background: "var(--community-overlay-modal)",
-            zIndex: 50,
+            zIndex: emptyGroupList ? 51 : 50,
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            padding: "0 20px",
+            padding: emptyGroupList
+              ? "max(8px, var(--safe-area-top)) 20px max(8px, var(--safe-area-bottom))"
+              : "0 20px",
           }}
         >
           <div
+            className={emptyGroupList ? emptyGroups.form : undefined}
             style={{
               background: "var(--community-modal-surface)",
               width: "100%",
               maxWidth: 390,
               borderRadius: 24,
-              padding: 24,
+              padding: emptyGroupList ? undefined : 24,
               border: "1px solid var(--community-card-border)",
               boxShadow: "var(--shadow-modal)",
             }}
