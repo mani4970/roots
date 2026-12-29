@@ -1276,3 +1276,121 @@ a { text-decoration: none; color: inherit; }
     animation: none;
   }
 }
+
+/* Only the award dialogs share these dimensions. Use their usable height after
+   safe insets and native tablet zoom, not the physical height of the device. */
+.badge-award {
+  container: badge-award / size;
+  padding: calc(8px + var(--safe-area-top))
+    max(28px, env(safe-area-inset-right, 0px))
+    calc(8px + max(var(--safe-area-bottom), var(--native-bottom-system-bar)))
+    max(28px, env(safe-area-inset-left, 0px));
+}
+.badge-award-card {
+  width: 100%;
+  max-width: 340px;
+  max-height: 100%;
+  padding: 32px 24px 28px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.badge-award-art { width: 120px; height: 120px; margin: 0 auto 16px; }
+.badge-award-card > h2 { margin-bottom: 10px; text-wrap: balance; }
+.badge-award-message { padding: 14px 16px; margin-bottom: 20px; }
+.badge-award-message p { text-wrap: balance; }
+.badge-award-message p:only-child { line-height: 1.7; }
+.badge-award:lang(ko) .badge-award-message { word-break: keep-all; }
+.badge-award-fruit { padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right)); }
+.badge-award-fruit .badge-award-card { padding: 32px 28px 24px; }
+.badge-award-fruit .badge-award-art { font-size: 56px; width: auto; height: auto; margin-bottom: 12px; }
+.badge-award-fruit h2 { margin-bottom: 8px; }
+.badge-award-fruit .badge-award-message { padding: 12px 16px; margin-bottom: 8px; }
+.badge-award-fruit .badge-award-message p:last-child { line-height: 1.6; }
+.badge-award-fruit .badge-award-card > p { margin-bottom: 16px; }
+
+@container badge-award (max-height: 464px) {
+  .badge-award .badge-award-card { max-width: 420px; padding: 14px 18px; }
+  .badge-award-art {
+    width: clamp(62px, 100cqh - 226px, 110px);
+    height: auto;
+    aspect-ratio: 1;
+    margin-bottom: 8px;
+  }
+  .badge-award-card > h2 { margin-bottom: 6px; }
+  .badge-award .badge-award-message { padding: 8px 12px; margin-bottom: 10px; }
+  .badge-award-message p:only-child { line-height: 1.45; }
+  .badge-award-fruit .badge-award-art { font-size: 40px; line-height: 1; aspect-ratio: auto; margin-bottom: 6px; }
+  .badge-award-fruit .badge-award-message p:last-child { line-height: 1.4; }
+  .badge-award-fruit .badge-award-card > p { margin-bottom: 8px; }
+}
+@container badge-award (max-height: 365px) and (min-width: 365px) {
+  .badge-award .badge-award-card {
+    display: grid;
+    grid-template-columns: min(22cqw, 112px) minmax(0, 1fr);
+    column-gap: 14px;
+    align-items: center;
+    max-width: 520px;
+    padding: 12px 14px;
+  }
+  .badge-award .badge-award-art { width: 100%; margin: 0; grid-row: 1 / span 3; }
+  .badge-award-fruit .badge-award-card {
+    grid-template-columns: min(14cqw, 74px) minmax(0, 1fr);
+    column-gap: 8px;
+    padding: 10px 12px;
+  }
+  .badge-award-fruit .badge-award-art { grid-row: 1 / span 4; font-size: 46px; }
+  .badge-award-fruit .badge-award-message { margin-bottom: 6px; padding: 6px 8px; }
+}
+
+/* Narrow, zoomed tablet windows need room for two lines of translated copy. */
+@media (orientation: landscape) and (max-height: 650px) {
+  .badge-award { padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right)); }
+}
+@container badge-award (min-width: 365px) and (max-width: 448px) and (max-height: 365px) {
+  .badge-award .badge-award-card {
+    grid-template-columns: min(16cqw, 70px) minmax(0, 1fr);
+    gap: 6px 8px;
+    padding: 10px 12px;
+  }
+  .badge-award .badge-award-art { grid-row: 2; grid-column: 1; }
+  .badge-award .badge-award-card > :is(h2, p, button) { grid-column: 1 / -1; margin: 0; }
+  .badge-award .badge-award-message { margin: 0; padding: 6px 8px; }
+}
+
+/* Faith and fruit details, including locked cards. Keep the close button in reach. */
+.profile-badge-award {
+  container: profile-badge-award / size;
+  padding: calc(8px + var(--safe-area-top))
+    max(20px, env(safe-area-inset-right, 0px))
+    calc(8px + max(var(--safe-area-bottom), var(--native-bottom-system-bar)))
+    max(20px, env(safe-area-inset-left, 0px));
+}
+.profile-badge-award > div {
+  max-width: 340px;
+  max-height: 100%;
+  padding: 24px 20px 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.profile-badge-award img { width: 168px; height: 168px; }
+.profile-badge-award p { text-wrap: balance; overflow-wrap: anywhere; }
+.profile-badge-award:lang(ko) p { word-break: keep-all; }
+@container profile-badge-award (max-height: 420px) {
+  .profile-badge-award > div { max-width: 420px; padding: 14px 18px; }
+  .profile-badge-award img { width: clamp(56px, 100cqh - 206px, 140px); height: auto; aspect-ratio: 1; }
+}
+@container profile-badge-award (max-height: 302px) and (min-width: 365px) {
+  .profile-badge-award > div {
+    display: grid;
+    grid-template-columns: min(22cqw, 112px) minmax(0, 1fr);
+    column-gap: 12px;
+    align-items: center;
+    max-width: 540px;
+    padding: 14px 18px 14px 12px;
+  }
+  .profile-badge-award > div > div:first-of-type { grid-row: 1 / span 3; width: 100%; }
+  .profile-badge-award img { width: 100%; }
+  .profile-badge-award h3 { padding-inline: 28px; }
+  .profile-badge-award > div > div:last-of-type { justify-self: center; }
+}

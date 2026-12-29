@@ -1772,10 +1772,17 @@ function ProfileContent({ user, lang, cache, startedAt }: { user: ProfileAccount
     profileAvatarText.saveFailed,
   ]);
 
-  function faithBadgeDescription(b: FaithBadge, earned: boolean) {
-    if (!earned || !isActivityBadgeKey(b.key) || b.key === "badge_noah") return t(b.descKey, lang);
-    if (legacyFaithBadges === null) return "—";
-    return legacyFaithBadges.includes(b.key) ? t(`legacy_${b.key}_desc`, lang) : t(b.descKey, lang);
+  // Keep the grid and locked details concise. Earned details use the same
+  // message as the award, including the original criteria for legacy badges.
+  function faithBadgeDescription(b: FaithBadge, earned: boolean, view: "list" | "detail" = "list") {
+    if (!earned) return t(b.descKey, lang);
+    if (isActivityBadgeKey(b.key) && b.key !== "badge_noah") {
+      if (legacyFaithBadges === null) return "—";
+      if (legacyFaithBadges.includes(b.key)) {
+        return t(view === "detail" ? `legacy_${b.key}_msg` : `legacy_${b.key}_desc`, lang);
+      }
+    }
+    return t(view === "detail" ? `${b.key}_msg` : b.descKey, lang);
   }
 
   function faithBadgeDetail(b: FaithBadge): BadgeDetail {
@@ -1783,7 +1790,7 @@ function ProfileContent({ user, lang, cache, startedAt }: { user: ProfileAccount
     return {
       img: earned ? b.img : LOCKED_FAITH_BADGE_IMG,
       title: t(b.titleKey, lang),
-      desc: faithBadgeDescription(b, earned),
+      desc: faithBadgeDescription(b, earned, "detail"),
       earned,
       lockedPlaceholder: !earned,
     };
@@ -1800,7 +1807,7 @@ function ProfileContent({ user, lang, cache, startedAt }: { user: ProfileAccount
     setSelectedBadge({
       img: earned ? getSpiritFruitBadgeImg(b.name) : LOCKED_SPIRIT_FRUIT_BADGE_IMG,
       title: fruitName,
-      desc: earned ? t("garden_badge_100days", lang, { n: targetDay, fruit: fruitName }) : lockedDesc,
+      desc: earned ? t("garden_badge_100days", lang, { n: targetDay }) : lockedDesc,
       earned,
       lockedPlaceholder: !earned,
     });
@@ -1821,6 +1828,21 @@ function ProfileContent({ user, lang, cache, startedAt }: { user: ProfileAccount
     !directEntry && (previewPending || (loveHeartBalance === null && !walletFailed)
       || (!ownedHeartShopItemsReady && !wardrobeReadFailed) || (!!profile?.avatar_url && !avatarSettled)));
   const monthlyFailed = !loadingMonthlyBadges && monthlyBadgeRecords === null;
+  // The monthly panel can mount after Next has already tried the hash.
+  // Leave the normal preview year and fully visible panels alone.
+  const monthlyAnchorChecked = useRef(false);
+  useLayoutEffect(() => {
+    if (!profileLoaded || loadingMonthlyBadges || monthlyFailed || monthlyAnchorChecked.current
+      || window.location.hash !== "#monthly-badges") return;
+    const panel = document.getElementById("monthly-badges");
+    if (!panel) return;
+    monthlyAnchorChecked.current = true;
+    const bounds = panel.getBoundingClientRect();
+    const nav = document.querySelector(".bottom-nav")?.getBoundingClientRect();
+    const bottom = nav && nav.width > nav.height ? nav.top : window.innerHeight;
+    if (bounds.top < 0 || bounds.bottom > bottom) panel.scrollIntoView({ block: "start" });
+  }, [profileLoaded, loadingMonthlyBadges, monthlyFailed]);
+
   const preparingProfile = profileLoaded && !previewsShown && !directEntry;
   useEffect(() => {
     if (!profileLoaded || previewsShown) return;
@@ -2108,12 +2130,13 @@ function ProfileContent({ user, lang, cache, startedAt }: { user: ProfileAccount
 
       {selectedBadge && (
         <div
+          className={selectedBadge.lockedPlaceholder !== undefined ? "profile-badge-award" : undefined}
           onClick={() => setSelectedBadge(null)}
-          style={{ position: "fixed", inset: 0, zIndex: 260, background: "var(--overlay-modal)", backdropFilter: "blur(8px)", display: "flex", alignItems: "center", justifyContent: "center", padding: "0 20px" }}
+          style={{ position: "fixed", inset: 0, zIndex: 260, background: "var(--overlay-modal)", backdropFilter: "blur(8px)", display: "flex", alignItems: "center", justifyContent: "center", padding: selectedBadge.lockedPlaceholder !== undefined ? undefined : "0 20px" }}
         >
           <div
             onClick={e => e.stopPropagation()}
-            style={{ width: "100%", maxWidth: 340, background: "var(--profile-modal-surface)", border: "1px solid var(--border)", borderRadius: 26, padding: "24px 20px 20px", textAlign: "center", boxShadow: "var(--shadow-modal)", position: "relative" }}
+            style={{ width: "100%", maxWidth: selectedBadge.lockedPlaceholder !== undefined ? undefined : 340, background: "var(--profile-modal-surface)", border: "1px solid var(--border)", borderRadius: 26, padding: selectedBadge.lockedPlaceholder !== undefined ? undefined : "24px 20px 20px", textAlign: "center", boxShadow: "var(--shadow-modal)", position: "relative" }}
           >
             <button
               onClick={() => setSelectedBadge(null)}
@@ -2126,7 +2149,7 @@ function ProfileContent({ user, lang, cache, startedAt }: { user: ProfileAccount
               <img
                 src={selectedBadge.img}
                 alt={selectedBadge.title}
-                style={{ width: "168px", height: "168px", objectFit: "contain", imageRendering: selectedBadge.lockedPlaceholder ? "pixelated" : "auto", opacity: selectedBadge.earned ? 1 : selectedBadge.lockedPlaceholder ? LOCKED_BADGE_IMAGE_OPACITY : 0.42, filter: selectedBadge.earned || selectedBadge.lockedPlaceholder ? "none" : "grayscale(0.2)", transform: selectedBadge.lockedPlaceholder && selectedBadge.img === LOCKED_SPIRIT_FRUIT_BADGE_IMG ? `scale(${LOCKED_SPIRIT_FRUIT_IMAGE_SCALE})` : "none" }}
+                style={{ width: selectedBadge.lockedPlaceholder !== undefined ? undefined : "168px", height: selectedBadge.lockedPlaceholder !== undefined ? undefined : "168px", objectFit: "contain", imageRendering: selectedBadge.lockedPlaceholder ? "pixelated" : "auto", opacity: selectedBadge.earned ? 1 : selectedBadge.lockedPlaceholder ? LOCKED_BADGE_IMAGE_OPACITY : 0.42, filter: selectedBadge.earned || selectedBadge.lockedPlaceholder ? "none" : "grayscale(0.2)", transform: selectedBadge.lockedPlaceholder && selectedBadge.img === LOCKED_SPIRIT_FRUIT_BADGE_IMG ? `scale(${LOCKED_SPIRIT_FRUIT_IMAGE_SCALE})` : "none" }}
               />
             </div>
             <h3 style={{ fontSize: 18, fontWeight: 800, color: "var(--text)", marginBottom: 6 }}>{selectedBadge.title}</h3>

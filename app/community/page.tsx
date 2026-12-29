@@ -6494,7 +6494,7 @@ function CommunityPageContent() {
     return (
       <>
       {badgePopup && (
-        <div
+        <div className="badge-award" lang={lang}
           onClick={closeBadgePopup}
           style={{
             position: "fixed",
@@ -6505,23 +6505,19 @@ function CommunityPageContent() {
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            padding: "0 28px",
           }}
         >
           <ConfettiBurst variant="fixed" zIndex={201} />
-          <div
+          <div className="badge-award-card"
             onClick={(e) => e.stopPropagation()}
             style={{
               background: "var(--community-modal-surface)",
               borderRadius: 28,
               border: "1px solid var(--community-gold-border)",
-              width: "100%",
-              maxWidth: 340,
-              padding: "32px 24px 28px",
               textAlign: "center",
             }}
           >
-            <div style={{ width: 120, height: 120, margin: "0 auto 16px" }}>
+            <div className="badge-award-art">
               <img
                 src={badgePopup.img}
                 alt={badgePopup.title}
@@ -6533,23 +6529,20 @@ function CommunityPageContent() {
                 fontSize: 20,
                 fontWeight: 800,
                 color: "var(--community-gold-text)",
-                marginBottom: 10,
                 lineHeight: 1.3,
               }}
             >
               {badgePopup.title}
             </h2>
-            <div
+            <div className="badge-award-message"
               style={{
-                padding: "14px 16px",
                 background: "var(--community-gold-surface)",
                 borderRadius: 14,
                 border: "1px solid var(--community-gold-border)",
-                marginBottom: 20,
               }}
             >
               <p
-                style={{ fontSize: 14, color: "var(--text)", lineHeight: 1.7 }}
+                style={{ fontSize: 14, color: "var(--text)" }}
               >
                 {badgePopup.msg}
               </p>

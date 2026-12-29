@@ -3,6 +3,7 @@
 import type { MonthlyBadgeDefinition } from "@/lib/monthlyBadges";
 import { getMonthlyBadgeText } from "@/lib/monthlyBadgeText";
 import { useLang } from "@/lib/useLang";
+import styles from "./MonthlyBadgeAwardPopup.module.css";
 
 type MonthlyBadgeAwardPopupProps = {
   badge: MonthlyBadgeDefinition | null;
@@ -37,6 +38,7 @@ export default function MonthlyBadgeAwardPopup({
   return (
     <div
       role="presentation"
+      className={styles.overlay}
       style={{
         position: "fixed",
         inset: 0,
@@ -44,8 +46,6 @@ export default function MonthlyBadgeAwardPopup({
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        padding:
-          "calc(20px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom))",
         background: "rgba(26,28,30,.82)",
         backdropFilter: "blur(9px)",
         WebkitBackdropFilter: "blur(9px)",
@@ -53,30 +53,20 @@ export default function MonthlyBadgeAwardPopup({
     >
       <div
         role="dialog"
+        className={styles.card}
         aria-modal="true"
         aria-label={copy.awardBadgeAlt(monthLabel)}
         aria-describedby="monthly-badge-award-body"
         style={{
           width: "100%",
-          maxWidth: 356,
           borderRadius: 28,
           border: "1px solid var(--border-gold-soft)",
           background: "var(--bg2)",
           boxShadow: "0 22px 68px rgba(0,0,0,.34)",
-          padding: "26px 21px 21px",
           textAlign: "center",
         }}
       >
-        <div
-          style={{
-            width: 118,
-            height: 118,
-            margin: "0 auto 13px",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
+        <div className={styles.art}>
           <img
             src={badge.image}
             alt={copy.awardBadgeAlt(monthLabel)}
@@ -85,38 +75,25 @@ export default function MonthlyBadgeAwardPopup({
         </div>
 
         <div
+          className={styles.message}
           style={{
             borderRadius: 17,
             border: "1px solid var(--border-sage-soft)",
             background: "var(--surface-sage-subtle)",
-            padding: "14px 15px",
-            marginBottom: 17,
           }}
         >
           <p
             id="monthly-badge-award-body"
             style={{
-              margin: "0 0 8px",
+              margin: 0,
+              textWrap: "balance",
               color: "var(--text2)",
               fontSize: 13.5,
-              lineHeight: 1.68,
               fontWeight: 700,
               wordBreak: "keep-all",
             }}
           >
             {copy.awardBody(monthLabel)}
-          </p>
-          <p
-            style={{
-              margin: 0,
-              color: "var(--sage-dark)",
-              fontSize: 13.5,
-              lineHeight: 1.6,
-              fontWeight: 900,
-              wordBreak: "keep-all",
-            }}
-          >
-            {copy.awardCta(monthLabel)}
           </p>
         </div>
 

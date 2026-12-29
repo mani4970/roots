@@ -1,0 +1,41 @@
+.overlay {
+  padding: calc(20px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom));
+}
+
+.card {
+  max-width: 356px;
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 26px 21px 21px;
+}
+
+.art {
+  width: 118px;
+  aspect-ratio: 1;
+  display: flex;
+  margin: 0 auto 13px;
+}
+
+.message {
+  padding: 14px 15px;
+  margin-bottom: 17px;
+  line-height: 1.68;
+}
+
+/* Size the art using the available height after device zoom and system bars. */
+@media (orientation: landscape) {
+  .overlay {
+    container-type: size;
+    padding: calc(8px + var(--safe-area-top))
+      max(16px, env(safe-area-inset-right))
+      calc(8px + max(var(--safe-area-bottom), var(--native-bottom-system-bar)))
+      max(16px, env(safe-area-inset-left));
+  }
+
+  @container (max-height: 365px) {
+    .card { max-width: 418px; padding: 12px 18px; }
+    .art { width: clamp(56px, 100cqh - 170px, 100px); margin-bottom: 8px; }
+    .message { padding: 8px 12px; margin-bottom: 10px; line-height: 1.45; }
+  }
+}

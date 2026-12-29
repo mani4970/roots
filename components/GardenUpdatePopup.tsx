@@ -56,6 +56,7 @@ export function GardenUpdatePopupView({ show, type, streakDays, badgeIndex = 0, 
   if (!show) return null;
   const badge = BADGES[badgeIndex % BADGES.length];
   const isBadge = type === "badge";
+  const fruitName = isBadge ? t(badge.descKey, lang) : "";
   const currentRewardMap = getCurrentRewardMapCycle(streakDays);
   const rewardStage = getRewardMapStage(currentRewardMap);
   const stage = getStage(streakDays);
@@ -75,24 +76,24 @@ export function GardenUpdatePopupView({ show, type, streakDays, badgeIndex = 0, 
       : t(rewardStage.descKey, lang);
 
   return (
-    <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 101, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", background: "rgba(26,28,30,0.88)", backdropFilter: "blur(10px)" }}>
+    <div className={isBadge ? "badge-award badge-award-fruit" : undefined} onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 101, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", background: "rgba(26,28,30,0.88)", backdropFilter: "blur(10px)" }}>
       {isBadge && <ConfettiBurst variant="fixed" zIndex={102} />}
-      <div onClick={(e) => e.stopPropagation()} style={{ background: "var(--bg2)", borderRadius: 28, border: `1px solid ${isBadge ? "rgba(232,197,71,0.5)" : "var(--border)"}`, padding: "32px 28px 24px", margin: "0 28px", maxWidth: 340, width: "100%", textAlign: "center", boxShadow: isBadge ? "0 0 40px rgba(232,197,71,0.2)" : "none" }}>
+      <div className={isBadge ? "badge-award-card" : undefined} onClick={(e) => e.stopPropagation()} style={{ background: "var(--bg2)", borderRadius: 28, border: `1px solid ${isBadge ? "rgba(232,197,71,0.5)" : "var(--border)"}`, padding: isBadge ? undefined : "32px 28px 24px", margin: isBadge ? undefined : "0 28px", maxWidth: isBadge ? undefined : 340, width: "100%", textAlign: "center", boxShadow: isBadge ? "0 0 40px rgba(232,197,71,0.2)" : "none" }}>
         {isBadge ? (
           <>
-            <div style={{ fontSize: 56, marginBottom: 12 }}>🏅</div>
-            <h2 style={{ fontSize: 20, fontWeight: 800, color: "var(--text)", marginBottom: 8 }}>
+            <div className="badge-award-art">🏅</div>
+            <h2 style={{ fontSize: 20, fontWeight: 800, color: "var(--text)" }}>
               {t("garden_badge_title", lang)}
             </h2>
-            <div style={{ padding: "12px 16px", background: "rgba(232,197,71,0.1)", borderRadius: 14, border: "1px solid rgba(232,197,71,0.3)", marginBottom: 8 }}>
+            <div className="badge-award-message" style={{ background: "rgba(232,197,71,0.1)", borderRadius: 14, border: "1px solid rgba(232,197,71,0.3)" }}>
               <p style={{ fontSize: 14, fontWeight: 700, color: "rgba(232,197,71,0.95)", marginBottom: 4 }}>
-                {badge.name} — {t(badge.descKey, lang)}
+                {fruitName === badge.name ? fruitName : `${badge.name} — ${fruitName}`}
               </p>
-              <p style={{ fontSize: 12, color: "var(--text2)", lineHeight: 1.6, whiteSpace: "pre-line" }}>
-                {t("garden_badge_100days", lang, { n: streakDays, fruit: t(badge.descKey, lang) })}
+              <p style={{ fontSize: 12, color: "var(--text2)", whiteSpace: "pre-line" }}>
+                {t("garden_badge_100days", lang, { n: streakDays })}
               </p>
             </div>
-            <p style={{ fontSize: 11, color: "var(--text3)", marginBottom: 16 }}>
+            <p style={{ fontSize: 11, color: "var(--text3)" }}>
               {t("garden_badge_profile", lang)}
             </p>
           </>
