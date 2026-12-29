@@ -1,5 +1,7 @@
 "use client";
 import { useState, useRef } from "react";
+import SignupEmailWait from "@/components/SignupEmailWait";
+import { rememberSignup, signupMailRedirect } from "@/lib/accountMail";
 import { authErrorNotice } from "@/lib/authErrorCopy";
 import { startAuthObservation, observeAuthRequest, observeOAuthRequest } from "@/lib/authObservation";
 import type { ObservationFlow } from "@/lib/appObservation";
@@ -39,6 +41,7 @@ export default function SignupPage() {
   const [nickname, setNickname] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [pending, setPending] = useState<{ address: string; sentAt: number } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const passwordRequestBusy = useRef(false);
@@ -92,26 +95,42 @@ export default function SignupPage() {
     if (copied) setLinkCopied(true);
   }
 
-  async function handleSignup() {
-    if (!nickname || !email || !password || passwordRequestBusy.current || oauthLoading !== null) return;
+  async function handleSignup(nextAddress = email) {
+    const address = nextAddress.trim();
+    if (!nickname || !address || !password || passwordRequestBusy.current || oauthLoading !== null) return;
     const observation = startObservation("signup", password.length < 6 ? "signup_pw_error" : "signup_error");
     if (password.length < 6) { setError(t("signup_pw_error", lang)); return; }
     passwordRequestBusy.current = true;
     setLoading(true); setError("");
     try {
-    const supabase = createClient();
-    // 언어 설정도 함께 저장
-    const defaultTranslationId = saveLangLocally(lang);
-    const { data, error } = await observeAuthRequest(observation, () => supabase.auth.signUp({
-      email,
-      password,
-      options: { data: { name: nickname, preferred_language: lang, preferred_translation: defaultTranslationId } },
-    }));
-    if (error) { const notice = authErrorNotice(error, lang); noticeKey.current = notice.key; setError(notice.text); return; }
-    if (data.user) {
-      await setPreferredLang(lang);
-    }
-    router.push(getSafeRedirectFromLocation()); router.refresh();
+      const supabase = createClient();
+      const defaultTranslationId = saveLangLocally(lang);
+      const { data, error } = await observeAuthRequest(observation, () => supabase.auth.signUp({
+        email: address,
+        password,
+        options: {
+          emailRedirectTo: signupMailRedirect(lang),
+          data: { name: nickname, preferred_language: lang, preferred_translation: defaultTranslationId },
+        },
+      }));
+      if (error) throw error;
+      if (!data.session) {
+        if (!data.user?.id) throw new Error("Missing signup response");
+        // Supabase can mask duplicate signups with a placeholder identity.
+        if (data.user.identities?.length === 0) {
+          const notice = authErrorNotice({ code: "user_already_exists" }, lang);
+          noticeKey.current = notice.key;
+          setError(notice.text);
+          return;
+        }
+        rememberSignup(data.user.id, getSafeRedirectFromLocation());
+        setEmail(address);
+        setPending({ address, sentAt: Date.now() });
+        return;
+      }
+      // Preserve the immediate-session path while Confirm email is still off.
+      if (data.user) await setPreferredLang(lang);
+      router.push(getSafeRedirectFromLocation()); router.refresh();
     } catch (failure) {
       const notice = authErrorNotice(failure, lang);
       noticeKey.current = notice.key;
@@ -121,6 +140,10 @@ export default function SignupPage() {
       setLoading(false);
     }
   }
+
+  if (pending) return <SignupEmailWait key={pending.address} email={pending.address} sentAt={pending.sentAt}
+    lang={lang} onLanguage={setSelectedLang} onBack={() => setPending(null)} onChange={handleSignup}
+    loginPath={withRedirect("/login")} saving={loading} error={error} clearError={() => setError("")}/>;
 
   return (
     <div className="roots-auth-phase2g" style={{ minHeight: "100vh", background: "var(--auth-page-surface)", padding: "72px 24px 40px", position: "relative" }}>
@@ -187,7 +210,7 @@ export default function SignupPage() {
           <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder={t("auth_password_placeholder", lang)} className="input-field" />
         </div>
         {error && <ObservedAuthMessage flow={noticeFlow.current} messageKey={noticeKey.current} style={{ color: "var(--auth-danger-text)", fontSize: 12 }}>{error}</ObservedAuthMessage>}
-        <button onClick={handleSignup} disabled={loading || !nickname || !email || !password} className="btn-primary" style={{ marginTop: 8 }}>
+        <button onClick={() => void handleSignup()} disabled={loading || !nickname || !email || !password} className="btn-primary" style={{ marginTop: 8 }}>
           {loading ? <><Loader2 size={18} className="spin" />{t("signup_loading", lang)}</> : t("signup_btn", lang)}
         </button>
         <nav aria-label={t("profile_legal_links_aria", lang)} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 2 }}>

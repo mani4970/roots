@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect, useRef, useCallback, type ChangeEvent } from "react";
+import { LoginResend } from "@/components/AccountMailPanel";
 import { authErrorNotice } from "@/lib/authErrorCopy";
 import { startAuthObservation, observeAuthRequest, observeOAuthRequest } from "@/lib/authObservation";
 import type { ObservationFlow } from "@/lib/appObservation";
@@ -79,6 +80,7 @@ export default function LoginPage() {
     noticeKey.current = key;
     return flow;
   }
+  const [unconfirmed, setUnconfirmed] = useState("");
   const [resetMessage, setResetMessage] = useState("");
   const [showLangPicker, setShowLangPicker] = useState(false);
   const [showBrowserGuide, setShowBrowserGuide] = useState(false);
@@ -122,7 +124,13 @@ export default function LoginPage() {
     try {
     const supabase = createClient();
     const { error } = await observeAuthRequest(observation, () => supabase.auth.signInWithPassword({ email: loginEmail, password: loginPassword }));
-    if (error) { const notice = authErrorNotice(error, lang); noticeKey.current = notice.key; setError(notice.text); return; }
+    if (error) {
+      const notice = authErrorNotice(error, lang);
+      noticeKey.current = notice.key;
+      if (error.code === "email_not_confirmed") setUnconfirmed(loginEmail.trim());
+      setError(notice.text);
+      return;
+    }
     await setPreferredLang(lang);
     if (
       document.documentElement.dataset.nativePlatform === "ios" &&
@@ -265,7 +273,7 @@ export default function LoginPage() {
         <div style={{ marginBottom: 10 }}>
           <label style={{ color: "var(--text3)", fontSize: 12, display: "block", marginBottom: 6 }}>{t("login_email_label", lang)}</label>
           <input
-            ref={emailField} type="email"
+            ref={emailField} type="email" onInputCapture={() => { if (unconfirmed) setUnconfirmed(""); }}
             {...(macInputProps ?? { value: email, onChange: (e: ChangeEvent<HTMLInputElement>) => setEmail(e.currentTarget.value) })}
             onClick={startMacInputCheck}
             placeholder={t("auth_email_placeholder", lang)} className="input-field" style={{ fontSize: 16 }}
@@ -307,6 +315,8 @@ export default function LoginPage() {
         </div>
 
         {error && <ObservedAuthMessage flow={noticeFlow.current} messageKey={noticeKey.current} role="alert" style={{ color: "var(--auth-danger-text)", fontSize: 12, textAlign: "center", lineHeight: 1.55, marginBottom: 12 }}>{error}</ObservedAuthMessage>}
+        {error && noticeKey.current === "auth_email_pending" && unconfirmed &&
+          <LoginResend key={unconfirmed} email={unconfirmed} lang={lang}/>}
         {resetMessage && <ObservedAuthMessage flow={noticeFlow.current} messageKey={noticeKey.current} role="status" aria-live="polite" style={{ color: "var(--auth-success-text)", fontSize: 12, textAlign: "center", lineHeight: 1.55, marginBottom: 12 }}>{resetMessage}</ObservedAuthMessage>}
 
         <button onClick={handleLogin} disabled={loading || resetLoading || !fieldsReady} className="btn-primary">
