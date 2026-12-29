@@ -14,7 +14,6 @@ type ReminderOptions = {
   hasUnopened: boolean;
   ready: boolean;
   blocked: boolean;
-  welcomeBack: boolean;
 };
 
 // Retain actual presentations through remounts even in restricted WebViews.
@@ -64,15 +63,14 @@ function onScreen(content: HTMLDivElement | null) {
     && dialog.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
 }
 
-export function useAdventGiftReminder({ userId, date, visit, hasUnopened, ready, blocked, welcomeBack }: ReminderOptions) {
+export function useAdventGiftReminder({ userId, date, visit, hasUnopened, ready, blocked }: ReminderOptions) {
   const visitKey = userId && getAdventSeason(date) === "open" ? `${userId}:${date}:${visit}` : "";
   const campaignKey = `advent_2026_unopened_${date}`;
   const localKey = userId && visitKey ? getUserCampaignLocalStorageKey(campaignKey, userId) : "";
   const reminderRef = useRef<HTMLDivElement>(null);
   const skipped = useRef("");
-  const afterWelcome = useRef("");
   const [shown, setShown] = useState<{ visit: string; deadline: number } | null>(null);
-  const visible = !!visitKey && shown?.visit === visitKey && ready && hasUnopened && !blocked && !welcomeBack;
+  const visible = !!visitKey && shown?.visit === visitKey && ready && hasUnopened && !blocked;
 
   useEffect(() => {
     if (!userId || !localKey) return;
@@ -86,14 +84,8 @@ export function useAdventGiftReminder({ userId, date, visit, hasUnopened, ready,
     if (visible) return;
     setShown(null);
     if (!userId || !visitKey) return;
-    if (welcomeBack) {
-      // The welcome and any higher-priority rewards finish before the reminder.
-      afterWelcome.current = visitKey;
-      skipped.current = "";
-      return;
-    }
     if (blocked) {
-      if (afterWelcome.current !== visitKey) skipped.current = visitKey;
+      skipped.current = visitKey;
       return;
     }
     if (!ready || !hasUnopened || skipped.current === visitKey || receipt(localKey)) return;
@@ -103,20 +95,9 @@ export function useAdventGiftReminder({ userId, date, visit, hasUnopened, ready,
       && getLocalDateString() === date && !receipt(localKey);
     const occupied = () => document.querySelector('[role="dialog"][aria-modal="true"], .home-received-gift-backdrop');
     let timer: number;
-    let observer: MutationObserver | undefined;
-    function waitForDialog() {
-      if (afterWelcome.current !== visitKey || observer) return;
-      observer = new MutationObserver(() => {
-        if (occupied()) return;
-        observer?.disconnect();
-        observer = undefined;
-        timer = window.setTimeout(() => reserve(false), 350);
-      });
-      observer.observe(document.body, { childList: true, subtree: true });
-    }
     async function reserve(retried: boolean) {
       if (!available()) return;
-      if (occupied()) { waitForDialog(); return; }
+      if (occupied()) return;
       // SQL 200 holds a short, expiring slot across devices. No seen record yet.
       const started = Date.now();
       const timeout = window.setTimeout(() => controller.abort(), 5_000);
@@ -131,7 +112,7 @@ export function useAdventGiftReminder({ userId, date, visit, hasUnopened, ready,
         } else if (data === "busy" && !retried) {
           timer = window.setTimeout(() => reserve(true), 12_100);
         } else if (data === "reserved" && Date.now() - started < 5_000) {
-          if (occupied()) { waitForDialog(); return; }
+          if (occupied()) return;
           setShown({ visit: visitKey, deadline: started + 6_000 });
         }
       } catch {
@@ -143,10 +124,9 @@ export function useAdventGiftReminder({ userId, date, visit, hasUnopened, ready,
     timer = window.setTimeout(() => reserve(false), 350);
     return () => {
       window.clearTimeout(timer);
-      observer?.disconnect();
       controller.abort();
     };
-  }, [userId, date, visitKey, localKey, hasUnopened, ready, blocked, welcomeBack, visible]);
+  }, [userId, date, visitKey, localKey, hasUnopened, ready, blocked, visible]);
 
   useEffect(() => {
     if (!visible || !shown || !userId) return;

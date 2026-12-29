@@ -25,7 +25,7 @@ const server = () => ({ receipts: new Set(), leases: new Map(), now: 0 });
 function device(db = server(), local = new Map()) {
   const timers = new Map(), frames = new Map(), hooks = [], events = new Map();
   let cursor, effects, id = 0;
-  const options = { userId: USER, date: today, visit: 0, ready: true, blocked: false, welcomeBack: false, hasUnopened: true };
+  const options = { userId: USER, date: today, visit: 0, ready: true, blocked: false, hasUnopened: true };
   const env = { db, local, calls: [], date: today, covered: false, mounted: true, failure: "", onRequest: null };
   const dialog = {
     getBoundingClientRect: () => ({ left: 10, top: 10, width: 300, height: 360 }),
@@ -129,18 +129,17 @@ function untouched(d) {
 }
 
 async function run() {
-  const welcome = device();
-  assert.equal(await welcome.enter({ welcomeBack: true, ready: false, blocked: true }), false);
-  assert.equal(await welcome.enter({ welcomeBack: false, blocked: true }), false);
-  assert.equal(welcome.calls.length, 0);
-  assert.equal(await welcome.enter({ ready: true, blocked: false }), true);
-  untouched(welcome);
-  await welcome.paint(1);
-  untouched(welcome);
-  await welcome.paint(1);
-  assert.equal(welcome.local.get(localKey), "true");
-  assert.deepEqual([...welcome.db.receipts], [USER + ":" + campaign]);
-  const [{ row: request }, { url, init, row }] = welcome.calls;
+  const reminder = device();
+  assert.equal(await reminder.enter({ ready: false }), false);
+  assert.equal(reminder.calls.length, 0);
+  assert.equal(await reminder.enter({ ready: true }), true);
+  untouched(reminder);
+  await reminder.paint(1);
+  untouched(reminder);
+  await reminder.paint(1);
+  assert.equal(reminder.local.get(localKey), "true");
+  assert.deepEqual([...reminder.db.receipts], [USER + ":" + campaign]);
+  const [{ row: request }, { url, init, row }] = reminder.calls;
   assert.equal(request.p_expected_user_id, USER);
   assert.equal(request.p_local_date, today);
   assert.equal(request.p_utc_offset_minutes, new Date().getTimezoneOffset());
@@ -149,14 +148,14 @@ async function run() {
   assert.equal(init.method, "POST");
   assert.equal(url.searchParams.get("on_conflict"), "user_id,campaign_key");
   assert.match(new Headers(init.headers).get("prefer"), /resolution=ignore-duplicates/);
-  welcome.render().dismiss();
-  assert.equal(await welcome.enter({ visit: 1 }), false);
-  assert.equal(welcome.calls.length, 2);
-  assert.equal(await device(welcome.db).enter(), false);
-  assert.equal(await welcome.enter({ userId: "another-account" }), true);
-  welcome.date = "2026-12-18";
-  welcome.db.now += 86_400_000;
-  assert.equal(await welcome.enter({ date: welcome.date, userId: USER }), true);
+  reminder.render().dismiss();
+  assert.equal(await reminder.enter({ visit: 1 }), false);
+  assert.equal(reminder.calls.length, 2);
+  assert.equal(await device(reminder.db).enter(), false);
+  assert.equal(await reminder.enter({ userId: "another-account" }), true);
+  reminder.date = "2026-12-18";
+  reminder.db.now += 86_400_000;
+  assert.equal(await reminder.enter({ date: reminder.date, userId: USER }), true);
 
   for (const [date, eligible] of [["2026-11-30", false], ["2026-12-01", true],
     ["2026-12-24", true], ["2026-12-25", false], ["2027-12-17", false]]) {
@@ -165,7 +164,7 @@ async function run() {
     assert.equal(d.calls.length, Number(eligible));
     untouched(d);
   }
-  for (const options of [{ userId: null }, { ready: false }, { hasUnopened: false }, { blocked: true }, { welcomeBack: true }]) {
+  for (const options of [{ userId: null }, { ready: false }, { hasUnopened: false }, { blocked: true }]) {
     const d = device();
     assert.equal(await d.enter(options), false);
     assert.equal(d.calls.length, 0);
@@ -239,6 +238,6 @@ async function run() {
   await failed.online();
   assert.equal(failed.db.receipts.size, 1);
   assert.equal(failed.local.get(localKey), "true");
-  console.log("PASS Advent reminder: welcome handoff, painted frames, account/day, competing devices, expiry, interruptions and retry. Offline.");
+  console.log("PASS Advent reminder: readiness, painted frames, account/day, competing devices, expiry, interruptions and retry. Offline.");
 }
 run().catch(error => { console.error(error); process.exitCode = 1; });

@@ -77,11 +77,11 @@ function tscheck() {
   console.log('TypeScript project settings: PASS');
 }
 
-// Exercise the actual Home expressions with a returning user and pending rewards.
+// Exercise the actual Home expressions with pending rewards and notices.
 function checkHomeQueue() {
   const page = ts.createSourceFile('page.tsx', read('app/page.tsx'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const names = ['deferCampaignsForVerse', 'deferHomePopups', 'rewardDialogBlocked',
-    'visibleWelcomeBack', 'visibleCompanionAcceptanceNotice', 'canShowProgressPopups',
+    'visibleCompanionAcceptanceNotice', 'canShowProgressPopups',
     'visibleYearVerse', 'monthlyBadgeAwardPopupBlocked', 'visibleMonthlyBadgeAward', 'personalNoticeEligible'];
   const expressions = new Map();
   function visit(node) {
@@ -98,7 +98,7 @@ function checkHomeQueue() {
     openingChallengeProfile: false, openingPersonalChallengeProfile: false, openingYearVerseProfile: false,
     challengeRewardActionInFlightRef: { current: false }, handlingCompanionAcceptanceNotice: false,
     showRootsMan: false, verseMapFinished: false, monthlyBadgeAward: {},
-    christmas: { pending: false }, showWelcomeBack: false, requiredUpdatePrompt: null,
+    christmas: { pending: false }, requiredUpdatePrompt: null,
     companionAcceptanceCheckReady: true, companionAcceptanceNotice: null, companionNoticeGateReady: true,
     isDirectRewardHome: false, isGiftNotificationHome: false, rewardPresentationsReady: true,
     profile: { id: 'a' }, verifiedHomeWalletUser: { current: 'a' }, homeRevealed: true,
@@ -124,11 +124,10 @@ function checkHomeQueue() {
   check({ homePanelOpen: true }, [false, false]);
   check({ effectiveUpdatePrompt: { mandatory: false } }, [true, false]);
   check({ handlingCompanionAcceptanceNotice: true }, [false, false]);
-  const returning = { showWelcomeBack: true, rewardCampaignPopupBlocked: true };
+  const queuedRewards = { rewardCampaignPopupBlocked: true };
   for (const yearVerse of [{ checking: true }, { offered: true }, { active: true }]) {
-    const state = evaluate({ ...returning, yearVerse });
+    const state = evaluate({ ...queuedRewards, yearVerse });
     assert.equal(!!state.visibleYearVerse, !yearVerse.checking);
-    assert.equal(state.visibleWelcomeBack, false);
     assert.equal(state.visibleMonthlyBadgeAward, false);
     assert.equal(evaluate({ yearVerse }).canShowProgressPopups, false);
     assert.equal(evaluate({ yearVerse, companionAcceptanceNotice: {} }).visibleCompanionAcceptanceNotice, false);
@@ -137,12 +136,12 @@ function checkHomeQueue() {
   }
   // Claimed, dismissed, failed and out-of-season reads all release the same queue.
   const released = { yearVerse: { checking: false, offered: false, active: false } };
-  assert.equal(evaluate({ ...returning, ...released }).visibleWelcomeBack, true);
-  check({ ...returning, ...released }, [false, false]);
+  assert.equal(evaluate({ ...released, companionAcceptanceNotice: {} }).visibleCompanionAcceptanceNotice, true);
+  check({ ...queuedRewards, ...released }, [false, false]);
   check(released, [false, true]);
   assert.equal(evaluate(released).canShowProgressPopups, true);
   assert.equal(evaluate(released).personalNoticeEligible, true);
-  console.log('New Year first, returning visits, queued notices, reward animation and profile hand-off: PASS');
+  console.log('New Year first, queued rewards and notices, reward animation and profile hand-off: PASS');
 }
 
 async function run() {

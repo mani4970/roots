@@ -560,17 +560,6 @@ export const T = {
   onboarding_start: { ko: "시작하기", de: "Loslegen", en: "Start", fr: "Commencer", es: "Comenzar" },
   onboarding_skip: { ko: "건너뛰기", de: "Überspringen", en: "Skip", fr: "Passer", es: "Omitir" },
 
-  // ── 복귀 팝업 ──
-  welcome_back_btn: { ko: "오늘 말씀 묵상 시작하기", de: "Heutige Stille Zeit beginnen", en: "Start today's Bible Reflection", fr: "Commencer la méditation biblique du jour", es: "Comenzar la meditación bíblica de hoy" },
-  welcome_back_fixed_title: { ko: "다시 돌아왔군요! 축복해요! 🤍", de: "Sie sind zurück! Segen für Sie! 🤍", en: "You're back! Blessings! 🤍", fr: "Vous êtes de retour ! Soyez béni(e) ! 🤍", es: "¡Qué alegría tenerte de vuelta! ¡Bendiciones! 🤍" },
-  welcome_back_fixed_sub: { ko: "하나님과 매일 동행하며,\n말씀에 깊게 뿌리내려봐요.", de: "Gehen Sie jeden Tag mit Gott,\nund verwurzeln Sie sich tief in seinem Wort.", en: "Walk with God every day,\nand root yourself deeply in His Word.", fr: "Marchez chaque jour avec Dieu,\net enracinez-vous profondément dans sa Parole.", es: "Camina cada día con Dios\ny echa raíces profundas en su Palabra." },
-  welcome_back_30_title: { ko: "오랜만이에요!", de: "Lang nicht gesehen!", en: "Long time no see!", fr: "Ça fait longtemps !", es: "¡Cuánto tiempo!" },
-  welcome_back_30_sub: { ko: "말씀이 기다리고 있었어요.\n오늘 다시 뿌리를 내려봐요.", de: "Das Wort hat auf Sie gewartet.\nKommen Sie zurück und wachsen Sie wieder.", en: "The Word has been waiting.\nCome back and keep growing!", fr: "La Parole vous attendait.\nRevenez et continuez à grandir !", es: "La Palabra te estaba esperando.\nVuelve a echar raíces hoy." },
-  welcome_back_n_title: { ko: "{n}일 만이에요!", de: "{n} Tage später!", en: "It's been {n} days!", fr: "Cela fait {n} jours !", es: "¡Han pasado {n} días!" },
-  welcome_back_14_sub: { ko: "괜찮아요, 언제든 돌아오면 돼요.\n오늘부터 다시 함께 자라요!", de: "Kein Problem, Sie können immer zurückkommen.\nFangen wir heute wieder an!", en: "No problem, you can always come back.\nLet's start fresh today!", fr: "Pas de problème, vous pouvez toujours revenir.\nRecommençons aujourd’hui !", es: "No pasa nada, siempre puedes volver.\n¡Volvamos a crecer juntos desde hoy!" },
-  welcome_back_7_sub: { ko: "나무가 당신을 기다리고 있었어요.\n오늘 말씀 묵상으로 다시 말씀에 뿌리내려봐요.", de: "Ihr Baum hat auf Sie gewartet.\nSchlagen Sie heute durch die Stille Zeit wieder Wurzeln im Wort.", en: "Your tree has been waiting.\nRoot yourself in the Word again through Bible Reflection today.", fr: "Votre arbre vous attendait.\nEnracinez-vous de nouveau dans la Parole par la méditation biblique aujourd’hui.", es: "Tu árbol te estaba esperando.\nVuelve hoy a echar raíces en la Palabra con una meditación bíblica." },
-  welcome_back_1_sub: { ko: "괜찮아요! 오늘 다시 시작해봐요.\n조금씩 꾸준히가 중요해요 ", de: "Kein Problem! Fangen wir heute neu an.\nKleine Schritte zählen ", en: "No problem! Let's start fresh.\nSmall steps count too!", fr: "Pas de problème ! Recommençons aujourd’hui.\nLes petits pas comptent aussi !", es: "¡No pasa nada! Comencemos de nuevo hoy.\nLo importante es avanzar poco a poco y con constancia " },
-
   // ── 가든 팝업 ──
   garden_check_btn: { ko: "정원 확인하러 가기 ",     de: "Garten ansehen ", en: "Check garden ", fr: "Voir le jardin ", es: "Ver el jardín " },
   badge_check_btn: { ko: "할렐루야! 🙌",              de: "Halleluja! 🙌", en: "Hallelujah! 🙌", fr: "Alléluia ! 🙌", es: "¡Aleluya! 🙌" },

@@ -227,7 +227,6 @@ for (const [key, fragments] of [
   ["qt_mode_6step", ["6단계 말씀 묵상", "Stille Zeit in 6 Schritten", "6-Step Bible Reflection", "Méditation biblique en 6 étapes"]],
   ["qt_mode_sunday", ["주일예배 말씀 묵상", "Stille Zeit zum Sonntagsgottesdienst", "Sunday Worship Bible Reflection", "Méditation biblique du culte dominical"]],
   ["qt_mode_free", ["자유형식 말씀 묵상", "Freie Stille Zeit", "Free-form Bible Reflection", "Méditation biblique libre"]],
-  ["welcome_back_btn", ["오늘 말씀 묵상 시작하기", "Heutige Stille Zeit beginnen", "Start today's Bible Reflection", "Commencer la méditation biblique du jour"]],
   ["home_next_step_draft_title", ["작성 중인 말씀 묵상", "begonnene Stille Zeit", "Bible Reflection in progress", "méditation biblique est en cours"]],
   ["home_qt_today_title", ["오늘의 말씀 묵상", "Heutige Stille Zeit", "Today’s Bible Reflection", "Méditation biblique du jour", "Meditación bíblica de hoy"]],
   ["home_routine_qt", ['ko: "말씀 묵상"', 'de: "Stille Zeit"', 'en: "Bible Reflection"', 'fr: "Méditation biblique"', 'es: "Devocional bíblico"']],

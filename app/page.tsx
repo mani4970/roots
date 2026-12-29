@@ -11,7 +11,6 @@ import ConfettiBurst from "@/components/ConfettiBurst";
 import Onboarding from "@/components/Onboarding";
 import RootsManPopup from "@/components/RootsManPopup";
 import AvatarChoiceModal from "@/components/AvatarChoiceModal";
-import WelcomeBackPopup from "@/components/WelcomeBackPopup";
 import LanguagePicker from "@/components/LanguagePicker";
 import NotificationSettingsModal from "@/components/NotificationSettingsModal";
 import GardenUpdatePopup from "@/components/GardenUpdatePopup";
@@ -320,9 +319,6 @@ export default function HomePage() {
   const [gardenPopup, setGardenPopup] = useState<{show:boolean; type:"garden"|"badge"; badgeIndex:number; badgeKey?:string; stageKey?:string; receipt?:RewardPresentationReceipt}>({
     show: false, type: "garden", badgeIndex: 0,
   });
-  const [showWelcomeBack, setShowWelcomeBack] = useState(false);
-  const [welcomeBackDays, setWelcomeBackDays] = useState(0);
-  const [welcomeBackStorageKey, setWelcomeBackStorageKey] = useState<string | null>(null);
   const lang = useLang();
   const [showLangPicker, setShowLangPicker] = useState(false);
   const [showFirstLangPicker, setShowFirstLangPicker] = useState(false);
@@ -793,17 +789,14 @@ export default function HomePage() {
   // the existing order and acknowledge each popup only when actually shown.
   // General Home notices retain their existing sequence. A completed reflection
   // gets its own visit: ordinary notices stay unseen until the next Home entry.
-  const visibleWelcomeBack = generalHomePopupsAllowed && homePopupsReady && showWelcomeBack
-    && !effectiveUpdatePrompt?.mandatory && !deferHomePopups;
   const visibleRequiredUpdatePrompt = homePopupsReady && effectiveUpdatePrompt
-    && (effectiveUpdatePrompt.mandatory || (!showWelcomeBack && !deferHomePopups))
+    && (effectiveUpdatePrompt.mandatory || !deferHomePopups)
     ? effectiveUpdatePrompt : null;
   const visibleCompanionAcceptanceNotice = generalHomePopupsAllowed && homePopupsReady
     && companionAcceptanceCheckReady
     && !!companionAcceptanceNotice
     && !handlingCompanionAcceptanceNotice
     && !requiredUpdatePrompt
-    && !showWelcomeBack
     && !deferHomePopups;
   const canShowProgressPopups = homePopupsReady
     && !isDirectRewardHome
@@ -812,8 +805,7 @@ export default function HomePage() {
     && companionNoticeGateReady
     && !companionAcceptanceNotice
     && !handlingCompanionAcceptanceNotice
-    && !rewardDialogBlocked
-    && !showWelcomeBack;
+    && !rewardDialogBlocked;
   const visibleBadgePopup = canShowProgressPopups ? badgePopup : null;
   const showGardenUpdatePopup = canShowProgressPopups && gardenPopup.show
     && !badgePopup && !rewardMapNotice && !showRootsManPopup;
@@ -1202,20 +1194,6 @@ export default function HomePage() {
       setTodayDone({ qt: !!confirmedQtRecordId, prayerDate: "" });
 
       const lastCheckin = p.last_checkin ? String(p.last_checkin).slice(0, 10) : null;
-      setShowWelcomeBack(false);
-      if (!entry.postReflection && !entry.giftIntent && lastCheckin) {
-        const lastDate = parseLocalDateString(lastCheckin);
-        lastDate.setHours(0, 0, 0, 0);
-        const todayDate = new Date(); todayDate.setHours(0, 0, 0, 0);
-        const diffDays = Math.floor((todayDate.getTime() - lastDate.getTime()) / 86400000);
-        const missedDays = Math.max(0, diffDays - 1);
-        const welcomeKey = `welcome_back_${today}`;
-        if (missedDays >= 1 && !storageGet(welcomeKey)) {
-          setWelcomeBackStorageKey(welcomeKey);
-          setWelcomeBackDays(missedDays);
-          setShowWelcomeBack(true);
-        }
-      }
       const completionWateringKey = getScopedStorageKey(QT_COMPLETION_WATERING_KEY_PREFIX, user.id, today);
       const legacyCompletionWateringKey = getLegacyStorageKey(QT_COMPLETION_WATERING_KEY_PREFIX, today);
       const celebratedKey = getScopedStorageKey(CELEBRATED_KEY_PREFIX, user.id, today);
@@ -1718,16 +1696,6 @@ export default function HomePage() {
     acknowledgeRewardReceipt(requestedAction);
   }
 
-  useEffect(() => {
-    if (januaryEntryActive || !visibleWelcomeBack || !welcomeBackStorageKey) return;
-    const markWelcomeShown = () => {
-      if (document.visibilityState === "visible") storageSet(welcomeBackStorageKey, "true");
-    };
-    markWelcomeShown();
-    document.addEventListener("visibilitychange", markWelcomeShown);
-    return () => document.removeEventListener("visibilitychange", markWelcomeShown);
-  }, [januaryEntryActive, visibleWelcomeBack, welcomeBackStorageKey]);
-
   // Check only plausible milestones, off the save path. A stale local hint
   // cannot award a badge: the server checks the owner's committed records.
   const faithDays = Number(profile?.streak_days ?? 0);
@@ -1860,7 +1828,7 @@ export default function HomePage() {
   useEffect(() => {
     // A gift push and a confirmed direct animation each own one visit. Any
     // late receipts stay unclaimed until the next ordinary Home.
-    if (januaryEntryActive || isDirectRewardHome || isGiftNotificationHome || !rewardPresentationsReady || loading || homeLoadFailed || rewardDialogBlocked || showWelcomeBack || !profile || showRootsManPopup || rewardMapNotice || progressUpdateInFlightRef.current) return;
+    if (januaryEntryActive || isDirectRewardHome || isGiftNotificationHome || !rewardPresentationsReady || loading || homeLoadFailed || rewardDialogBlocked || !profile || showRootsManPopup || rewardMapNotice || progressUpdateInFlightRef.current) return;
     if (openingPersonalChallengeProfile) return;
     if (showNextProgressPopup() || badgePopup || gardenPopup.show) return;
     if (wordCheckPending) return;
@@ -1882,7 +1850,7 @@ export default function HomePage() {
       openRootsManExperience();
       return;
     }
-  }, [januaryEntryActive, isDirectRewardHome, isGiftNotificationHome, rewardPresentationsReady, activityPresentationsReady, activityBadgeRecoveryPending, loading, homeLoadFailed, rewardDialogBlocked, showWelcomeBack, profile, badgePopup, gardenPopup.show, rewardMapNotice, showRootsManPopup, showRootsMan, pendingActivityBadgeCount, queuedActivityBadges, wordCheckPending, openingPersonalChallengeProfile, deferPersonalBadge, rootsManRequestToken]);
+  }, [januaryEntryActive, isDirectRewardHome, isGiftNotificationHome, rewardPresentationsReady, activityPresentationsReady, activityBadgeRecoveryPending, loading, homeLoadFailed, rewardDialogBlocked, profile, badgePopup, gardenPopup.show, rewardMapNotice, showRootsManPopup, showRootsMan, pendingActivityBadgeCount, queuedActivityBadges, wordCheckPending, openingPersonalChallengeProfile, deferPersonalBadge, rootsManRequestToken]);
 
   function openRootsManExperience() {
     setShowRootsMan(false);
@@ -1939,14 +1907,6 @@ export default function HomePage() {
     }
     setGardenPopup(previous => ({ ...previous, show: false }));
     gardenTopRef_scroll();
-  }
-
-  function closeWelcomeBack(action: "close" | "back" = "close") {
-    if (!visibleWelcomeBack) return;
-    // A fast dismissal can precede the visibility effect.
-    if (welcomeBackStorageKey) storageSet(welcomeBackStorageKey, "true");
-    acknowledgeObservedPopup(profile?.id, "welcome_back", action);
-    setShowWelcomeBack(false);
   }
 
   function openRequiredUpdate() {
@@ -2215,7 +2175,6 @@ export default function HomePage() {
     showFirstLangPicker ||
     showOnboarding ||
     !!effectiveUpdatePrompt ||
-    showWelcomeBack ||
     !!badgePopup ||
     gardenPopup.show ||
     !!rewardMapNotice ||
@@ -2250,7 +2209,6 @@ export default function HomePage() {
     showFirstLangPicker ||
     showOnboarding ||
     !!effectiveUpdatePrompt ||
-    showWelcomeBack ||
     !!badgePopup ||
     gardenPopup.show ||
     !!rewardMapNotice ||
@@ -2336,7 +2294,7 @@ export default function HomePage() {
 
   // Only an actual dialog may bypass the map loader. A queued optional
   // update must not hold up the very animation it is waiting for.
-  const otherHomePopupOpen = homeDialogBlocked || !!visibleRequiredUpdatePrompt || visibleWelcomeBack
+  const otherHomePopupOpen = homeDialogBlocked || !!visibleRequiredUpdatePrompt
     || visibleCompanionAcceptanceNotice || !!visibleBadgePopup || showGardenUpdatePopup || !!visibleRewardMapNotice
     || visibleRootsManPopup || visibleAvatarChoiceModal || visibleMonthlyBadgeAward
     || !!visibleChallengeReward || !!visiblePersonalChallengeReward || visiblePersonalChallengeAnnouncement
@@ -2346,7 +2304,6 @@ export default function HomePage() {
     date: challengeLocalDate, visit: advent.reminderVisit, hasUnopened: advent.hasUnopened,
     ready: activityPresentationsReady && advent.reminderReady && adventNoticeReady
       && (!messengerShareAnnouncementEligible || messengerCheckedFor === profile?.id),
-    welcomeBack: visibleWelcomeBack,
     blocked: otherHomePopupOpen,
   });
   const adventFinish = useAdventFinish2026(
@@ -2365,10 +2322,6 @@ export default function HomePage() {
     }
     // The card's HomeHubDialog owns Back, including while its claim is saving.
     if (visibleYearVerse) return false;
-    if (visibleWelcomeBack) {
-      closeWelcomeBack("back");
-      return true;
-    }
     if (visibleCompanionAcceptanceNotice) {
       void completeCompanionAcceptanceNotice(false);
       return true;
@@ -2901,14 +2854,6 @@ export default function HomePage() {
         onConfirm={() => {
           void completeChallengeReward(true);
         }}
-      />
-      </ObservationPopup>
-
-      <ObservationPopup className="home-entry-popup" userId={profile?.id} kind="welcome_back" queued={showWelcomeBack}>
-      <WelcomeBackPopup
-        show={visibleWelcomeBack}
-        daysSince={welcomeBackDays}
-        onClose={() => closeWelcomeBack()}
       />
       </ObservationPopup>
 

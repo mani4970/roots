@@ -198,13 +198,13 @@ function evaluateHomeVisibility(root, overrides = {}) {
   const nodes = homeNodes(root);
   const names = ['isPostReflectionHome', 'isGiftNotificationHome', 'generalHomePopupsAllowed',
     'effectiveUpdatePrompt', 'homePanelOpen', 'homeDialogBlocked', 'deferCampaignsForVerse', 'deferHomePopups', 'rewardDialogBlocked', 'homePopupsReady',
-    'visibleWelcomeBack', 'visibleRequiredUpdatePrompt', 'visibleCompanionAcceptanceNotice',
+    'visibleRequiredUpdatePrompt', 'visibleCompanionAcceptanceNotice',
     'rewardCampaignPopupBlocked', 'homePopupBlocked', 'personalCampaignPopupBlocked', 'adventNoticeReady',
     'otherHomePopupOpen', 'homeShopEntryBlocked', 'priorityEntry', 'showChristmasGreeting'];
   const defaults = {
     profile: { id: 'user-a' }, homeEntry: { userId: 'user-a' },
     yearVerse: { active: false }, openingYearVerseProfile: false, christmas: { pending: false },
-    requiredUpdatePrompt: null, loading: false, homeLoadFailed: false, showWelcomeBack: false,
+    requiredUpdatePrompt: null, loading: false, homeLoadFailed: false,
     companionAcceptanceCheckReady: true, companionAcceptanceNotice: null, handlingCompanionAcceptanceNotice: false,
     rewardPresentationsReady: true, pendingRewardReceiptCount: 0, activityPresentationsReady: true,
     activityBadgeRecoveryPending: false, pendingActivityBadgeCount: 0, companionNoticeGateReady: true,
@@ -367,7 +367,6 @@ function event(key) { return { key, prevented: false, stopped: false, preventDef
     const r = createRuntime(ROOT), hard = androidPrompt(r);
     const show = extra => evaluateHomeVisibility(ROOT, { requiredUpdatePrompt: oldOptional('android'), ...extra });
     assert.deepEqual(show().visibleRequiredUpdatePrompt, oldOptional('android'));
-    assert.equal(show({ showWelcomeBack: true }).visibleRequiredUpdatePrompt, null);
     for (const yearVerse of [{ checking: true }, { offered: true }]) {
       assert.equal(show({ yearVerse }).visibleRequiredUpdatePrompt, null);
       assert.deepEqual(show({ requiredUpdatePrompt: hard, yearVerse }).visibleRequiredUpdatePrompt, hard);
@@ -377,10 +376,9 @@ function event(key) { return { key, prevented: false, stopped: false, preventDef
     assert.equal(show({ showHomeQTChoice: true }).visibleRequiredUpdatePrompt, null);
     assert.equal(show({ homeEntry: { userId: 'user-a', postReflection: true } }).visibleRequiredUpdatePrompt, null);
     assert.equal(show({ homeEntry: { userId: 'user-a', giftIntent: { id: 'gift' } } }).visibleRequiredUpdatePrompt, null);
-    const priority = show({ requiredUpdatePrompt: hard, showWelcomeBack: true, showHomeQTChoice: true,
+    const priority = show({ requiredUpdatePrompt: hard, showHomeQTChoice: true,
       homeEntry: { userId: 'user-a', postReflection: true } });
     assert.deepEqual(priority.visibleRequiredUpdatePrompt, hard);
-    assert.equal(priority.visibleWelcomeBack, false);
     assert.equal(show({ requiredUpdatePrompt: hard, loading: true }).visibleRequiredUpdatePrompt, null);
   });
   await test('Christmas holds notices without bypassing the map loader or blocking mandatory updates', () => {
@@ -391,7 +389,6 @@ function event(key) { return { key, prevented: false, stopped: false, preventDef
     assert.equal(before.showChristmasGreeting, false);
     assert.equal(held({ requiredUpdatePrompt: optional }).visibleRequiredUpdatePrompt, null);
     assert.equal(held({ requiredUpdatePrompt: optional }).showChristmasGreeting, true);
-    assert.equal(held({ showWelcomeBack: true }).visibleWelcomeBack, false);
     assert.equal(held({ companionAcceptanceNotice: {} }).visibleCompanionAcceptanceNotice, false);
     const during = held({});
     assert.equal(during.showChristmasGreeting, true);
@@ -406,7 +403,7 @@ function event(key) { return { key, prevented: false, stopped: false, preventDef
     const after = evaluateHomeVisibility(ROOT);
     assert.equal(after.showChristmasGreeting, false);
     assert.equal(after.adventNoticeReady, true);
-    assert.equal(evaluateHomeVisibility(ROOT, { showWelcomeBack: true }).visibleWelcomeBack, true);
+    assert.equal(evaluateHomeVisibility(ROOT, { companionAcceptanceNotice: {} }).visibleCompanionAcceptanceNotice, true);
   });
   await test('global Android gate stays silent when disabled and hands Home back to its existing queue', async () => {
     const disabled = createRuntime(ROOT, { enableAndroidCampaign: false, pathname: '/community', version: '2.2.4', build: '19' });
