@@ -33,6 +33,7 @@ import { useAdventCalendar } from "@/lib/useAdventCalendar";
 import { useAdventAnnouncement } from "@/lib/useAdventAnnouncement";
 import { useAdventGiftReminder } from "@/lib/useAdventGiftReminder";
 import { useAdventFinish2026 } from "@/lib/useAdventFinish2026";
+import { isYearVerseOpen } from "@/lib/yearVerse2027";
 import { useYearVerse2027 } from "@/lib/useYearVerse2027";
 import CompanionAcceptedPopup from "@/components/CompanionAcceptedPopup";
 import MessengerShareAnnouncementPopup from "@/components/MessengerShareAnnouncementPopup";
@@ -42,6 +43,7 @@ import { beginObservation, observe, observationError } from "@/lib/appObservatio
 import HomeGratitudeDialog from "@/components/HomeGratitudeDialog";
 import { useGratitudeCount } from "@/lib/useGratitudeCount";
 import { useGratitudeEntryPrefetch } from "@/lib/useGratitudeEntryPrefetch";
+import HomeYearVerse from "@/components/HomeYearVerse";
 import HomeDashboardCards from "@/components/HomeDashboardCards";
 import HomeHubDialog from "@/components/HomeHubDialog";
 import HomeRoutineActions from "@/components/HomeRoutineActions";
@@ -3138,6 +3140,14 @@ export default function HomePage() {
               </div>
             )}
           </div>
+
+          {challengeLocalDate.startsWith("2027-") && verifiedHomeWalletUser.current === profile.id
+            && (!isYearVerseOpen(challengeLocalDate) || !generalHomePopupsAllowed || yearVerse.savedClaim) && (
+            <HomeYearVerse key={profile.id} userId={profile.id} lang={lang} claim={yearVerse.savedClaim}
+              onOpen={() => {
+                if (!openingYearVerseProfile) startYearVerseNavigation(() => router.push("/profile?openYearVerseAlbum=2027"));
+              }} />
+          )}
 
           <div style={{ padding: "0 16px 14px" }}>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>

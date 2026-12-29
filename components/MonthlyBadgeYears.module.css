@@ -1,11 +1,53 @@
-.heading {
+.heading,
+.toggle {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
 }
 
-.archive > summary { cursor: pointer; list-style: none; }
-.archive > summary::-webkit-details-marker { display: none; }
-.chevron { flex-shrink: 0; }
-.archive[open] > summary .chevron { transform: rotate(90deg); }
+.count {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--sage-dark);
+  font-weight: 700;
+}
+
+.toggle {
+  width: 100%;
+  min-height: 44px;
+  background: transparent;
+  border: 0;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.toggle[aria-expanded="true"] { color: var(--sage-dark); }
+.toggle:focus-visible { outline: 2px solid var(--sage); outline-offset: -2px; }
+.toggle .count { font-size: 12px; font-weight: 600; }
+.chevron { flex-shrink: 0; color: var(--sage-dark); }
+.toggle[aria-expanded="true"] .chevron { transform: rotate(90deg); }
+.archive + .archive { border-top: 1px solid var(--border); }
+.archive:has(.toggle[aria-expanded="true"]) + .archive { border-top: 0; }
+.panel {
+  background: var(--profile-card-surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 15px 4px;
+  margin-bottom: 4px;
+}
+
+/* Use the locale's month abbreviation only if four long labels would be cramped. */
+.month { container-type: inline-size; }
+.shortMonth { display: none; }
+@container (max-width: 6.7em) {
+  .fullMonth {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .shortMonth { display: inline; }
+}

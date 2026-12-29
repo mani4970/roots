@@ -56,6 +56,8 @@
   background: var(--surface-card);
   color: var(--text);
 }
+.album.single[role="dialog"] { --footer: 22px; }
+.album.single > h2 { min-height: 51px; padding-bottom: 4px; }
 .album > button:first-child { top: 16px; right: 8px; color: var(--detail); }
 .album > h2 {
   display: grid;
@@ -88,9 +90,8 @@
   overflow-wrap: anywhere;
 }
 .notice .retry { width: auto; margin: 16px 0 0; padding: 11px 22px; cursor: pointer; }
-.meta { position: relative; padding-bottom: 17px; }
-.year { margin: 0 0 1px; color: var(--ink); font-size: 15px; font-weight: 750; line-height: 1.35; letter-spacing: -.015em; }
-.reference { display: block; color: var(--detail); font-size: 13px; font-weight: 550; line-height: 1.4; letter-spacing: -.012em; }
+.meta { position: relative; padding-bottom: 8px; }
+.year { margin: 0; color: var(--ink); font-size: 15px; font-weight: 750; line-height: 1.35; letter-spacing: -.015em; }
 .nav { display: none; }
 
 /* Like PrayerCardDeck, leave 20px of the neighbouring card visible beyond a 12px gap. */
@@ -204,11 +205,11 @@
   .notice > p { font-size: 16px; }
   .album > button:first-child { top: 20px; }
   .year { font-size: 17px; }
-  .reference { font-size: 15px; }
+  .album.single > h2 { min-height: 57px; }
   .meta { padding-inline: 56px; }
   .nav {
     position: absolute;
-    top: 1px;
+    top: -8px;
     display: grid;
     place-items: center;
     width: 38px;
@@ -228,6 +229,7 @@
   .album[role="dialog"] { --paper-width: 129px; --footer: 21px; }
   .album > h2 { min-height: 43px; font-size: 16px; padding-block: 9px 5px; }
   .album > button:first-child { top: 3px; }
-  .meta { padding-bottom: 9px; }
+  .album.single > h2 { min-height: 43px; }
+  .meta { padding-bottom: 6px; }
   .page { font-size: 10px; }
 }

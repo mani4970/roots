@@ -194,15 +194,12 @@ export default function YearVerseArchive({ claims, lang, onClose }: Props) {
 
   return (
     <HomeHubDialog open title={archiveTitle[lang]} closeLabel={yearVerseCopy[lang].close} onClose={onClose}
-      boundarySelector=".roots-desktop-profile" dialogClassName={styles.album}>
+      boundarySelector=".roots-desktop-profile" dialogClassName={multi ? styles.album : `${styles.album} ${styles.single}`}>
       <div className={styles.meta}>
         {multi && <button className={styles.nav} type="button" aria-label={newer} disabled={index === 0}
           onClick={() => moveTo(index - 1)}><ChevronLeft size={19} aria-hidden="true" /></button>}
         <div aria-live="polite" aria-atomic="true">
           <h3 className={styles.year}>{yearLabel(current, lang)}</h3>
-          <span className={styles.reference} lang={TRANSLATION_LANG[current.translationId].toLowerCase()}>
-            {yearVerseReference(current.cardId, current.translationId).title}
-          </span>
         </div>
         {multi && <button className={styles.nav} type="button" aria-label={older} disabled={index === claims.length - 1}
           onClick={() => moveTo(index + 1)}><ChevronRight size={19} aria-hidden="true" /></button>}

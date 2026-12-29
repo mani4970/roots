@@ -88,16 +88,19 @@ export default function ProfileYearVerse2027({ cache, lang, localDate, blocked }
 
   const latest = claims?.[0];
   useEffect(() => {
-    if (!latest || blocked || !entry.current) return;
+    if (blocked || !entry.current) return;
     const url = new URL(window.location.href);
-    if (url.searchParams.get("openYearVerse") !== "2027"
-      || url.searchParams.get("openHeartShop") === "1" || url.searchParams.get("openSpecialBadges") === "1") return;
+    const openAlbum = url.searchParams.get("openYearVerseAlbum") === "2027";
+    if (!openAlbum && (!latest || url.searchParams.get("openYearVerse") !== "2027")) return;
+    if (url.searchParams.get("openHeartShop") === "1" || url.searchParams.get("openSpecialBadges") === "1") return;
+    url.searchParams.delete("openYearVerseAlbum");
     url.searchParams.delete("openYearVerse");
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
-    // Home's "View in profile" lands on the envelope. Only a tap opens the album.
+    // The draw result still focuses the envelope. Only the Home passage opens it.
     entry.current.scrollIntoView({ block: "nearest" });
     entry.current.focus({ preventScroll: true });
-  }, [latest, blocked]);
+    if (openAlbum) setOpened(claims ?? []);
+  }, [claims, latest, blocked]);
 
   const reference = latest ? yearVerseReference(latest.cardId, latest.translationId).title : "";
   const copy = yearVerseCopy[lang];

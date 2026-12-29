@@ -1,0 +1,49 @@
+.verse {
+  box-sizing: border-box;
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px 17px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  color: var(--text);
+  text-align: center;
+  overflow-wrap: anywhere;
+  -webkit-tap-highlight-color: transparent;
+}
+.verse strong {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 22px;
+  font-size: clamp(11.5px, 3.37vw, 14px);
+  font-weight: 700;
+  letter-spacing: -.035em;
+  line-height: 1.4;
+  color: var(--sage-dark);
+}
+.verse svg { flex: none; }
+.passage {
+  font-size: clamp(12.5px, 3.62vw, 15px);
+  font-weight: 450;
+  letter-spacing: -.025em;
+  line-height: 1.52;
+  text-wrap: balance;
+}
+.passage:lang(ko) { word-break: keep-all; }
+.reference {
+  font-size: clamp(10.5px, 2.96vw, 12px);
+  color: var(--text2);
+  line-height: 1.35;
+}
+.verse:focus-visible { outline: 2px solid var(--sage-dark); outline-offset: -5px; }
+.verse:active strong { opacity: .7; }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .verse svg { transition: transform .16s ease; }
+  .verse:hover svg { transform: translateX(2px); }
+}

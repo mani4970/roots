@@ -19,8 +19,8 @@ type Options = {
 };
 
 type Status = { owner: string } & (
-  | { phase: "checking" | "unavailable" | "offered" | "dismissed" | "claimed" | "drawing" }
-  | { phase: "result"; claim: YearVerseClaim }
+  | { phase: "checking" | "unavailable" | "offered" | "dismissed" | "drawing" }
+  | { phase: "result" | "claimed"; claim: YearVerseClaim }
 );
 
 export function useYearVerse2027({
@@ -58,7 +58,7 @@ export function useYearVerse2027({
       publish({ owner, phase: "checking" });
       try {
         const claimed = await loadYearVerse(owner, request.signal);
-        if (read.current === request) publish({ owner, phase: claimed ? "claimed" : "offered" });
+        if (read.current === request) publish(claimed ? { owner, phase: "claimed", claim: claimed } : { owner, phase: "offered" });
       } catch {
         // Only an explicit unclaimed response may open the dialog.
         if (read.current === request) publish({ owner, phase: "unavailable" });
@@ -144,7 +144,7 @@ export function useYearVerse2027({
   const onClose = useCallback(() => {
     const state = current.current;
     if (!owner || state?.owner !== owner || state.phase === "drawing") return;
-    if (state.phase === "result") publish({ owner, phase: "claimed" });
+    if (state.phase === "result") publish({ owner, phase: "claimed", claim: state.claim });
     if (state.phase === "offered") publish({ owner, phase: "dismissed" });
   }, [owner, publish]);
 
@@ -153,6 +153,8 @@ export function useYearVerse2027({
     offered: !!owner && view?.phase === "offered",
     active,
     claim: view?.phase === "result" ? view.claim : null,
+    // Reuse the verified receipt for Home without a second event lookup.
+    savedClaim: view?.phase === "claimed" ? view.claim : null,
     onClaim,
     onClose,
   };
