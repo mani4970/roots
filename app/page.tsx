@@ -769,7 +769,11 @@ export default function HomePage() {
   const christmas = useChristmasGreeting(
     winter.celebrate && homePopupsReady && generalHomePopupsAllowed && !showRootsMan ? profile.id : null,
   );
-  const deferHomePopups = homeDialogBlocked || christmas.pending;
+  // Reserve the first automatic popup from the initial account lookup through
+  // the result. A claimed, dismissed or unavailable verse releases the queue.
+  // Do not turn the lookup itself into a visible dialog or bypass the map loader.
+  const deferCampaignsForVerse = yearVerse.checking || yearVerse.offered || yearVerse.active || openingYearVerseProfile;
+  const deferHomePopups = homePanelOpen || christmas.pending || deferCampaignsForVerse;
   const rewardDialogBlocked = deferHomePopups || !!effectiveUpdatePrompt;
   // Reserve only ordinary Home. A gift push, direct watering, onboarding
   // or mandatory update keeps its own route and never consumes this reward.
@@ -785,8 +789,8 @@ export default function HomePage() {
   const [openingJanuaryProfile, startJanuaryNavigation] = useTransition();
   const januaryEntryActive = waitingForJanuary || !!januaryScreen || openingJanuaryProfile;
   const januaryAction = useRef<string | null>(null);
-  // Keep queued state until its own popup is shown and dismissed. A mandatory
-  // update takes priority; otherwise welcome precedes an optional update.
+  // A mandatory update takes priority. After the New Year invitation, keep
+  // the existing order and acknowledge each popup only when actually shown.
   // General Home notices retain their existing sequence. A completed reflection
   // gets its own visit: ordinary notices stay unseen until the next Home entry.
   const visibleWelcomeBack = generalHomePopupsAllowed && homePopupsReady && showWelcomeBack
@@ -2226,14 +2230,13 @@ export default function HomePage() {
     showHomeSundayQT ||
     showNotificationSettingsModal ||
     homeHubOpen;
-  // Ordinary Home visits only. Onboarding, required updates, and existing
-  // progress presentations take precedence over a new invitation. The bounded
-  // account check queues only the optional campaign popups and ordinary gifts.
+  // Pending notices and reward receipts wait for the invitation, so the
+  // invitation must not wait on their queue. Respect user-initiated transitions,
+  // onboarding, mandatory updates and an already playing map animation.
   const visibleYearVerse = homePopupsReady && !homePanelOpen && !effectiveUpdatePrompt?.mandatory
-    && (yearVerse.active || (generalHomePopupsAllowed && yearVerse.offered && !rewardCampaignPopupBlocked
-      && !openingChallengeProfile && !openingPersonalChallengeProfile && !challengeRewardActionInFlightRef.current
-      && !progressUpdateInFlightRef.current && (!showRootsMan || verseMapFinished)));
-  const deferCampaignsForVerse = yearVerse.checking || visibleYearVerse || openingYearVerseProfile;
+    && (yearVerse.active || (generalHomePopupsAllowed && yearVerse.offered
+      && !openingChallengeProfile && !openingPersonalChallengeProfile && !handlingCompanionAcceptanceNotice
+      && !challengeRewardActionInFlightRef.current && (!showRootsMan || verseMapFinished)));
   const monthlyBadgeAwardPopupBlocked = rewardCampaignPopupBlocked || deferCampaignsForVerse;
   const visibleMonthlyBadgeAward =
     generalHomePopupsAllowed && !!monthlyBadgeAward &&
@@ -2463,7 +2466,7 @@ export default function HomePage() {
   // same render. Never make loading, saving, or an award depend on this check.
   const personalNoticeEligible = homePopupsReady && generalHomePopupsAllowed
     && verifiedHomeWalletUser.current === profile?.id && homeRevealed && !preparingHome
-    && !januaryEntryActive && !christmas.pending && !homeShopEntryBlocked && !toast
+    && !januaryEntryActive && !deferHomePopups && !homeShopEntryBlocked && !toast
     && !openingChallengeProfile && !openingPersonalChallengeProfile && !handlingCompanionAcceptanceNotice;
   const personalNoticeQueueReady = adventNoticeReady && !wordCheckPending && !advent.loading
     && (!messengerShareAnnouncementEligible || messengerCheckedFor === profile?.id)

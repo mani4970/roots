@@ -197,7 +197,7 @@ function homeNodes(root) {
 function evaluateHomeVisibility(root, overrides = {}) {
   const nodes = homeNodes(root);
   const names = ['isPostReflectionHome', 'isGiftNotificationHome', 'generalHomePopupsAllowed',
-    'effectiveUpdatePrompt', 'homePanelOpen', 'homeDialogBlocked', 'deferHomePopups', 'rewardDialogBlocked', 'homePopupsReady',
+    'effectiveUpdatePrompt', 'homePanelOpen', 'homeDialogBlocked', 'deferCampaignsForVerse', 'deferHomePopups', 'rewardDialogBlocked', 'homePopupsReady',
     'visibleWelcomeBack', 'visibleRequiredUpdatePrompt', 'visibleCompanionAcceptanceNotice',
     'rewardCampaignPopupBlocked', 'homePopupBlocked', 'personalCampaignPopupBlocked', 'adventNoticeReady',
     'otherHomePopupOpen', 'homeShopEntryBlocked', 'priorityEntry', 'showChristmasGreeting'];
@@ -216,7 +216,7 @@ function evaluateHomeVisibility(root, overrides = {}) {
   for (const name of ['showFirstLangPicker', 'showOnboarding', 'showLangPicker', 'showHomeQTDraftChoice',
     'showHomeQTChoice', 'showHomeQTPassageChoice', 'showHomeQTPhotoPassageChoice', 'showHomeQTGuide',
     'showHomeSundayQT', 'showNotificationSettingsModal', 'homeHubOpen', 'showRootsManPopup', 'showAvatarChoiceModal',
-    'deferCampaignsForVerse', 'visibleMonthlyBadgeAward', 'openingChallengeProfile', 'openingPersonalChallengeProfile',
+    'visibleMonthlyBadgeAward', 'openingChallengeProfile', 'openingPersonalChallengeProfile',
     'showRootsMan', 'visibleMessengerShareAnnouncement', 'visibleBadgePopup', 'showGardenUpdatePopup',
     'visibleRewardMapNotice', 'visibleRootsManPopup', 'visibleAvatarChoiceModal', 'visibleChallengeReward',
     'visiblePersonalChallengeReward', 'visiblePersonalChallengeAnnouncement', 'visibleAdventAnnouncement',
@@ -368,6 +368,10 @@ function event(key) { return { key, prevented: false, stopped: false, preventDef
     const show = extra => evaluateHomeVisibility(ROOT, { requiredUpdatePrompt: oldOptional('android'), ...extra });
     assert.deepEqual(show().visibleRequiredUpdatePrompt, oldOptional('android'));
     assert.equal(show({ showWelcomeBack: true }).visibleRequiredUpdatePrompt, null);
+    for (const yearVerse of [{ checking: true }, { offered: true }]) {
+      assert.equal(show({ yearVerse }).visibleRequiredUpdatePrompt, null);
+      assert.deepEqual(show({ requiredUpdatePrompt: hard, yearVerse }).visibleRequiredUpdatePrompt, hard);
+    }
     assert.equal(show({ yearVerse: { active: true } }).visibleRequiredUpdatePrompt, null);
     assert.deepEqual(show({ requiredUpdatePrompt: hard, yearVerse: { active: true } }).visibleRequiredUpdatePrompt, hard);
     assert.equal(show({ showHomeQTChoice: true }).visibleRequiredUpdatePrompt, null);
