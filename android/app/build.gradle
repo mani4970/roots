@@ -24,8 +24,8 @@ android {
         applicationId "com.rootspuce.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 20
-        versionName "2.2.5"
+        versionCode 21
+        versionName "2.2.6"
         manifestPlaceholders.rootsKakaoScheme = kakaoScheme
         resValue "string", "roots_kakao_scheme", kakaoScheme
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
