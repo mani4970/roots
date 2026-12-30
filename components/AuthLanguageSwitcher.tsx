@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { getLanguageOptions, isLang, type Lang } from "@/lib/i18n";
-import { saveLangLocally } from "@/lib/useLang";
+import { isInviteVisit, saveLangLocally } from "@/lib/useLang";
 
 interface AuthLanguageSwitcherProps {
   value: Lang;
@@ -27,7 +27,7 @@ export default function AuthLanguageSwitcher({ value, onChange, ariaLabel = "Cho
 
   function selectLanguage(next: Lang) {
     if (!isLang(next)) return;
-    saveLangLocally(next);
+    if (!isInviteVisit()) saveLangLocally(next);
     onChange(next);
     setOpen(false);
   }

@@ -2,6 +2,7 @@ import { Browser } from "@capacitor/browser";
 import { Capacitor } from "@capacitor/core";
 import { getOAuthRedirectTo, isCapacitorApp } from "@/lib/authRedirect";
 import { storageRemove, storageSet } from "@/lib/clientStorage";
+import { isInviteDestination } from "@/lib/inviteDestination";
 import type { Lang } from "@/lib/i18n";
 
 export type OAuthProvider = "google" | "apple";
@@ -34,8 +35,10 @@ export async function signInWithOAuthProvider(
 ) {
   const nativeApp = isNativeRuntime();
   if (nativeApp) {
-    storageSet("roots_lang", lang);
-    storageSet("roots_lang_selected", "true");
+    if (!isInviteDestination(nextPath)) {
+      storageSet("roots_lang", lang);
+      storageSet("roots_lang_selected", "true");
+    }
     if (nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//")) {
       storageSet("roots_native_oauth_next", nextPath);
     } else {

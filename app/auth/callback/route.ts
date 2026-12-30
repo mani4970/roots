@@ -3,6 +3,7 @@ import { cookies } from 'next/headers'
 import { NextResponse } from 'next/server'
 import { getDefaultTranslationId } from '@/lib/translationDefaults'
 import { saveProfilePreferences } from '@/lib/profilePreferences'
+import { isInviteDestination } from '@/lib/inviteDestination'
 
 const SUPPORTED_LANGS = ["ko", "de", "en", "fr", "es"] as const
 type Lang = typeof SUPPORTED_LANGS[number]
@@ -40,7 +41,7 @@ export async function GET(request: Request) {
 
     await supabase.auth.exchangeCodeForSession(code)
 
-    if (isLang(selectedLang)) {
+    if (isLang(selectedLang) && !isInviteDestination(next)) {
       const { data: { user } } = await supabase.auth.getUser()
       if (user) {
         try {

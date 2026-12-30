@@ -11,6 +11,7 @@ import { createPortal } from "react-dom";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useDesktopLayout } from "@/lib/desktopLayout";
+import InviteSendControls from "@/components/InviteSendControls";
 import BottomNav from "@/components/BottomNav";
 import OverviewTabLoading, { useInitialOverviewWait } from "@/components/OverviewTabLoading";
 import { useTabReveal } from "@/components/TabLoadingScreen";
@@ -113,8 +114,6 @@ import {
   Plus,
   X,
   Users,
-  Share2,
-  Copy,
   Check,
   ChevronRight,
   ArrowLeft,
@@ -6020,26 +6019,26 @@ function CommunityPageContent() {
     setLeavingGroup(false);
   }
 
-  function groupInviteUrl(groupId: string) {
-    return `${APP_URL}/join?group=${groupId}&lang=${lang}`;
+  function groupInviteUrl(groupId: string, language: Lang) {
+    return `${APP_URL}/join?group=${groupId}&lang=${language}`;
   }
 
-  async function copyInviteLink(groupId: string) {
-    const copied = await copyText(groupInviteUrl(groupId));
+  async function copyInviteLink(groupId: string, language: Lang) {
+    const copied = await copyText(groupInviteUrl(groupId, language));
     if (copied) {
       setCopiedId(groupId);
       setTimeout(() => setCopiedId(null), 2000);
     }
   }
 
-  async function shareInvite(group: any) {
-    const inviteUrl = groupInviteUrl(group.id);
-    const text = c("community_group_invite_share_text", {
+  async function shareInvite(group: any, language: Lang) {
+    const inviteUrl = groupInviteUrl(group.id, language);
+    const text = t("community_group_invite_share_text", language, {
       name: group.name,
       url: inviteUrl,
     });
     const result = await shareInviteContent({
-      title: c("community_group_invite_share_title", { name: group.name }),
+      title: t("community_group_invite_share_title", language, { name: group.name }),
       text,
       url: inviteUrl,
     });
@@ -7659,7 +7658,6 @@ function CommunityPageContent() {
                   }
                   aria-label={c("community_invite")}
                   aria-expanded={openGroupHeaderMenu === "invite"}
-                  aria-haspopup="menu"
                   className="community-group-action-button"
                 >
                   {copiedId === selectedGroup.id ? (
@@ -7671,72 +7669,17 @@ function CommunityPageContent() {
                     ? c("community_copied")
                     : c("community_invite")}
                 </button>
-                {openGroupHeaderMenu === "invite" && (
-                  <div
-                    role="menu"
-                    style={{
-                      position: "absolute",
-                      right: 0,
-                      top: "calc(100% + 6px)",
-                      zIndex: 80,
-                      minWidth: 180,
-                      borderRadius: 18,
-                      border: "1px solid var(--community-card-border)",
-                      background: "var(--community-popover-surface)",
-                      boxShadow: "var(--shadow-popover)",
-                      padding: 8,
-                    }}
-                  >
-                    <button
-                      role="menuitem"
-                      onClick={() => {
-                        setOpenGroupHeaderMenu(null);
-                        shareInvite(selectedGroup);
-                      }}
-                      style={{
-                        width: "100%",
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 9,
-                        padding: "11px 10px",
-                        border: "none",
-                        background: "transparent",
-                        color: "var(--sage-dark)",
-                        fontSize: 13,
-                        fontWeight: 700,
-                        cursor: "pointer",
-                        textAlign: "left",
-                      }}
-                    >
-                      <Share2 size={15} />
-                      {c("community_invite")}
-                    </button>
-                    <button
-                      role="menuitem"
-                      onClick={() => {
-                        setOpenGroupHeaderMenu(null);
-                        copyInviteLink(selectedGroup.id);
-                      }}
-                      style={{
-                        width: "100%",
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 9,
-                        padding: "11px 10px",
-                        border: "none",
-                        background: "transparent",
-                        color: "var(--text2)",
-                        fontSize: 13,
-                        fontWeight: 700,
-                        cursor: "pointer",
-                        textAlign: "left",
-                      }}
-                    >
-                      <Copy size={15} />
-                      {c("community_copy_link")}
-                    </button>
-                  </div>
-                )}
+                <InviteSendControls
+                  key={selectedGroup.id}
+                  kind="group"
+                  id={selectedGroup.id}
+                  name={selectedGroup.name}
+                  lang={lang}
+                  open={openGroupHeaderMenu === "invite"}
+                  close={() => setOpenGroupHeaderMenu(current => current === "invite" ? null : current)}
+                  onShare={language => shareInvite(selectedGroup, language)}
+                  onCopy={language => copyInviteLink(selectedGroup.id, language)}
+                />
               </div>
             </div>
           </div>

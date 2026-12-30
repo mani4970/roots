@@ -6,6 +6,17 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
 }
 
+// Read the same ignored, machine-local scheme as the iOS build.
+def kakaoConfig = rootProject.file('../.env.kakao.xcconfig')
+def kakaoProperties = new Properties()
+if (kakaoConfig.exists()) {
+    kakaoConfig.withInputStream { kakaoProperties.load(it) }
+}
+def kakaoScheme = kakaoProperties.getProperty('ROOTS_KAKAO_SCHEME', '').trim()
+if (!(kakaoScheme ==~ /kakao[a-f0-9]{32}/)) {
+    kakaoScheme = 'roots-kakao-disabled'
+}
+
 android {
     namespace = "com.rootspuce.app"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -15,6 +26,8 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 20
         versionName "2.2.5"
+        manifestPlaceholders.rootsKakaoScheme = kakaoScheme
+        resValue "string", "roots_kakao_scheme", kakaoScheme
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

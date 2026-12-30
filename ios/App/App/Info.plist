@@ -36,6 +36,18 @@
 				<string>roots</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.rootspuce.app.kakaolink</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>$(ROOTS_KAKAO_SCHEME)</string>
+			</array>
+		</dict>
+	</array>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>kakaolink</string>
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>

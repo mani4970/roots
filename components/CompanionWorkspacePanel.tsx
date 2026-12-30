@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useDesktopLayout } from "@/lib/desktopLayout";
 import styles from "./CompanionWorkspacePanel.module.css";
 import HomeHubDialog from "@/components/HomeHubDialog";
 import BottomNav from "@/components/BottomNav";
 import { createClient } from "@/lib/supabase";
-import { saveLangLocally, useLang } from "@/lib/useLang";
+import { useLang } from "@/lib/useLang";
 import { t, type TKey } from "@/lib/i18n";
+import InviteSendControls from "@/components/InviteSendControls";
 import InviteLanguageSwitcher from "@/components/InviteLanguageSwitcher";
 import {
   getInviteLandingText,
@@ -25,9 +26,7 @@ import { useAndroidBackHandler } from "@/lib/androidBackNavigation";
 import {
   ArrowLeft,
   Check,
-  Copy,
   Loader2,
-  Share2,
   UserMinus,
   UserPlus,
   X,
@@ -119,7 +118,9 @@ export function CompanionsContent() {
   const searchParams = useSearchParams();
   const inviteUserId = searchParams.get("invite");
   const langParam = searchParams.get("lang");
-  const [inviteLang, setInviteLang] = useState<InviteLandingLang>(lang);
+  const [inviteLang, setInviteLang] = useState<InviteLandingLang>(
+    () => normalizeInviteLandingLang(langParam) ?? lang,
+  );
   const inviteText = getInviteLandingText(inviteLang);
   const c = (key: TKey, vars?: Record<string, string | number>) =>
     t(key, lang, vars);
@@ -148,13 +149,11 @@ export function CompanionsContent() {
     return false;
   });
 
-  const inviteUrl = useMemo(
-    () =>
-      userId
-        ? `${ROOTS_WEB_ORIGIN}/companions?invite=${userId}&lang=${lang}`
-        : `${ROOTS_WEB_ORIGIN}/welcome?from=invite`,
-    [userId, lang],
-  );
+  function inviteUrl(language: InviteLandingLang) {
+    return userId
+      ? `${ROOTS_WEB_ORIGIN}/companions?invite=${userId}&lang=${language}`
+      : `${ROOTS_WEB_ORIGIN}/welcome?from=invite`;
+  }
 
   function showToast(message: string) {
     setToast(message);
@@ -163,8 +162,7 @@ export function CompanionsContent() {
 
   function currentCompanionsRedirectPath() {
     const nextParams = new URLSearchParams(searchParams.toString());
-    if (inviteUserId && !nextParams.get("lang"))
-      nextParams.set("lang", inviteLang);
+    if (inviteUserId) nextParams.set("lang", inviteLang);
     const query = nextParams.toString();
     return `/companions${query ? `?${query}` : ""}`;
   }
@@ -313,11 +311,9 @@ export function CompanionsContent() {
       typeof navigator !== "undefined" ? navigator.language : null;
     const nextLang = resolveInviteLandingLang(langParam, lang, browserLanguage);
     setInviteLang(nextLang);
-    if (normalizeInviteLandingLang(langParam)) saveLangLocally(nextLang);
   }, [langParam, lang]);
 
   function changeInviteLang(nextLang: InviteLandingLang) {
-    saveLangLocally(nextLang);
     setInviteLang(nextLang);
     const nextParams = new URLSearchParams(searchParams.toString());
     nextParams.set("lang", nextLang);
@@ -338,7 +334,7 @@ export function CompanionsContent() {
 
     const existing = relationWith(inviterId);
     if (existing?.status === "accepted") {
-      showToast(c("companions_already_connected"));
+      showToast(t("companions_already_connected", inviteLang));
       return;
     }
 
@@ -368,11 +364,11 @@ export function CompanionsContent() {
       }
 
       clearSharePromptOptionsCache();
-      showToast(c("companions_invite_accepted"));
+      showToast(t("companions_invite_accepted", inviteLang));
       await loadAll(desktop);
     } catch (error: any) {
       console.error("동행 초대 수락 실패:", error);
-      showToast(c("companions_invite_accept_fail"));
+      showToast(t("companions_invite_accept_fail", inviteLang));
     } finally {
       setBusy(`invite:${inviterId}`, false);
     }
@@ -438,24 +434,24 @@ export function CompanionsContent() {
     }
   }
 
-  async function shareInvite() {
+  async function shareInvite(language: InviteLandingLang) {
     if (!userId) return;
-    const title = c("companions_invite_share_title");
+    const title = t("companions_invite_share_title", language);
     const name = myProfile?.name || "Roots";
-    const text = c("companions_invite_share_text", { name });
-    const result = await shareInviteContent({ title, text, url: inviteUrl });
+    const text = t("companions_invite_share_text", language, { name });
+    const result = await shareInviteContent({ title, text, url: inviteUrl(language) });
     if (result === "copied") showToast(c("companions_invite_copied"));
     if (desktop && result === "failed") showToast(c("companions_invite_link_fail"));
   }
 
-  async function copyInvite() {
-    const copied = await copyText(inviteUrl);
+  async function copyInvite(language: InviteLandingLang) {
+    const copied = await copyText(inviteUrl(language));
     if (desktop && !copied) showToast(c("companions_invite_link_fail"));
     else showToast(c("companions_invite_copied"));
   }
 
-  function ProfileLine({ profile }: { profile: ProfileRow | null }) {
-    const name = profile?.name || c("profile_default_name");
+  function ProfileLine({ profile, language = lang }: { profile: ProfileRow | null; language?: InviteLandingLang }) {
+    const name = profile?.name || t("profile_default_name", language);
     return (
       <div
         style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}
@@ -476,7 +472,7 @@ export function CompanionsContent() {
             {name}
           </p>
           <p style={{ fontSize: 11, color: "var(--companions-muted-text)" }}>
-            {t("profile_streak", lang, { n: profile?.streak_days ?? 0 })}
+            {t("profile_streak", language, { n: profile?.streak_days ?? 0 })}
           </p>
         </div>
       </div>
@@ -544,10 +540,12 @@ export function CompanionsContent() {
     const redirectPath = currentCompanionsRedirectPath();
     return (
       <main
+        lang={inviteLang}
         className="page-wrap roots-companions-phase2f"
         style={{
           minHeight: "100dvh",
-          padding: "56px 20px 36px",
+          padding: "max(36px, var(--safe-area-top)) max(20px, env(safe-area-inset-right)) calc(36px + var(--safe-area-bottom)) max(20px, env(safe-area-inset-left))",
+          overflowWrap: "anywhere",
           background: "var(--bg)",
           display: "flex",
           alignItems: "center",
@@ -619,7 +617,7 @@ export function CompanionsContent() {
                   padding: "10px 14px",
                   marginBottom: 14,
                   border: "1px solid var(--companions-sage-border)",
-                  textAlign: "left",
+                  textAlign: "center",
                 }}
               >
                 <p
@@ -773,76 +771,16 @@ export function CompanionsContent() {
   );
 
   const invitation = (
-    <div className="card" style={{ padding: 16, marginBottom: 16 }}>
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 12,
-          marginBottom: 10,
-        }}
-      >
-        <div>
-          <p style={{ fontSize: 14, fontWeight: 850, color: "var(--text)", marginBottom: 4 }}>
-            {c("companions_invite_title")}
-          </p>
-          <p style={{ fontSize: 12, color: "var(--companions-muted-text)", lineHeight: 1.5 }}>
-            {c("companions_invite_desc")}
-          </p>
-        </div>
-      </div>
-      {desktop && (
-        <input
-          className={styles.inviteLink}
-          aria-label={c("companions_invite_title")}
-          readOnly
-          value={inviteUrl}
-          onFocus={event => event.currentTarget.select()}
-        />
-      )}
-      <div style={{ display: "flex", gap: 8 }}>
-        <button
-          onClick={shareInvite}
-          style={{
-            flex: 1,
-            padding: "12px 10px",
-            borderRadius: 14,
-            background: "var(--companions-action)",
-            color: "var(--companions-on-action)",
-            border: "none",
-            fontSize: 13,
-            fontWeight: 850,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: 7,
-            cursor: "pointer",
-          }}
-        >
-          <Share2 size={14} /> {c("companions_invite_share")}
-        </button>
-        <button
-          onClick={copyInvite}
-          aria-label={c("community_copy_link")}
-          style={{
-            width: desktop ? undefined : 46,
-            paddingInline: desktop ? 12 : undefined,
-            gap: 6,
-            borderRadius: 14,
-            border: "1px solid var(--border)",
-            background: "var(--companions-card-muted-surface)",
-            color: "var(--text2)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            cursor: "pointer",
-          }}
-        >
-          <Copy size={15} /> {desktop && c("community_copy_link")}
-        </button>
-      </div>
-    </div>
+    <InviteSendControls
+      key={userId}
+      kind="companion"
+      id={userId}
+      name={myProfile?.name || "Roots"}
+      lang={lang}
+      desktopLink={desktop ? inviteUrl : undefined}
+      onShare={shareInvite}
+      onCopy={copyInvite}
+    />
   );
 
   const currentCompanions = (
@@ -1092,14 +1030,22 @@ export function CompanionsContent() {
 
       {inviteUserId && inviteUserId !== userId && inviteProfile && (
         <div
+          lang={inviteLang}
           className="card"
           style={{
             padding: 16,
             marginBottom: 16,
+            textAlign: "center",
+            overflowWrap: "anywhere",
             border: "1px solid var(--companions-sage-border)",
             background: "var(--companions-invite-surface)",
           }}
         >
+          <InviteLanguageSwitcher
+            value={inviteLang}
+            onChange={changeInviteLang}
+            ariaLabel={inviteText.languageAria}
+          />
           <p
             style={{
               fontSize: 12,
@@ -1108,7 +1054,7 @@ export function CompanionsContent() {
               marginBottom: 10,
             }}
           >
-            {c("companions_invite_received")}
+            {t("companions_invite_received", inviteLang)}
           </p>
           <h2
             style={{
@@ -1118,7 +1064,7 @@ export function CompanionsContent() {
               marginBottom: 8,
             }}
           >
-            {c("companions_invite_from", {
+            {t("companions_invite_from", inviteLang, {
               name: inviteProfile.name || "Roots",
             })}
           </h2>
@@ -1130,7 +1076,7 @@ export function CompanionsContent() {
               marginBottom: 14,
             }}
           >
-            {c("companions_invite_accept_body")}
+            {t("companions_invite_accept_body", inviteLang)}
           </p>
           <div
             style={{
@@ -1140,7 +1086,7 @@ export function CompanionsContent() {
               gap: 12,
             }}
           >
-            <ProfileLine profile={inviteProfile} />
+            <ProfileLine profile={inviteProfile} language={inviteLang} />
             <button
               onClick={() => acceptInvite(inviteProfile.id)}
               disabled={
@@ -1172,8 +1118,8 @@ export function CompanionsContent() {
                 <UserPlus size={13} />
               )}
               {relationWith(inviteProfile.id)?.status === "accepted"
-                ? c("companions_status_connected")
-                : c("companions_accept_invite")}
+                ? t("companions_status_connected", inviteLang)
+                : t("companions_accept_invite", inviteLang)}
             </button>
           </div>
         </div>

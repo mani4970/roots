@@ -1,5 +1,5 @@
 "use client";
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import SignupEmailWait from "@/components/SignupEmailWait";
 import PasswordField from "@/components/PasswordField";
 import { rememberSignup, signupMailRedirect } from "@/lib/accountMail";
@@ -10,7 +10,8 @@ import ObservedAuthMessage from "@/components/ObservedAuthMessage";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase";
-import { saveLangLocally, setPreferredLang, useLang } from "@/lib/useLang";
+import { getInviteAuthLang, saveLangLocally, setPreferredLang, translationForLanguageChoice, useLang } from "@/lib/useLang";
+import { isInviteDestination } from "@/lib/inviteDestination";
 import { t, type Lang } from "@/lib/i18n";
 import { Loader2, ChevronLeft } from "lucide-react";
 import AuthLanguageSwitcher from "@/components/AuthLanguageSwitcher";
@@ -40,6 +41,10 @@ export default function SignupPage() {
   const detectedLang = useLang();
   const [selectedLang, setSelectedLang] = useState<Lang | null>(null);
   const lang = selectedLang ?? detectedLang;
+  useEffect(() => {
+    const inviteLang = getInviteAuthLang(getSafeRedirectFromLocation());
+    if (inviteLang) setSelectedLang(inviteLang);
+  }, []);
   const [nickname, setNickname] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -79,7 +84,7 @@ export default function SignupPage() {
       const observation = startObservation("oauth", "signup_error");
       setError("");
       const supabase = createClient();
-      saveLangLocally(lang);
+      if (!isInviteDestination(getSafeRedirectFromLocation())) saveLangLocally(lang);
       await observeOAuthRequest(observation, () => signInWithOAuthProvider(supabase, provider, lang, getSafeRedirectFromLocation()));
     } catch (error) {
       release();
@@ -107,7 +112,10 @@ export default function SignupPage() {
     setLoading(true); setError("");
     try {
       const supabase = createClient();
-      const defaultTranslationId = saveLangLocally(lang);
+      // An existing member might accidentally try to sign up from an invitation.
+      // Avoid changing this device on a duplicate or failed registration.
+      const viaInvite = isInviteDestination(getSafeRedirectFromLocation());
+      const defaultTranslationId = viaInvite ? translationForLanguageChoice(lang) : saveLangLocally(lang);
       const { data, error } = await observeAuthRequest(observation, () => supabase.auth.signUp({
         email: address,
         password,
@@ -126,6 +134,7 @@ export default function SignupPage() {
           setError(notice.text);
           return;
         }
+        if (viaInvite) saveLangLocally(lang);
         rememberSignup(data.user.id, getSafeRedirectFromLocation());
         setEmail(address);
         setPending({ address, sentAt: Date.now() });

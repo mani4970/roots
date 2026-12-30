@@ -9,6 +9,9 @@ import ImageIO
 class RootsBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(RootsWordCardExportPlugin())
+        if RootsKakaoInvitePlugin.scheme != nil {
+            bridge?.registerPluginInstance(RootsKakaoInvitePlugin())
+        }
         configureIPhoneStatusBarSurface()
     }
 

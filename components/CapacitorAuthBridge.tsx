@@ -9,6 +9,8 @@ import { createClient } from "@/lib/supabase";
 import { storageGet, storageRemove, storageSet } from "@/lib/clientStorage";
 import type { Lang } from "@/lib/i18n";
 import { saveLangLocally } from "@/lib/useLang";
+import { isInviteDestination } from "@/lib/inviteDestination";
+import { resolveNativeKakaoInvite } from "@/lib/kakaoInvite";
 import { claimOAuthCallback } from "@/lib/useOAuthLoading";
 
 const SUPPORTED_LANGS = new Set<Lang>(["ko", "de", "en", "fr", "es"]);
@@ -135,6 +137,7 @@ function debugOAuth(message: string, details?: Record<string, unknown>) {
 }
 
 function maskCallbackUrl(rawUrl: string) {
+  if (/^kakao/i.test(rawUrl)) return "[Kakao invite]";
   try {
     const url = new URL(rawUrl);
     const params = url.searchParams;
@@ -161,11 +164,39 @@ export default function CapacitorAuthBridge() {
     if (!Capacitor.isNativePlatform()) return;
 
     let active = true;
+    let latestLink = 0;
+    let receivedOpenEvent = false;
+    let lastKakaoPath = "";
+    let lastKakaoAt = 0;
     let listener: { remove: () => Promise<void> } | undefined;
 
     async function handleOpenUrl(rawUrl: string, source: "appUrlOpen" | "launchUrl") {
       if (!rawUrl) {
         debugOAuth("empty url ignored", { source });
+        return;
+      }
+
+      // A newer warm-start event takes precedence over a delayed launch URL.
+      if (source === "appUrlOpen") receivedOpenEvent = true;
+      if (source === "launchUrl" && receivedOpenEvent && /^kakao/i.test(rawUrl)) return;
+      const linkNumber = ++latestLink;
+      // Both getLaunchUrl and appUrlOpen may report the same cold start.
+      // Keep Kakao links out of the OAuth exchange and its language side effects.
+      if (/^kakao/i.test(rawUrl)) {
+        const path = await resolveNativeKakaoInvite(rawUrl);
+        if (!active || linkNumber !== latestLink || !path) return;
+        const now = Date.now();
+        if (path === lastKakaoPath && now - lastKakaoAt < 1500) return;
+        lastKakaoPath = path;
+        lastKakaoAt = now;
+        if (window.location.pathname + window.location.search === path) return;
+        // On cold startup the home screen may simultaneously route a signed-out
+        // user to /welcome. Give the validated invite its own document there.
+        if (window.location.pathname === "/" && source === "launchUrl") {
+          window.location.replace(path);
+        } else {
+          router.replace(path);
+        }
         return;
       }
 
@@ -226,7 +257,7 @@ export default function CapacitorAuthBridge() {
         handledCodeStored: Boolean(handledCodeKey && storageGet(handledCodeKey)),
       });
 
-      saveLangLocally(lang);
+      if (!isInviteDestination(next)) saveLangLocally(lang);
 
       try {
         await Browser.close();
@@ -281,7 +312,7 @@ export default function CapacitorAuthBridge() {
         if (session) {
           storageRemove("roots_native_oauth_next");
           const separator = next.includes("?") ? "&" : "?";
-          router.replace(`${next}${separator}lang=${encodeURIComponent(lang)}`);
+          router.replace(isInviteDestination(next) ? next : `${next}${separator}lang=${encodeURIComponent(lang)}`);
           router.refresh();
         }
         return;
@@ -344,7 +375,7 @@ export default function CapacitorAuthBridge() {
         });
 
         const separator = next.includes("?") ? "&" : "?";
-        const href = `${next}${separator}lang=${encodeURIComponent(lang)}`;
+        const href = isInviteDestination(next) ? next : `${next}${separator}lang=${encodeURIComponent(lang)}`;
         debugOAuth("routing after callback", { source, href });
         router.replace(href);
         router.refresh();

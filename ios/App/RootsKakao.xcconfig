@@ -1,0 +1,3 @@
+// Project level only. Leave the existing target-level CocoaPods settings in place.
+ROOTS_KAKAO_SCHEME = roots-kakao-disabled
+#include? "../../.env.kakao.xcconfig"

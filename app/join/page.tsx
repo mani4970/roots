@@ -2,7 +2,7 @@
 import { useEffect, useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase";
-import { saveLangLocally, useLang } from "@/lib/useLang";
+import { useLang } from "@/lib/useLang";
 import { t } from "@/lib/i18n";
 import InviteLanguageSwitcher from "@/components/InviteLanguageSwitcher";
 import {
@@ -30,7 +30,9 @@ function JoinContent() {
   const params = useSearchParams();
   const groupId = params.get("group");
   const langParam = params.get("lang");
-  const [inviteLang, setInviteLang] = useState<InviteLandingLang>(savedLang);
+  const [inviteLang, setInviteLang] = useState<InviteLandingLang>(
+    () => normalizeInviteLandingLang(langParam) ?? savedLang,
+  );
   const inviteText = getInviteLandingText(inviteLang);
   const [memberCount, setMemberCount] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -40,7 +42,7 @@ function JoinContent() {
   const [groupDesc, setGroupDesc] = useState("");
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [notFound, setNotFound] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<"join_error_load" | "join_error_submit" | null>(null);
 
   useEffect(() => {
     const browserLanguage =
@@ -51,18 +53,16 @@ function JoinContent() {
       browserLanguage,
     );
     setInviteLang(nextLang);
-    if (normalizeInviteLandingLang(langParam)) saveLangLocally(nextLang);
   }, [langParam, savedLang]);
 
   function currentJoinRedirectPath() {
     const nextParams = new URLSearchParams(params.toString());
-    if (!nextParams.get("lang")) nextParams.set("lang", inviteLang);
+    nextParams.set("lang", inviteLang);
     const query = nextParams.toString();
     return `/join${query ? `?${query}` : ""}`;
   }
 
   function changeInviteLang(nextLang: InviteLandingLang) {
-    saveLangLocally(nextLang);
     setInviteLang(nextLang);
     const nextParams = new URLSearchParams(params.toString());
     nextParams.set("lang", nextLang);
@@ -85,7 +85,7 @@ function JoinContent() {
       const loadWithExistingPolicies = async () => {
         // 비공개 그룹: 비로그인 상태에서도 초대 랜딩은 유지
         if (!currentUser) {
-          setGroupName(inviteText.privateGroupName);
+          setGroupName("");
           return;
         }
 
@@ -124,7 +124,7 @@ function JoinContent() {
 
         if (!inviteError) {
           if (!currentUser) {
-            setGroupName(inviteText.privateGroupName);
+            setGroupName("");
           } else {
             setNotFound(true);
           }
@@ -137,12 +137,18 @@ function JoinContent() {
         setLoading(false);
       } catch (error) {
         console.error("join invite load failed", error);
-        setErrorMessage(t("join_error_load", inviteLang));
+        setErrorMessage("join_error_load");
         setLoading(false);
       }
     }
     load();
-  }, [groupId, inviteLang, inviteText.privateGroupName]);
+  }, [groupId]);
+
+  useEffect(() => {
+    if (!joined) return;
+    const timeout = setTimeout(() => router.push("/community?tab=group"), 2000);
+    return () => clearTimeout(timeout);
+  }, [joined, router]);
 
   async function join() {
     setJoining(true);
@@ -183,10 +189,9 @@ function JoinContent() {
         );
       }
       setJoined(true);
-      setTimeout(() => router.push("/community?tab=group"), 2000);
     } catch (error) {
       console.error("join group failed", error);
-      setErrorMessage(t("join_error_submit", inviteLang));
+      setErrorMessage("join_error_submit");
     } finally {
       setJoining(false);
     }
@@ -209,6 +214,7 @@ function JoinContent() {
 
   return (
     <div
+      lang={inviteLang}
       style={{
         minHeight: "100vh",
         background: "var(--bg)",
@@ -216,7 +222,8 @@ function JoinContent() {
         flexDirection: "column",
         alignItems: "center",
         justifyContent: "center",
-        padding: "0 24px",
+        padding: "calc(58px + var(--safe-area-top)) max(20px, env(safe-area-inset-right)) calc(20px + var(--safe-area-bottom)) max(20px, env(safe-area-inset-left))",
+        overflowWrap: "anywhere",
         position: "relative",
       }}
     >
@@ -226,9 +233,9 @@ function JoinContent() {
           onClick={() => router.replace("/")}
           aria-label={t("common_back", inviteLang)}
           style={{
-            position: "fixed",
-            top: "calc(env(safe-area-inset-top, 0px) + 18px)",
-            left: 18,
+            position: "absolute",
+            top: "calc(var(--safe-area-top) + 14px)",
+            left: "max(18px, env(safe-area-inset-left))",
             zIndex: 10,
             width: 38,
             height: 38,
@@ -289,7 +296,7 @@ function JoinContent() {
                 lineHeight: 1.6,
               }}
             >
-              {errorMessage}
+              {t(errorMessage, inviteLang)}
             </p>
           </div>
         )}
@@ -355,7 +362,7 @@ function JoinContent() {
                 marginBottom: 10,
               }}
             >
-              {inviteText.groupTitle(groupName)}
+              {inviteText.groupTitle(groupName || inviteText.privateGroupName)}
             </h2>
             <p
               style={{
@@ -499,6 +506,13 @@ function JoinContent() {
   );
 }
 
+// A second Kakao link can open while another group is still on screen.
+// Reset only for a new group so late responses cannot label the wrong invitation.
+function GroupInvitation() {
+  const params = useSearchParams();
+  return <JoinContent key={params.get("group") || ""} />;
+}
+
 export default function JoinPage() {
   return (
     <Suspense
@@ -520,7 +534,7 @@ export default function JoinPage() {
         </div>
       }
     >
-      <JoinContent />
+      <GroupInvitation />
     </Suspense>
   );
 }

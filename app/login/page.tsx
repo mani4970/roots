@@ -9,7 +9,8 @@ import ObservedAuthMessage from "@/components/ObservedAuthMessage";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase";
-import { saveLangLocally, setPreferredLang, useLang } from "@/lib/useLang";
+import { getInviteAuthLang, saveLangLocally, setPreferredLang, useLang } from "@/lib/useLang";
+import { isInviteDestination } from "@/lib/inviteDestination";
 import { t, type Lang } from "@/lib/i18n";
 import LanguagePicker from "@/components/LanguagePicker";
 import AuthLanguageSwitcher from "@/components/AuthLanguageSwitcher";
@@ -99,6 +100,11 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
+    const next = getSafeRedirectFromLocation();
+    if (isInviteDestination(next)) {
+      setSelectedLang(getInviteAuthLang(next));
+      return;
+    }
     if (!storageGet("roots_lang_selected")) {
       setShowLangPicker(true);
     }
@@ -133,7 +139,7 @@ export default function LoginPage() {
       setError(notice.text);
       return;
     }
-    await setPreferredLang(lang);
+    if (!isInviteDestination(getSafeRedirectFromLocation())) await setPreferredLang(lang);
     if (
       document.documentElement.dataset.nativePlatform === "ios" &&
       document.documentElement.dataset.nativeFormFactor === "phone"
@@ -166,7 +172,7 @@ export default function LoginPage() {
       setError("");
       setResetMessage("");
       const supabase = createClient();
-      saveLangLocally(lang);
+      if (!isInviteDestination(getSafeRedirectFromLocation())) saveLangLocally(lang);
       await observeOAuthRequest(observation, () => signInWithOAuthProvider(supabase, provider, lang, getSafeRedirectFromLocation()));
     } catch (error) {
       release();

@@ -9,6 +9,7 @@ import {
 } from "@/lib/translationDefaults";
 import { storageGet, storageRemove, storageSet } from "@/lib/clientStorage";
 import { saveProfilePreferences } from "@/lib/profilePreferences";
+import { isInviteDestination } from "@/lib/inviteDestination";
 
 const STORAGE_KEY = "roots_lang";
 const SELECTED_FLAG = "roots_lang_selected";
@@ -30,6 +31,14 @@ function applyDocumentLanguage(lang: Lang): void {
 export function getStoredLang(): Lang | null {
   const stored = storageGet(STORAGE_KEY);
   return isLang(stored) ? stored : null;
+}
+
+// On fresh browsers, carry the invitation language through the authentication
+// screens as temporary UI state. An existing app choice always takes priority.
+export function getInviteAuthLang(next: string): Lang | null {
+  if (!isInviteDestination(next) || getStoredLang()) return null;
+  const requested = new URL(next, window.location.origin).searchParams.get("lang");
+  return isLang(requested) ? requested : null;
 }
 
 export function getPreferredTranslationForLang(
@@ -58,12 +67,14 @@ export function savePreferredTranslationLocally(lang: Lang, value: unknown): num
   return translationId;
 }
 
-export function saveLangLocally(lang: Lang): number {
-  const previousLang = getStoredLang();
-  const translationId = previousLang === lang
+export function translationForLanguageChoice(lang: Lang): number {
+  return getStoredLang() === lang
     ? getPreferredTranslationForLang(lang)
     : getDefaultTranslationId(lang);
+}
 
+export function saveLangLocally(lang: Lang): number {
+  const translationId = translationForLanguageChoice(lang);
   publishLanguage(lang, translationId);
   return translationId;
 }
@@ -79,6 +90,18 @@ function publishLanguage(lang: Lang, translationId: number) {
       detail: { lang, translationId },
     }));
   }
+}
+
+// Global providers also mount on invite pages. A passive visit may read the
+// recipient's own profile on a new device but must not publish device defaults
+// back to their account.
+export function isInviteVisit() {
+  if (typeof window === "undefined") return false;
+  const { pathname, search } = window.location;
+  if (pathname === "/login" || pathname === "/signup" || pathname === "/welcome") {
+    return isInviteDestination(new URLSearchParams(search).get("redirect"));
+  }
+  return isInviteDestination(pathname + search);
 }
 
 async function syncCurrentChoice(fallback?: LanguageChoice) {
@@ -113,6 +136,7 @@ async function syncCurrentChoice(fallback?: LanguageChoice) {
     }
   }
 
+  if (!fallback && isInviteVisit()) return;
   const signature = JSON.stringify([owner, signedInAt, choice.lang, choice.translationId]);
   // Explicit user choices take precedence even if another device changed its
   // preferences since this browser last synced. Passive mounts share a receipt.
@@ -197,16 +221,19 @@ export function useLang(): Lang {
     window.addEventListener("storage", handleStorage);
 
     const storedLang = getStoredLang();
+    const inviteVisit = isInviteVisit();
 
     // 1. client storage 우선 — 로그인 전 선택한 언어를 절대 DB 기본값으로 덮어쓰지 않음
     if (storedLang) {
       setLang(storedLang);
       applyDocumentLanguage(storedLang);
-      const translationId = getPreferredTranslationForLang(storedLang);
-      savePreferredTranslationLocally(storedLang, translationId);
+      if (!inviteVisit) {
+        const translationId = getPreferredTranslationForLang(storedLang);
+        savePreferredTranslationLocally(storedLang, translationId);
+      }
     }
 
-    void syncLanguagePreferences();
+    if (!storedLang || !inviteVisit) void syncLanguagePreferences();
     return () => {
       window.removeEventListener("roots_lang_changed", handleLangChanged as EventListener);
       window.removeEventListener("storage", handleStorage);

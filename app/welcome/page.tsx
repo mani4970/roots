@@ -2,7 +2,8 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
-import { saveLangLocally } from "@/lib/useLang";
+import { getInviteAuthLang, saveLangLocally } from "@/lib/useLang";
+import { isInviteDestination } from "@/lib/inviteDestination";
 import { storageGet } from "@/lib/clientStorage";
 import { useAndroidBackHandler } from "@/lib/androidBackNavigation";
 import { getGardenBackground } from "@/lib/rewardMaps";
@@ -277,6 +278,11 @@ function IconChevronDown({ open }: { open: boolean }) {
   );
 }
 
+function inviteRedirect() {
+  const redirect = new URLSearchParams(window.location.search).get("redirect");
+  return redirect && isInviteDestination(redirect) ? redirect : "";
+}
+
 function getWelcomeRedirect() {
   if (typeof window === "undefined") return "";
   const redirect = new URLSearchParams(window.location.search).get("redirect");
@@ -325,7 +331,7 @@ export default function WelcomePage() {
 
   // Restore saved lang
   useEffect(() => {
-    const stored = storageGet("roots_lang");
+    const stored = getInviteAuthLang(inviteRedirect()) ?? storageGet("roots_lang");
     if (isWelcomeCopyLang(stored)) {
       setLang(stored);
     }
@@ -334,16 +340,16 @@ export default function WelcomePage() {
   function selectLang(code: WelcomeCopyLang) {
     setLang(code);
     setShowDropdown(false);
-    saveLangLocally(code);
+    if (!inviteRedirect()) saveLangLocally(code);
   }
 
   function goSignup() {
-    saveLangLocally(lang);
+    if (!inviteRedirect()) saveLangLocally(lang);
     router.push(`/signup${getWelcomeRedirect()}`);
   }
 
   function goLogin() {
-    saveLangLocally(lang);
+    if (!inviteRedirect()) saveLangLocally(lang);
     router.push(`/login${getWelcomeRedirect()}`);
   }
 

@@ -88,6 +88,9 @@ public class MainActivity extends BridgeActivity {
 
         registerPlugin(RootsStatusBarPlugin.class);
         registerPlugin(RootsWordCardExportPlugin.class);
+        if (getString(R.string.roots_kakao_scheme).matches("kakao[a-f0-9]{32}")) {
+            registerPlugin(RootsKakaoInvitePlugin.class);
+        }
         super.onCreate(savedInstanceState);
         connectivityManager = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
         isConnected = hasInternetConnection();
