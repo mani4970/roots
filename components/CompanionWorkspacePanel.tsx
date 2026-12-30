@@ -23,14 +23,7 @@ import { clearSharePromptOptionsCache } from "@/lib/sharePromptOptions";
 import { loadProfileCards, mapProfileCards } from "@/lib/profileCards";
 import { getLocalDateString } from "@/lib/date";
 import { useAndroidBackHandler } from "@/lib/androidBackNavigation";
-import {
-  ArrowLeft,
-  Check,
-  Loader2,
-  UserMinus,
-  UserPlus,
-  X,
-} from "lucide-react";
+import { ArrowLeft, Loader2, UserMinus } from "lucide-react";
 
 const ROOTS_WEB_ORIGIN = "https://www.christian-roots.com";
 const APP_STORE_URL = "https://apps.apple.com/app/christian-roots/id6769063816";
@@ -129,6 +122,7 @@ export function CompanionsContent() {
   const [myProfile, setMyProfile] = useState<ProfileRow | null>(null);
   const mounted = useRef(true);
   const loadSequence = useRef(0);
+  const replying = useRef(new Set<string>());
   const desktop = isDesktop && !!userId && !inviteUserId;
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -137,6 +131,7 @@ export function CompanionsContent() {
   const [profiles, setProfiles] = useState<Record<string, ProfileRow>>({});
   const [inviteProfile, setInviteProfile] = useState<ProfileRow | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef<number | undefined>(undefined);
   const [removeTarget, setRemoveTarget] = useState<CompanionWithProfile | null>(
     null,
   );
@@ -156,9 +151,12 @@ export function CompanionsContent() {
   }
 
   function showToast(message: string) {
+    window.clearTimeout(toastTimer.current);
     setToast(message);
-    window.setTimeout(() => setToast(null), 2400);
+    toastTimer.current = window.setTimeout(() => setToast(null), 2400);
   }
+
+  useEffect(() => () => window.clearTimeout(toastTimer.current), []);
 
   function currentCompanionsRedirectPath() {
     const nextParams = new URLSearchParams(searchParams.toString());
@@ -197,9 +195,21 @@ export function CompanionsContent() {
   const accepted = withProfiles(
     rows.filter((row) => row.status === "accepted"),
   );
+  const activeInvite =
+    inviteUserId && inviteUserId !== userId && inviteProfile?.id === inviteUserId
+      ? inviteProfile
+      : null;
+  const inviteRelation = activeInvite
+    ? rows.find(row => row.status !== "declined" && otherId(row) === activeInvite.id)
+    : undefined;
+  const inviteRequest = inviteRelation?.status === "pending" && inviteRelation.receiver_id === userId
+    ? inviteRelation
+    : undefined;
+  // A direct link and an incoming request can refer to the same person.
+  // Show just one pair of actions and keep all other requests in the list.
   const received = withProfiles(
     rows.filter(
-      (row) => row.status === "pending" && row.receiver_id === userId,
+      (row) => row.status === "pending" && row.receiver_id === userId && row.id !== inviteRequest?.id,
     ),
   );
   const sent = withProfiles(
@@ -207,14 +217,6 @@ export function CompanionsContent() {
       (row) => row.status === "pending" && row.requester_id === userId,
     ),
   );
-
-  function relationWith(targetId: string) {
-    return rows.find(
-      (row) =>
-        (row.requester_id === userId && row.receiver_id === targetId) ||
-        (row.requester_id === targetId && row.receiver_id === userId),
-    );
-  }
 
   async function loadAll(keepContentVisible = false) {
     if (!mounted.current) return;
@@ -329,32 +331,39 @@ export function CompanionsContent() {
     };
   }, [inviteUserId]);
 
-  async function acceptInvite(inviterId: string) {
-    if (!userId || inviterId === userId) return;
+  async function reply(
+    sender: string,
+    request: CompanionRow | undefined,
+    status: "accepted" | "declined",
+  ) {
+    if (!userId || !sender || sender === userId || replying.current.has(sender)) return;
+    if (request && (request.status !== "pending" || request.receiver_id !== userId || request.requester_id !== sender)) return;
 
-    const existing = relationWith(inviterId);
-    if (existing?.status === "accepted") {
-      showToast(t("companions_already_connected", inviteLang));
-      return;
-    }
-
-    setBusy(`invite:${inviterId}`, true);
+    const fromLink = activeInvite?.id === sender;
+    if (!request && (!fromLink || inviteRelation)) return;
+    const sequence = loadSequence.current;
+    const busyId = `invite:${sender}`;
+    replying.current.add(sender);
+    setBusy(busyId, true);
     try {
-      const supabase = createClient();
-
-      if (existing?.status === "pending") {
-        const { error } = await supabase
+      if (request) {
+        // Only the receiver can respond to a still-pending request.
+        const { error } = await createClient()
           .from("companions")
           .update({
-            status: "accepted",
+            status,
             responded_at: new Date().toISOString(),
-            accepted_local_date: getLocalDateString(),
+            accepted_local_date: status === "accepted" ? getLocalDateString() : null,
           })
-          .eq("id", existing.id);
+          .eq("id", request.id)
+          .eq("receiver_id", userId)
+          .eq("status", "pending")
+          .select("id")
+          .single();
         if (error) throw error;
-      } else {
-        const { error } = await supabase.from("companions").insert({
-          requester_id: inviterId,
+      } else if (status === "accepted") {
+        const { error } = await createClient().from("companions").insert({
+          requester_id: sender,
           receiver_id: userId,
           status: "accepted",
           responded_at: new Date().toISOString(),
@@ -362,48 +371,32 @@ export function CompanionsContent() {
         });
         if (error) throw error;
       }
+      if (status === "accepted") clearSharePromptOptionsCache();
+      if (!mounted.current || sequence !== loadSequence.current) return;
 
-      clearSharePromptOptionsCache();
-      showToast(t("companions_invite_accepted", inviteLang));
-      await loadAll(desktop);
-    } catch (error: any) {
-      console.error("동행 초대 수락 실패:", error);
-      showToast(t("companions_invite_accept_fail", inviteLang));
-    } finally {
-      setBusy(`invite:${inviterId}`, false);
-    }
-  }
-
-  async function updateRequest(
-    row: CompanionRow,
-    status: "accepted" | "declined",
-  ) {
-    setBusy(row.id, true);
-    try {
-      const supabase = createClient();
-      const { error } = await supabase
-        .from("companions")
-        .update({
-          status,
-          responded_at: new Date().toISOString(),
-          accepted_local_date: status === "accepted" ? getLocalDateString() : null,
-        })
-        .eq("id", row.id);
-      if (error) throw error;
-      if (status === "accepted") {
-        clearSharePromptOptionsCache();
+      if (status === "declined" && fromLink) {
+        // A shared link alone has no request row. Do not create a relationship
+        // or modify sent requests when the recipient declines a link.
+        if (request) setRows(current => current.filter(row => row.id !== request.id));
+        setInviteProfile(null);
+        showToast(c("companions_invite_declined"));
+        router.replace("/companions", { scroll: false });
+        return;
       }
-      showToast(
-        status === "accepted"
-          ? c("companions_request_accepted")
-          : c("companions_request_declined"),
-      );
+
+      showToast(fromLink
+        ? c("companions_invite_accepted")
+        : c(status === "accepted" ? "companions_request_accepted" : "companions_request_declined"));
       await loadAll(desktop);
     } catch (error) {
-      console.error("동행 요청 응답 실패:", error);
-      showToast(c("companions_update_fail"));
+      console.error("동역자 초대 응답 실패:", error);
+      if (mounted.current && sequence === loadSequence.current) {
+        showToast(c(!request ? "companions_invite_accept_fail" : "companions_update_fail"));
+      }
     } finally {
-      setBusy(row.id, false);
+      // Link-only declines finish synchronously. Guard both buttons until this click batch is over.
+      queueMicrotask(() => replying.current.delete(sender));
+      if (mounted.current) setBusy(busyId, false);
     }
   }
 
@@ -435,19 +428,11 @@ export function CompanionsContent() {
   }
 
   async function shareInvite(language: InviteLandingLang) {
-    if (!userId) return;
+    if (!userId) return "cancelled" as const;
     const title = t("companions_invite_share_title", language);
     const name = myProfile?.name || "Roots";
     const text = t("companions_invite_share_text", language, { name });
-    const result = await shareInviteContent({ title, text, url: inviteUrl(language) });
-    if (result === "copied") showToast(c("companions_invite_copied"));
-    if (desktop && result === "failed") showToast(c("companions_invite_link_fail"));
-  }
-
-  async function copyInvite(language: InviteLandingLang) {
-    const copied = await copyText(inviteUrl(language));
-    if (desktop && !copied) showToast(c("companions_invite_link_fail"));
-    else showToast(c("companions_invite_copied"));
+    return shareInviteContent({ title, text, url: inviteUrl(language) });
   }
 
   function ProfileLine({ profile, language = lang }: { profile: ProfileRow | null; language?: InviteLandingLang }) {
@@ -779,7 +764,12 @@ export function CompanionsContent() {
       lang={lang}
       desktopLink={desktop ? inviteUrl : undefined}
       onShare={shareInvite}
-      onCopy={copyInvite}
+      onCopy={language => copyText(inviteUrl(language))}
+      onCopiedChange={copied => {
+        const message = c("companions_invite_copied");
+        if (copied) showToast(message);
+        else setToast(current => current === message ? null : current);
+      }}
     />
   );
 
@@ -835,7 +825,31 @@ export function CompanionsContent() {
     </>
   );
 
-  const receivedRequests = (
+  function replyActions(sender: string, request?: CompanionRow) {
+    const busy = busyIds.includes(`invite:${sender}`);
+    return (
+      <div className={styles.replyActions} aria-busy={busy}>
+        <button
+          type="button"
+          className={styles.accept}
+          onClick={() => reply(sender, request, "accepted")}
+          disabled={busy}
+        >
+          {c("companions_accept_invite")}
+        </button>
+        <button
+          type="button"
+          className={styles.decline}
+          onClick={() => reply(sender, request, "declined")}
+          disabled={busy}
+        >
+          {c("companions_decline_request")}
+        </button>
+      </div>
+    );
+  }
+
+  const receivedRequests = received.length === 0 && activeInvite && (!inviteRelation || inviteRequest) ? null : (
     <>
       <SectionTitle>{c("companions_received_requests")}</SectionTitle>
       {received.length === 0 ? (
@@ -843,61 +857,10 @@ export function CompanionsContent() {
       ) : (
         <div style={{ display: "grid", gap: 10 }}>
           {received.map((row) => (
-            <div
-              key={row.id}
-              className="card"
-              style={{
-                padding: 14,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: 10,
-              }}
-            >
-              <ProfileLine profile={row.other} />
-              <div style={{ display: "flex", gap: 6 }}>
-                <button
-                  aria-label={c("companions_accept_invite")}
-                  onClick={() => updateRequest(row, "accepted")}
-                  disabled={busyIds.includes(row.id)}
-                  style={{
-                    width: 36,
-                    height: 36,
-                    borderRadius: 13,
-                    border: "none",
-                    background: "var(--companions-action)",
-                    color: "var(--companions-on-action)",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    cursor: "pointer",
-                  }}
-                >
-                  {busyIds.includes(row.id) ? (
-                    <Loader2 size={14} className="spin" />
-                  ) : (
-                    <Check size={15} />
-                  )}
-                </button>
-                <button
-                  aria-label={c("companions_decline_request")}
-                  onClick={() => updateRequest(row, "declined")}
-                  disabled={busyIds.includes(row.id)}
-                  style={{
-                    width: 36,
-                    height: 36,
-                    borderRadius: 13,
-                    border: "1px solid var(--border)",
-                    background: "var(--companions-card-muted-surface)",
-                    color: "var(--companions-muted-text)",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    cursor: "pointer",
-                  }}
-                >
-                  <X size={15} />
-                </button>
+            <div key={row.id} className={`card ${styles.replyCard}`} style={{ padding: 14 }}>
+              <div className={styles.replyRow}>
+                <ProfileLine profile={row.other} />
+                {replyActions(row.requester_id, row)}
               </div>
             </div>
           ))}
@@ -962,6 +925,7 @@ export function CompanionsContent() {
     >
       {toast && (
         <div
+          role="status"
           style={{
             position: "fixed",
             top: 74,
@@ -1028,99 +992,25 @@ export function CompanionsContent() {
         <div style={{ width: 38 }} />
       </div>
 
-      {inviteUserId && inviteUserId !== userId && inviteProfile && (
+      {activeInvite && (
         <div
-          lang={inviteLang}
-          className="card"
+          lang={lang}
+          className={`card ${styles.replyCard}`}
           style={{
             padding: 16,
             marginBottom: 16,
-            textAlign: "center",
-            overflowWrap: "anywhere",
             border: "1px solid var(--companions-sage-border)",
             background: "var(--companions-invite-surface)",
           }}
         >
-          <InviteLanguageSwitcher
-            value={inviteLang}
-            onChange={changeInviteLang}
-            ariaLabel={inviteText.languageAria}
-          />
-          <p
-            style={{
-              fontSize: 12,
-              color: "var(--sage-dark)",
-              fontWeight: 850,
-              marginBottom: 10,
-            }}
-          >
-            {t("companions_invite_received", inviteLang)}
-          </p>
-          <h2
-            style={{
-              fontSize: 17,
-              fontWeight: 900,
-              color: "var(--text)",
-              marginBottom: 8,
-            }}
-          >
-            {t("companions_invite_from", inviteLang, {
-              name: inviteProfile.name || "Roots",
-            })}
-          </h2>
-          <p
-            style={{
-              fontSize: 13,
-              color: "var(--companions-muted-text)",
-              lineHeight: 1.6,
-              marginBottom: 14,
-            }}
-          >
-            {t("companions_invite_accept_body", inviteLang)}
-          </p>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 12,
-            }}
-          >
-            <ProfileLine profile={inviteProfile} language={inviteLang} />
-            <button
-              onClick={() => acceptInvite(inviteProfile.id)}
-              disabled={
-                busyIds.includes(`invite:${inviteProfile.id}`) ||
-                relationWith(inviteProfile.id)?.status === "accepted"
-              }
-              style={{
-                padding: "10px 12px",
-                borderRadius: 14,
-                border: "none",
-                background: "var(--companions-action)",
-                color: "var(--companions-on-action)",
-                fontSize: 12,
-                fontWeight: 850,
-                cursor: "pointer",
-                opacity:
-                  relationWith(inviteProfile.id)?.status === "accepted"
-                    ? 0.55
-                    : 1,
-                display: "flex",
-                alignItems: "center",
-                gap: 6,
-                flexShrink: 0,
-              }}
-            >
-              {busyIds.includes(`invite:${inviteProfile.id}`) ? (
-                <Loader2 size={13} className="spin" />
-              ) : (
-                <UserPlus size={13} />
-              )}
-              {relationWith(inviteProfile.id)?.status === "accepted"
-                ? t("companions_status_connected", inviteLang)
-                : t("companions_accept_invite", inviteLang)}
-            </button>
+          <h2 className={styles.inviteHeading}>{c("companions_invite_received")}</h2>
+          <div className={styles.replyRow}>
+            <ProfileLine profile={activeInvite} />
+            {inviteRelation && !inviteRequest ? (
+              <button type="button" className={styles.relationship} disabled>
+                {c(inviteRelation.status === "accepted" ? "companions_status_connected" : "companions_status_sent")}
+              </button>
+            ) : replyActions(activeInvite.id, inviteRequest)}
           </div>
         </div>
       )}

@@ -1204,6 +1204,7 @@ function CommunityPageContent() {
   const [groupDesc, setGroupDesc] = useState("");
   const [savingGroup, setSavingGroup] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const copiedTimer = useRef<number | undefined>(undefined);
   const [companionChallengeStatus, setCompanionChallengeStatus] =
     useState<CompanionChallengeStatus | null>(null);
   const [loadingCompanionChallenge, setLoadingCompanionChallenge] =
@@ -1821,6 +1822,7 @@ function CommunityPageContent() {
       mainTabRequestSeqRef.current.group += 1;
       mainTabRequestSeqRef.current.all += 1;
       mainTabInFlightRef.current = {};
+      window.clearTimeout(copiedTimer.current);
       if (loveHeartToastTimerRef.current)
         window.clearTimeout(loveHeartToastTimerRef.current);
       if (reflectionNudgeToastTimerRef.current) {
@@ -6023,29 +6025,23 @@ function CommunityPageContent() {
     return `${APP_URL}/join?group=${groupId}&lang=${language}`;
   }
 
-  async function copyInviteLink(groupId: string, language: Lang) {
-    const copied = await copyText(groupInviteUrl(groupId, language));
-    if (copied) {
-      setCopiedId(groupId);
-      setTimeout(() => setCopiedId(null), 2000);
-    }
+  function showCopiedGroup(groupId: string | null) {
+    window.clearTimeout(copiedTimer.current);
+    setCopiedId(groupId);
+    if (groupId) copiedTimer.current = window.setTimeout(() => setCopiedId(null), 2000);
   }
 
-  async function shareInvite(group: any, language: Lang) {
+  function shareInvite(group: any, language: Lang) {
     const inviteUrl = groupInviteUrl(group.id, language);
     const text = t("community_group_invite_share_text", language, {
       name: group.name,
       url: inviteUrl,
     });
-    const result = await shareInviteContent({
+    return shareInviteContent({
       title: t("community_group_invite_share_title", language, { name: group.name }),
       text,
       url: inviteUrl,
     });
-    if (result === "copied") {
-      setCopiedId(group.id);
-      setTimeout(() => setCopiedId(null), 2000);
-    }
   }
 
   function renderPhotoReflectionImage({
@@ -7656,7 +7652,7 @@ function CommunityPageContent() {
                       current === "invite" ? null : "invite",
                     )
                   }
-                  aria-label={c("community_invite")}
+                  aria-label={c(copiedId === selectedGroup.id ? "community_copied" : "community_invite")}
                   aria-expanded={openGroupHeaderMenu === "invite"}
                   className="community-group-action-button"
                 >
@@ -7678,7 +7674,8 @@ function CommunityPageContent() {
                   open={openGroupHeaderMenu === "invite"}
                   close={() => setOpenGroupHeaderMenu(current => current === "invite" ? null : current)}
                   onShare={language => shareInvite(selectedGroup, language)}
-                  onCopy={language => copyInviteLink(selectedGroup.id, language)}
+                  onCopy={language => copyText(groupInviteUrl(selectedGroup.id, language))}
+                  onCopiedChange={copied => showCopiedGroup(copied ? selectedGroup.id : null)}
                 />
               </div>
             </div>

@@ -24,15 +24,43 @@ type GroupInvite = {
   member_count: number | null;
 };
 
+function memberInviteCopy(lang: InviteLandingLang, group: string, count: number) {
+  const name = group?.trim() || getInviteLandingText(lang).privateGroupName;
+  return {
+    ko: {
+      title: `${name}${name.endsWith("그룹") ? "" : " 그룹"}에 초대받았어요!`,
+      members: `${count}명`,
+    },
+    en: {
+      title: `You’re invited to join “${name}”!`,
+      members: `${count} ${count === 1 ? "member" : "members"}`,
+    },
+    de: {
+      title: `Einladung zur Gruppe „${name}“`,
+      members: `${count} ${count === 1 ? "Mitglied" : "Mitglieder"}`,
+    },
+    fr: {
+      title: `Invitation à rejoindre « ${name} »`,
+      members: `${count} ${count === 1 ? "membre" : "membres"}`,
+    },
+    es: {
+      title: `¡Te han invitado al grupo «${name}»!`,
+      members: `${count} ${count === 1 ? "miembro" : "miembros"}`,
+    },
+  }[lang];
+}
+
 function JoinContent() {
   const router = useRouter();
   const savedLang = useLang();
   const params = useSearchParams();
   const groupId = params.get("group");
   const langParam = params.get("lang");
-  const [inviteLang, setInviteLang] = useState<InviteLandingLang>(
+  const [guestLang, setGuestLang] = useState<InviteLandingLang>(
     () => normalizeInviteLandingLang(langParam) ?? savedLang,
   );
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const inviteLang = isLoggedIn ? savedLang : guestLang;
   const inviteText = getInviteLandingText(inviteLang);
   const [memberCount, setMemberCount] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -40,7 +68,6 @@ function JoinContent() {
   const [joined, setJoined] = useState(false);
   const [groupName, setGroupName] = useState("");
   const [groupDesc, setGroupDesc] = useState("");
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [notFound, setNotFound] = useState(false);
   const [errorMessage, setErrorMessage] = useState<"join_error_load" | "join_error_submit" | null>(null);
 
@@ -52,18 +79,18 @@ function JoinContent() {
       savedLang,
       browserLanguage,
     );
-    setInviteLang(nextLang);
+    setGuestLang(nextLang);
   }, [langParam, savedLang]);
 
   function currentJoinRedirectPath() {
     const nextParams = new URLSearchParams(params.toString());
-    nextParams.set("lang", inviteLang);
+    nextParams.set("lang", guestLang);
     const query = nextParams.toString();
     return `/join${query ? `?${query}` : ""}`;
   }
 
   function changeInviteLang(nextLang: InviteLandingLang) {
-    setInviteLang(nextLang);
+    setGuestLang(nextLang);
     const nextParams = new URLSearchParams(params.toString());
     nextParams.set("lang", nextLang);
     router.replace(`/join?${nextParams.toString()}`, { scroll: false });
@@ -212,11 +239,15 @@ function JoinContent() {
       </div>
     );
 
+  const memberCopy = isLoggedIn
+    ? memberInviteCopy(savedLang, groupName, memberCount)
+    : null;
+
   return (
     <div
       lang={inviteLang}
       style={{
-        minHeight: "100vh",
+        minHeight: isLoggedIn ? "100dvh" : "100vh",
         background: "var(--bg)",
         display: "flex",
         flexDirection: "column",
@@ -253,31 +284,35 @@ function JoinContent() {
         </button>
       )}
       <div style={{ width: "100%", maxWidth: 360, textAlign: "center" }}>
-        <img
-          src="/roots-logo-transparent-160.png"
-          alt="Roots logo"
-          width={72}
-          height={72}
-          style={{ objectFit: "contain", marginBottom: 16 }}
-        />
-        <h1
-          style={{
-            fontSize: 22,
-            fontWeight: 800,
-            color: "var(--text)",
-            marginBottom: 8,
-          }}
-        >
-          Roots
-        </h1>
-        <p style={{ fontSize: 13, color: "var(--text3)", marginBottom: 18 }}>
-          {inviteText.brandTagline}
-        </p>
-        <InviteLanguageSwitcher
-          value={inviteLang}
-          onChange={changeInviteLang}
-          ariaLabel={inviteText.languageAria}
-        />
+        {!isLoggedIn && (
+          <>
+            <img
+              src="/roots-logo-transparent-160.png"
+              alt="Roots logo"
+              width={72}
+              height={72}
+              style={{ objectFit: "contain", marginBottom: 16 }}
+            />
+            <h1
+              style={{
+                fontSize: 22,
+                fontWeight: 800,
+                color: "var(--text)",
+                marginBottom: 8,
+              }}
+            >
+              Roots
+            </h1>
+            <p style={{ fontSize: 13, color: "var(--text3)", marginBottom: 18 }}>
+              {inviteText.brandTagline}
+            </p>
+            <InviteLanguageSwitcher
+              value={inviteLang}
+              onChange={changeInviteLang}
+              ariaLabel={inviteText.languageAria}
+            />
+          </>
+        )}
 
         {errorMessage && (
           <div
@@ -342,6 +377,43 @@ function JoinContent() {
             <p style={{ fontSize: 13, color: "var(--text3)", marginTop: 8 }}>
               {t("join_moving_community", inviteLang)}
             </p>
+          </div>
+        ) : memberCopy ? (
+          <div
+            style={{
+              background: "var(--bg2)",
+              borderRadius: 22,
+              padding: "20px",
+              border: "1px solid var(--border)",
+              boxShadow: "0 16px 38px rgba(50,45,38,0.08)",
+            }}
+          >
+            <h1
+              style={{
+                fontSize: 19,
+                fontWeight: 800,
+                color: "var(--text)",
+                lineHeight: 1.35,
+                wordBreak: "keep-all",
+                overflowWrap: "anywhere",
+              }}
+            >
+              {memberCopy.title}
+            </h1>
+            {memberCount > 0 && (
+              <p style={{ fontSize: 14, color: "var(--text2)", marginTop: 8 }}>
+                👥 {memberCopy.members}
+              </p>
+            )}
+            <button
+              type="button"
+              className="btn-sage"
+              onClick={join}
+              disabled={joining}
+              style={{ width: "100%", marginTop: 16 }}
+            >
+              {joining ? <Loader2 size={16} className="spin" /> : inviteText.groupJoinButton}
+            </button>
           </div>
         ) : (
           <div
@@ -414,8 +486,6 @@ function JoinContent() {
             >
               {joining ? (
                 <Loader2 size={16} className="spin" />
-              ) : isLoggedIn ? (
-                inviteText.groupJoinButton
               ) : (
                 inviteText.groupJoinAuthButton
               )}

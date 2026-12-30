@@ -5,6 +5,7 @@ import { ChevronDown, Copy, Globe, Share2 } from "lucide-react";
 import { t, type Lang } from "@/lib/i18n";
 import { INVITE_LANDING_LANG_OPTIONS } from "@/lib/inviteLandingText";
 import { canShareKakaoInvite, prepareKakaoInvite, shareKakaoInvite } from "@/lib/kakaoInvite";
+import type { shareInvite } from "@/lib/nativeShare";
 import styles from "./InviteSendControls.module.css";
 
 const labels = {
@@ -35,12 +36,15 @@ const labels = {
   },
 } satisfies Record<Lang, Record<"language" | "kakao" | "share" | "retry", string>>;
 
+type Action = "kakao" | "share" | "copy";
+
 type Props = {
   id: string;
   name: string;
   lang: Lang;
-  onShare: (language: Lang) => void;
-  onCopy: (language: Lang) => void;
+  onShare: (language: Lang) => ReturnType<typeof shareInvite>;
+  onCopy: (language: Lang) => Promise<boolean>;
+  onCopiedChange: (copied: boolean) => void;
 } & (
   | { kind: "companion"; desktopLink?: (language: Lang) => string }
   | { kind: "group"; open: boolean; close: () => void }
@@ -64,7 +68,7 @@ function ShareIcons() {
 
 // Short landscape screens and zoomed iPad windows may not fit the menu below
 // the trigger. Keep the menu in the existing outside-press / Android back scope.
-function useGroupMenuPosition(open: boolean, failed: boolean, language: Lang, lang: Lang) {
+function useGroupMenuPosition(open: boolean, failure: Action | null, language: Lang, lang: Lang) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const panel = ref.current;
@@ -72,6 +76,7 @@ function useGroupMenuPosition(open: boolean, failed: boolean, language: Lang, la
     if (!open || !panel || !anchor) return;
     const column = panel.closest(".community-split-detail");
     const nav = document.querySelector(".bottom-nav");
+    let lastHeight = 0;
 
     function place() {
       if (!panel || !anchor) return;
@@ -84,12 +89,16 @@ function useGroupMenuPosition(open: boolean, failed: boolean, language: Lang, la
       const scale = rect.width / anchor.offsetWidth || 1;
       const space = Math.max(100, (bottom - top) / scale);
       panel.style.maxHeight = `${space}px`;
-      const height = panel.offsetHeight * scale;
+      const menuHeight = panel.offsetHeight;
+      const height = menuHeight * scale;
       const below = rect.bottom + 6 * scale;
       const beside = below + height > bottom && rect.left - (bounds?.left ?? 0) >= (panel.offsetWidth + 8) * scale;
       const y = Math.max(top, Math.min(below, bottom - height));
       panel.style.right = beside ? "calc(100% + 6px)" : "0";
       panel.style.top = `${(y - rect.top) / scale}px`;
+      // Reveal the notice on failure or rotation, without fighting manual scrolling.
+      if (failure && lastHeight !== menuHeight) panel.scrollTop = panel.scrollHeight;
+      lastHeight = menuHeight;
     }
 
     place();
@@ -102,7 +111,7 @@ function useGroupMenuPosition(open: boolean, failed: boolean, language: Lang, la
       observer?.disconnect();
       window.removeEventListener("resize", place);
     };
-  }, [open, failed, language, lang]);
+  }, [open, failure, language, lang]);
   return ref;
 }
 
@@ -113,70 +122,101 @@ export default function InviteSendControls(props: Props) {
   const [choice, setChoice] = useState<Lang | null>(null);
   const language = choice ?? lang;
   const copy = labels[lang];
-  const pending = useRef<AbortController | null>(null);
-  const [sharing, setSharing] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const menuRef = useGroupMenuPosition(kind === "group" && visible, failed, language, lang);
+  const pending = useRef<{ action: Action; controller: AbortController } | null>(null);
+  const [busy, setBusy] = useState<Action | null>(null);
+  const [failure, setFailure] = useState<Action | null>(null);
+  const menuRef = useGroupMenuPosition(kind === "group" && visible, failure, language, lang);
+  const noticeRef = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    // On a short phone screen the fixed bottom bar can cover the entire notice.
+    const notice = noticeRef.current;
+    if (kind !== "companion" || !failure || !notice) return;
+    const revealNotice = () => {
+      const nav = document.querySelector(".bottom-nav")?.getBoundingClientRect();
+      if (nav && nav.width > nav.height && nav.height > 0) {
+        const overlap = notice.getBoundingClientRect().bottom - nav.top;
+        if (overlap > 0) window.scrollBy(0, overlap + 8);
+      } else {
+        notice.scrollIntoView({ block: "nearest", inline: "nearest" });
+      }
+    };
+    const onResize = () => {
+      // Do not jump back to an invitation the user has scrolled past.
+      const card = notice.parentElement?.getBoundingClientRect();
+      if (card && card.bottom > 0 && card.top < window.innerHeight) revealNotice();
+    };
+    revealNotice();
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [failure, kind]);
   const kakao = visible && canShareKakaoInvite();
   useEffect(() => {
     if (kakao) prepareKakaoInvite();
   }, [kakao]);
 
-  // Never let a delayed SDK load open KakaoTalk after the user chose another
-  // destination, changed the invitation language, or left the menu/page.
+  // Ignore late results after switching invitations or leaving the menu.
   useLayoutEffect(() => {
-    setSharing(false);
-    setFailed(false);
+    setBusy(null);
+    setFailure(null);
     return () => {
-      pending.current?.abort();
+      pending.current?.controller.abort();
       pending.current = null;
     };
   }, [visible, id, language]);
   if (!visible) return null;
 
   function cancelPending() {
-    pending.current?.abort();
+    pending.current?.controller.abort();
     pending.current = null;
-    setSharing(false);
-    setFailed(false);
+    setBusy(null);
+    setFailure(null);
   }
 
-  async function sendKakao() {
-    if (pending.current) return;
-    const request = new AbortController();
+  async function send(action: Action) {
+    if (pending.current?.action === action) return;
+    pending.current?.controller.abort();
+    const request = { action, controller: new AbortController() };
+    const { signal } = request.controller;
     pending.current = request;
-    setSharing(true);
-    setFailed(false);
+    setBusy(action);
+    setFailure(null);
+    props.onCopiedChange(false);
     try {
-      const result = await shareKakaoInvite({ kind, id, name, lang: language }, request.signal);
-      if (request.signal.aborted || result === "cancelled") return;
-      if (result === "opened") {
-        if (props.kind === "group") props.close();
+      if (action === "kakao") {
+        const result = await shareKakaoInvite({ kind, id, name, lang: language }, signal);
+        if (signal.aborted || result === "cancelled") return;
+        if (result !== "opened") {
+          setFailure(action);
+          return;
+        }
       } else {
-        setFailed(true);
+        // Call synchronously from the click so the clipboard keeps the user gesture.
+        const result = action === "copy"
+          ? (await props.onCopy(language) ? "copied" : "failed")
+          : await props.onShare(language);
+        if (signal.aborted) return;
+        if (result === "failed") {
+          setFailure(action);
+          return;
+        }
+        if (result === "copied") props.onCopiedChange(true);
       }
+      if (props.kind === "group") props.close();
     } catch {
-      if (!request.signal.aborted) setFailed(true);
+      if (!signal.aborted) setFailure(action);
     } finally {
       if (pending.current === request) {
         pending.current = null;
-        setSharing(false);
+        setBusy(null);
       }
     }
-  }
-
-  function sendExisting(method: "share" | "copy") {
-    cancelPending();
-    if (props.kind === "group") props.close();
-    if (method === "share") props.onShare(language);
-    else props.onCopy(language);
   }
 
   const copyLabel = t("community_copy_link", lang);
   const copyAction = (header: boolean) => (
     <button
       type="button" className={header ? styles.headerCopy : styles.copy}
-      onClick={() => sendExisting("copy")}
+      onClick={() => send("copy")} disabled={busy === "copy"} aria-busy={busy === "copy"}
       aria-label={copyLabel} title={copyLabel}
     >
       <Copy size={15} />{(header || kind === "group") && copyLabel}
@@ -208,19 +248,24 @@ export default function InviteSendControls(props: Props) {
   const actions = (
     <>
       {kakao && (
-        <button type="button" className={styles.talk} onClick={sendKakao} disabled={sharing} aria-busy={sharing}>
+        <button type="button" className={styles.talk} onClick={() => send("kakao")} disabled={busy === "kakao"} aria-busy={busy === "kakao"}>
           <img src="/share/kakaotalk.svg" width={22} height={22} alt="" />
           <span>{copy.kakao}</span>
         </button>
       )}
-      <button type="button" className={styles.share} onClick={() => sendExisting("share")} aria-label={copy.share}>
+      <button type="button" className={styles.share} onClick={() => send("share")} aria-label={copy.share}
+        disabled={busy === "share"} aria-busy={busy === "share"}>
         <Share2 size={15} />{t("companions_invite_share", lang)}
         <ShareIcons />
       </button>
       {copyAction(false)}
     </>
   );
-  const error = failed && <p className={styles.error} role="status">{copy.retry}</p>;
+  const error = failure && (
+    <p ref={noticeRef} className={styles.error} role="status">
+      {failure === "kakao" ? copy.retry : t(failure === "copy" ? "invite_copy_failed" : "invite_share_failed", lang)}
+    </p>
+  );
 
   if (props.kind === "group") {
     return (

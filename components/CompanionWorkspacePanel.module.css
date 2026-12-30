@@ -70,3 +70,77 @@
     font-size: 13px;
   }
 }
+
+.inviteHeading {
+  margin: 0 0 12px;
+  color: var(--companions-sage-text);
+  font-size: 15px;
+  font-weight: 850;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+  text-align: center;
+}
+
+.replyRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-width: 0;
+  text-align: start;
+}
+.replyRow > :first-child {
+  flex: 1 1 154px;
+}
+
+.replyActions {
+  display: flex;
+  gap: 8px;
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+
+.accept, .decline, .relationship {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 56px;
+  padding: 8px 13px;
+  border: 1px solid transparent;
+  border-radius: 13px;
+  font-size: 13px;
+  line-height: 1.3;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.accept, .relationship {
+  color: var(--companions-on-action);
+  background: var(--companions-action);
+}
+.decline {
+  color: var(--text);
+  border-color: var(--border);
+  background: var(--companions-card-surface);
+}
+.replyActions button:disabled, .relationship {
+  cursor: default;
+  opacity: 0.65;
+}
+
+/* On narrow cards the two choices stay together beneath the profile. */
+.replyCard {
+  container-type: inline-size;
+}
+@container (max-width: 362px) {
+  .replyActions {
+    width: 100%;
+  }
+  .replyActions button {
+    flex: 1 1 0;
+  }
+}
