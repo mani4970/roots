@@ -17,7 +17,7 @@ export const IPHONE_222_UPDATE_CAMPAIGN_ID =
 
 // Raise the Android minimum only after a full Google Play rollout.
 export const ANDROID_REQUIRED_UPDATE_ENABLED = true;
-const ANDROID_NATIVE_VERSION = { version: "2.2.5", build: 20 };
+const ANDROID_NATIVE_VERSION = { version: "2.2.6", build: 21 };
 export const ANDROID_UPDATE_CAMPAIGN_ID =
   `2026-12-android-native-${ANDROID_NATIVE_VERSION.version}-${ANDROID_NATIVE_VERSION.build}`;
 

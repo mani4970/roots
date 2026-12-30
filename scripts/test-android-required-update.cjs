@@ -19,7 +19,7 @@ function compiler(root) {
 function createRuntime(root, options = {}) {
   const ts = compiler(root);
   const state = {
-    native: true, platform: 'android', version: '2.2.5', build: '20',
+    native: true, platform: 'android', version: '2.2.6', build: '21',
     href: 'https://www.christian-roots.com/',
     userAgent: 'Mozilla/5.0 (Linux; Android 15)', navigatorPlatform: 'Linux armv8l',
     maxTouchPoints: 5, width: 412, height: 915,
@@ -272,7 +272,8 @@ function event(key) { return { key, prevented: false, stopped: false, preventDef
   await test(`release source matches expected ${EXPECT_ENABLED ? 'enabled' : 'disabled'} Android campaign state`, async () => {
     const r = createRuntime(ROOT);
     assert.equal(api(r).ANDROID_REQUIRED_UPDATE_ENABLED, EXPECT_ENABLED);
-    assert.equal(api(r).ANDROID_UPDATE_CAMPAIGN_ID, '2026-12-android-native-2.2.5-20');
+    assert.equal(api(r).ANDROID_UPDATE_CAMPAIGN_ID, '2026-12-android-native-2.2.6-21');
+    assert.equal(api(r).IPHONE_222_UPDATE_CAMPAIGN_ID, IPHONE);
     assert.notEqual(api(r).ANDROID_UPDATE_CAMPAIGN_ID, LEGACY);
     assert.notEqual(api(r).ANDROID_UPDATE_CAMPAIGN_ID, IPHONE);
     assert.equal(api(r).shouldCheckAndroidRequiredUpdate(), EXPECT_ENABLED);
@@ -296,10 +297,11 @@ function event(key) { return { key, prevented: false, stopped: false, preventDef
     for (const [version, build, expected] of [
       ['2.0.0', '1', prompt], ['2.0.1', '11', prompt], ['2.2.3', '18', prompt],
       ['2.2.4', '18', prompt], ['2.2.4', '19', prompt], ['2.2.4', '20', prompt],
-      ['2.2.5', '1', prompt], ['2.2.5', '19', prompt], ['2.2.5', '20', null],
-      ['2.2.5', '21', null], ['2.2.6', '21', null], ['2.10.0', '1', null],
+      ['2.2.5', '1', prompt], ['2.2.5', '19', prompt], ['2.2.5', '20', prompt],
+      ['2.2.5', '21', prompt], ['2.2.6', '20', prompt], ['2.2.6', '21', null],
+      ['2.2.6', '22', null], ['2.2.7', '1', null], ['2.10.0', '1', null],
       ['version unknown', '19', null],
-      ['2.2.5', 'unknown', null],
+      ['2.2.6', 'unknown', null],
     ]) {
       await detect({ enableAndroidCampaign: true, version, build }, expected);
       await detect({ enableAndroidCampaign: true, version, build }, expected, 'detectAndroidRequiredUpdatePopup');
@@ -309,9 +311,18 @@ function event(key) { return { key, prevented: false, stopped: false, preventDef
   await test('release settings agree on Home and other routes for the previous and current Play builds', async () => {
     const prompt = androidPrompt(createRuntime(ROOT));
     for (const method of ['detectOneTimeUpdatePopup', 'detectAndroidRequiredUpdatePopup']) {
-      await detect({ version: '2.2.4', build: '19' }, EXPECT_ENABLED ? prompt : null, method);
-      await detect({ version: '2.2.5', build: '20' }, null, method);
-      await detect({ native: false, platform: 'android', version: '2.2.4', build: '19' }, null, method);
+      await detect({ version: '2.2.5', build: '20' }, EXPECT_ENABLED ? prompt : null, method);
+      await detect({ version: '2.2.6', build: '21' }, null, method);
+      await detect({ native: false, platform: 'android', version: '2.2.5', build: '20' }, null, method);
+    }
+  });
+  await test('iOS login and invite routes keep the existing iOS minimum during Android rollout', async () => {
+    for (const device of [iPhone, iPad, Mac]) {
+      for (const [version, build, expected] of [
+        ['2.2.3', '17', iphonePrompt], ['2.2.3', '18', null], ['2.2.4', '19', null],
+      ]) {
+        await detect({ ...device, version, build }, expected, 'detectIPhone222RequiredUpdatePopup');
+      }
     }
   });
   await test('iPhone, iPad, Mac, web and unsupported platforms retain baseline results with either flag', async () => {
@@ -332,6 +343,7 @@ function event(key) { return { key, prevented: false, stopped: false, preventDef
         [{ ...device, version: '2.2.3', build: '18' }, null],
         [{ ...device, version: '2.2.3', build: '19' }, null],
         [{ ...device, version: '2.2.4', build: '1' }, null],
+        [{ ...device, version: '2.2.4', build: '19' }, null],
         [{ ...device, version: '2.2.2', build: '17', native: false }, null],
       ]),
     ];
@@ -414,7 +426,7 @@ function event(key) { return { key, prevented: false, stopped: false, preventDef
     await second.flush(); assert.equal(second.node, null); assert.equal(home.calls.appInfo, 0); assert.equal(home.calls.listeners.length, 0); second.unmount();
   });
   await test('actual global gate blocks old Android routes and rechecks on foreground after store return', async () => {
-    const r = createRuntime(ROOT, { enableAndroidCampaign: true, pathname: '/community', version: '2.2.4', build: '19' });
+    const r = createRuntime(ROOT, { enableAndroidCampaign: true, pathname: '/community', version: '2.2.5', build: '20' });
     const view = r.mount(r.load('components/AndroidRequiredUpdateGate.tsx').default);
     await view.flush(); assert.equal(view.node.props.mandatory, true); assert.equal(view.node.props.platform, 'android');
     assert.equal(view.node.props.campaignId, androidPrompt(r).campaignId);
@@ -423,7 +435,7 @@ function event(key) { return { key, prevented: false, stopped: false, preventDef
     const before = r.calls.appInfo; r.emit('appStateChange', { isActive: false }); await view.flush(); assert.equal(r.calls.appInfo, before);
     r.emit('appStateChange', { isActive: true }); await view.flush();
     assert.equal(view.node.props.mandatory, true, 'Returning without installing must keep the gate');
-    r.state.version = '2.2.5'; r.state.build = '20';
+    r.state.version = '2.2.6'; r.state.build = '21';
     r.emit('appStateChange', { isActive: true }); await view.flush();
     assert.equal(view.node, null);
     assert.equal(r.calls.appInfo, before + 2);
