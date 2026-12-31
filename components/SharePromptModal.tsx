@@ -49,6 +49,13 @@ type SharePromptModalProps = {
   loadingGroups?: boolean;
   loadingPartners?: boolean;
   // Opt-in list recovery. Existing prayer and saved-record dialogs are unchanged.
+  finishLater?: {
+    title: string;
+    hint: string;
+    action: string;
+    reload: string;
+    onFinish: () => void;
+  };
   loadError?: string;
   retryLabel?: string;
   returnToWritingLabel?: string;
@@ -91,6 +98,7 @@ export default function SharePromptModal({
   externalShareAction,
   loadingGroups = false,
   loadingPartners = false,
+  finishLater,
   loadError,
   retryLabel,
   returnToWritingLabel,
@@ -287,14 +295,18 @@ export default function SharePromptModal({
           maxHeight: "min(720px, calc(100dvh - 36px - env(safe-area-inset-top) - env(safe-area-inset-bottom)))",
           display: "flex",
           flexDirection: "column",
-          overflow: "hidden",
+          overflow: finishLater ? "auto" : "hidden",
+          overscrollBehavior: finishLater ? "contain" : undefined,
         }}
       >
         <div style={{ flexShrink: 0 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, marginBottom: 6 }}>
             <div style={{ minWidth: 0 }}>
-              <h2 style={{ fontSize: 17, fontWeight: 800, color: "var(--text)", lineHeight: 1.35 }}>{title}</h2>
-              {description ? <p style={{ fontSize: 13, fontWeight: 700, color: "var(--sage-dark)", lineHeight: 1.6, marginTop: 8 }}>{description}</p> : null}
+              <h2 style={{ fontSize: 17, fontWeight: 800, color: "var(--text)", lineHeight: 1.35,
+                wordBreak: finishLater ? "keep-all" : undefined, overflowWrap: finishLater ? "anywhere" : undefined }}>
+                {finishLater?.title ?? title}
+              </h2>
+              {!finishLater && description ? <p style={{ fontSize: 13, fontWeight: 700, color: "var(--sage-dark)", lineHeight: 1.6, marginTop: 8 }}>{description}</p> : null}
             </div>
             <button
               type="button"
@@ -306,9 +318,25 @@ export default function SharePromptModal({
               <X size={20} />
             </button>
           </div>
-          <p style={{ fontSize: 12, color: "var(--text3)", lineHeight: 1.6, marginBottom: 14 }}>{helperText}</p>
+          {!finishLater && <p style={{ fontSize: 12, color: "var(--text3)", lineHeight: 1.6, marginBottom: 14 }}>{helperText}</p>}
         </div>
 
+        {finishLater ? (
+          <div style={{ flexShrink: 0, display: "grid", gap: 10, overflowWrap: "anywhere", wordBreak: "keep-all" }}>
+            <p role="status" style={{ fontSize: 14, lineHeight: 1.65, color: "var(--text2)", marginBottom: 6, whiteSpace: "pre-line" }}>
+              {finishLater.hint}
+            </p>
+            <button type="button" className="btn-sage" onClick={finishLater.onFinish} disabled={saving}
+              aria-busy={saving} style={{ minHeight: 48, lineHeight: 1.4, whiteSpace: "normal" }}>
+              {saving && <Loader2 aria-hidden size={16} className="spin" />}
+              {finishLater.action}
+            </button>
+            {onRetry && (
+              <button type="button" className="btn-outline" onClick={onRetry} disabled={saving}
+                style={{ minHeight: 44, whiteSpace: "normal" }}>{finishLater.reload}</button>
+            )}
+          </div>
+        ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 12, marginBottom: 12, overflowY: "auto", minHeight: 0, flex: "1 1 auto", paddingRight: 2, overscrollBehavior: "contain", WebkitOverflowScrolling: "touch" }}>
           {loadingPartners || loadingGroups ? (
             <p style={{ fontSize: 12, color: "var(--text3)", textAlign: "center", padding: "8px 0", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
@@ -401,8 +429,9 @@ export default function SharePromptModal({
             </>
           )}
         </div>
+        )}
 
-        {!loadError && (
+        {!finishLater && !loadError && (
         <div style={{ flexShrink: 0, paddingTop: 4, background: "var(--surface-card)" }}>
           {selectedTargets.length > 0 && (
             <p style={{ fontSize: 11, color: "var(--sage-dark)", textAlign: "center", marginBottom: 12, fontWeight: 700 }}>{selectedCountLabel}</p>

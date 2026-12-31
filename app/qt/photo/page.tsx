@@ -61,6 +61,7 @@ import {
 } from "@/lib/qtPhotoRecord";
 
 type CompletePhotoOptions = {
+  shareLater?: boolean;
   visibility?: string;
   partnerRecipientIds?: string[];
 };
@@ -1476,6 +1477,8 @@ function PhotoReflectionContent() {
           // Keep the existing warning visible with the saved completion, so
           // the just-saved photo never reappears as an editable form.
           setCompletionNotice(pc("savedShareWarning", lang));
+        } else if (options.shareLater) {
+          setCompletionNotice(qtFlowCopy("shareLaterSaved", lang));
         }
         observe(observationRef.current, "save_ok", { recovery: observationRetryRef.current, sharing_failed: sharingFailed }, recordId);
         observationRetryRef.current = false;
@@ -1812,7 +1815,7 @@ function PhotoReflectionContent() {
   return (
     <div className="roots-qt-phase2a roots-qt-phase2h roots-native-tablet-viewport qt-photo-page" style={{ minHeight: "100vh", background: "var(--qt-page-surface)", paddingBottom: 40 }}>
       {notice && (
-        <div className="roots-elevation-toast" style={{ position: "fixed", top: "calc(18px + var(--safe-area-top))", left: "50%", transform: "translateX(-50%)", zIndex: 240, background: "var(--qt-toast-surface)", color: "var(--text)", border: "1px solid var(--qt-toast-border)", borderRadius: 999, padding: "10px 16px", fontSize: 13, fontWeight: 700, maxWidth: 340, width: "calc(100% - 40px)", textAlign: "center" }}>
+        <div className="roots-elevation-toast" style={{ position: "fixed", top: "calc(18px + var(--safe-area-top))", left: "50%", transform: "translateX(-50%)", zIndex: showShareModal ? 300 : 240, background: "var(--qt-toast-surface)", color: "var(--text)", border: "1px solid var(--qt-toast-border)", borderRadius: 999, padding: "10px 16px", fontSize: 13, fontWeight: 700, maxWidth: 340, width: "calc(100% - 40px)", textAlign: "center" }}>
           {notice}
         </div>
       )}
@@ -2095,9 +2098,9 @@ function PhotoReflectionContent() {
           actionsDisabled={loadingShareOptions || shareOptionsState.failed}
           loadingGroups={loadingShareOptions}
           loadingPartners={loadingShareOptions}
-          loadError={shareOptionsState.failed ? qtFlowCopy("shareOptionsError", lang) : undefined}
-          retryLabel={qtFlowCopy("retryShareOptions", lang)}
-          returnToWritingLabel={qtFlowCopy("backToWriting", lang)}
+          finishLater={shareOptionsState.finishLaterAction(() => {
+            void savePhotoReflection({ visibility: "private", partnerRecipientIds: [], shareLater: true });
+          })}
           onRetry={() => { void loadShareOptions(true); }}
           onToggleTarget={toggleTarget}
           onChangeTargets={setShareTargets}

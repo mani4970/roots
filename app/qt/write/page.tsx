@@ -256,6 +256,7 @@ type SaveDraftOptions = {
 };
 
 type CompleteSaveOptions = {
+  shareLater?: boolean;
   visibility?: string;
   partnerRecipientIds?: string[];
 };
@@ -2841,9 +2842,9 @@ function QTWriteContent() {
         actionsDisabled={loadingCompleteShareOptions || completeShareOptionsState.failed}
         loadingGroups={loadingCompleteShareOptions}
         loadingPartners={loadingCompleteShareOptions}
-        loadError={completeShareOptionsState.failed ? qtFlowCopy("shareOptionsError", lang) : undefined}
-        retryLabel={qtFlowCopy("retryShareOptions", lang)}
-        returnToWritingLabel={qtFlowCopy("backToWriting", lang)}
+        finishLater={completeShareOptionsState.finishLaterAction(() => {
+          void save({ visibility: "private", partnerRecipientIds: [], shareLater: true });
+        })}
         onRetry={() => { void loadCompleteShareOptions(true); }}
         onToggleTarget={toggleCompleteShareTarget}
         onChangeTargets={setCompleteShareTargets}
@@ -3145,16 +3146,19 @@ function QTWriteContent() {
         observe(completionObservationRef.current, "save_skipped", { reason: "existing_record" }, String(completedRecord.id));
         if (selectedDate === getLocalDateString()) {
           recordDailyReflectionHeart(supabase, captureDailyReflectionHeart(user.id, selectedDate), String(completedRecord.id));
+          // A different device may already have completed and shared this entry.
+          // A deferred share must never change that entry's audience on retry.
+          const existingOptions: CompleteSaveOptions = options.shareLater ? {} : options;
           rememberPendingCompletion({
             recordId: String(completedRecord.id),
             userId: user.id,
             options: {
-              ...options,
-              partnerRecipientIds: options.partnerRecipientIds?.slice(),
+              ...existingOptions,
+              partnerRecipientIds: existingOptions.partnerRecipientIds?.slice(),
             },
             existingRecord: true,
-            visibilitySaved: typeof options.visibility !== "string",
-            recipientsSaved: !Array.isArray(options.partnerRecipientIds),
+            visibilitySaved: typeof existingOptions.visibility !== "string",
+            recipientsSaved: !Array.isArray(existingOptions.partnerRecipientIds),
             progressSaved: false,
             failed: false,
             personalChallengeContext,
@@ -3173,11 +3177,11 @@ function QTWriteContent() {
 
       // draft가 있으면 update, 없으면 insert
       if (draftRecord) {
-        const { data: updatedRecord, error } = await supabase.from("qt_records")
+        let draftWrite = supabase.from("qt_records")
           .update({ ...recordData, is_draft: false })
-          .eq("id", draftRecord.id)
-          .select("id")
-          .single();
+          .eq("id", draftRecord.id);
+        if (options.shareLater) draftWrite = draftWrite.eq("user_id", user.id).eq("is_draft", true);
+        const { data: updatedRecord, error } = await draftWrite.select("id").single();
         if (error) { observeSaveFailure(error, "record_update"); showToast(trQT("저장에 실패했어요. 다시 시도해주세요.", lang), "error"); return; }
         completedRecordId = updatedRecord?.id ?? draftRecord.id;
       } else {
@@ -3214,7 +3218,9 @@ function QTWriteContent() {
         },
         existingRecord: false,
         visibilitySaved: true,
-        recipientsSaved: !Array.isArray(options.partnerRecipientIds),
+        // A new private row has no recipients. A converted draft keeps the
+        // existing privacy check, independent of the failed partner/group list.
+        recipientsSaved: (options.shareLater === true && !draftRecord) || !Array.isArray(options.partnerRecipientIds),
         progressSaved: false,
         failed: false,
         personalChallengeContext,
@@ -3258,7 +3264,9 @@ function QTWriteContent() {
   }
 
   if (completionReady) {
-    return <QTCompletionScreen lang={lang} completion={completionHomeReturnRef.current} observationFlow={completionObservationRef.current} shareRecord={completionShareRecordRef.current} onConfirm={returnHomeAfterCompletion} />;
+    return <QTCompletionScreen lang={lang} completion={completionHomeReturnRef.current} observationFlow={completionObservationRef.current} shareRecord={completionShareRecordRef.current}
+      notice={pendingCompletion?.options.shareLater ? qtFlowCopy("shareLaterSaved", lang) : undefined}
+      onConfirm={returnHomeAfterCompletion} />;
   }
 
   if (draftLoadError || scheduleLoadError) {
@@ -3296,6 +3304,7 @@ function QTWriteContent() {
   if (!pageReady) return <QTWriteLoadingState lang={lang} />;
 
   if (pendingCompletion) {
+    const deferredShare = pendingCompletion.options.shareLater && !pendingCompletion.existingRecord;
     // Keep a newly saved record in a neutral waiting state during completion,
     // retries and the route handoff after saving becomes false. Show recovery
     // copy only after failure; preserve the existing-record collision notice.
@@ -3323,7 +3332,8 @@ function QTWriteContent() {
             {qtFlowCopy(pendingCompletion.existingRecord ? "existingRecordTitle" : "savedPendingTitle", lang)}
           </h1>
           <p style={{ color: "var(--text2)", fontSize: 14, lineHeight: 1.7 }}>
-            {qtFlowCopy(pendingCompletion.existingRecord ? "existingRecordDescription" : "savedPendingDescription", lang)}
+            {qtFlowCopy(pendingCompletion.existingRecord ? "existingRecordDescription"
+              : deferredShare ? "shareLaterPending" : "savedPendingDescription", lang)}
           </p>
           {pendingCompletion.existingRecord && (
             <details open style={{ border: "1px solid var(--border)", borderRadius: 12, padding: 12 }}>
@@ -3339,14 +3349,15 @@ function QTWriteContent() {
               </div>
             </details>
           )}
-          {pendingCompletion.failed && (
+          {pendingCompletion.failed && !deferredShare && (
             <p role="alert" style={{ color: "var(--qt-danger-text)", fontSize: 13, lineHeight: 1.65 }}>
               {qtFlowCopy(pendingCompletion.visibilitySaved && pendingCompletion.recipientsSaved && !pendingCompletion.progressSaved ? "pendingProgress" : "pendingShare", lang)}
             </p>
           )}
           {(!pendingCompletion.existingRecord || !pendingCompletion.visibilitySaved || !pendingCompletion.recipientsSaved || !pendingCompletion.progressSaved) && (
             <button type="button" onClick={() => { void save(); }} disabled={saving} className="btn-sage">
-              {saving ? <><Loader2 size={18} className="spin" />{trQT("저장 중...", lang)}</> : qtFlowCopy("retryCompletion", lang)}
+              {saving ? <><Loader2 size={18} className="spin" />{trQT("저장 중...", lang)}</>
+                : deferredShare ? trQT("큐티 완료", lang) : qtFlowCopy("retryCompletion", lang)}
             </button>
           )}
           {pendingCompletion.progressSaved && (

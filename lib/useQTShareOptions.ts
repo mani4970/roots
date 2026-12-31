@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { qtFlowCopy } from "@/lib/qtFlowCopy";
 import { t, type Lang } from "@/lib/i18n";
 import { observe, observationError, type ObservationFlow } from "@/lib/appObservation";
 import { loadRecoverableSharePromptOptions, type SharePromptOptions } from "@/lib/sharePromptOptions";
@@ -94,5 +95,18 @@ export function useQTShareOptions(
     return () => { cancelAnimationFrame(firstFrame); if (secondFrame) cancelAnimationFrame(secondFrame); };
   }, [open, state.failed]);
 
-  return { ...state, load, cancel };
+  // Keep the normal picker while loading. An error or the existing 10 s
+  // deadline exposes both recovery actions together on the first failure.
+  function finishLaterAction(finish: () => void) {
+    if (!open || !state.failed) return;
+    return {
+      title: qtFlowCopy("shareListFailed", lang),
+      hint: qtFlowCopy("shareLaterHint", lang),
+      action: qtFlowCopy("finishBeforeSharing", lang),
+      reload: qtFlowCopy("reloadShareList", lang),
+      onFinish: finish,
+    };
+  }
+
+  return { ...state, load, cancel, finishLaterAction };
 }
