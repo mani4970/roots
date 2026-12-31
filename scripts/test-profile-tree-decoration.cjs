@@ -378,9 +378,10 @@ async function run() {
     const requests = [], notices = [];
     const c = modalContext({ togglingItemId: null, restoringCharacterState: false,
       adventToggleRef: { current: null }, restoringDefaultHairRef: { current: false },
-      adventInventoryRevision: { current: 0 }, ownedItemsRef: { current: rows },
+      inventoryRevision: { current: 0 }, ownedItemsRef: { current: rows },
       peaceArkStageNumber: 1, text: { toggleFailed: 'failed' },
       setTogglingItemId(value) { c.togglingItemId = value; }, setOwnedItemsLoadFailed() {},
+      setLoadingOwned(value) { c.loadingOwned = value; }, setOwnedItemsLoaded(value) { c.ownedItemsLoaded = value; },
       setOwnedItems(value) { c.ownedItems = value; }, onOwnedItemsChange() {},
       setNotice(value) { notices.push(value); },
       setOwnedCharacterPreviewItemIds(update) { c.previewIds = update(c.previewIds); },
@@ -424,6 +425,57 @@ async function run() {
     assert.equal(requests[0].name,'advent_2026_set_owned_item_enabled');
     assert.equal(requests.at(-1).name,'set_heart_shop_item_enabled');
     assert.equal(notices.length,0);
+  });
+
+  await test('late opening reads cannot replace a confirmed outfit or block a read-only retry', async () => {
+    for (const lateError of [false, true]) {
+      const callbacks = [], ready = [], loading = [], errors = [];
+      let finishOpening;
+      const c = modalContext({
+        inventoryRevision: { current: 0 }, ownedItemsRef: { current: [] },
+        console: { warn() {} }, text: { shopUnavailable: 'unavailable' },
+        setOwnedItems(value) { c.items = value; }, setOwnedItemsLoadFailed(v) { errors.push(v); },
+        setLoadingOwned(v) { loading.push(v); }, setOwnedItemsLoaded(v) { ready.push(v); },
+        setNotice() { assert.fail('superseded read displayed a notice'); },
+        onOwnedItemsChange(value) { callbacks.push(value.map(x => x.itemId)); },
+      });
+      for (const name of ['publishOwnedItems', 'reloadOwnedItems']) vm.runInContext(actualFunction(name), c);
+      const client = order => ({ from() { return { select() { return { order }; } }; } });
+      const rows = key => ({ data: [{ item_key: key, is_enabled: true, price_paid: 0 }], error: null });
+      const late = c.reloadOwnedItems(client(() => new Promise(resolve => { finishOpening = resolve; })), { cancelled: false });
+      const fresh = client(async () => rows('shared_background_01'));
+      await c.reloadOwnedItems(fresh);
+      assert.deepEqual(ready, [true]); assert.deepEqual(loading, [false]);
+      finishOpening(lateError ? { error: Error('old network failure') } : rows('shared_background_02'));
+      await late;
+      assert.deepEqual(plain(callbacks), [['shared_background_01']]);
+      assert.equal(c.items[0].itemId, 'shared_background_01');
+      assert.deepEqual(errors, [false]); assert.deepEqual(ready, [true]); assert.deepEqual(loading, [false]);
+      await c.reloadOwnedItems(client(async () => ({ error: Error('current failure') })));
+      assert.equal(errors.at(-1), true); assert.equal(callbacks.length, 1);
+      await c.reloadOwnedItems(fresh, { cancelled: false });
+      assert.equal(errors.at(-1), false); assert.equal(callbacks.length, 2);
+    }
+  });
+  await test('owned-item navigation targets the correct row and category without equipping it', () => {
+    const c = modalContext({
+      setActiveOwnedSection(value) { c.section = value; },
+      setActiveOwnedCharacterCategory(value) { c.category = value; },
+      setOwnedTargetId(value) { c.target = value; },
+      changeActiveTab(value) { c.tab = value; },
+    });
+    for (const name of ['getOwnedCharacterCategory', 'showOwnedItem']) vm.runInContext(actualFunction(name), c);
+    for (const item of catalog.HEART_SHOP_CATALOG) {
+      c.category = null;
+      c.showOwnedItem(item);
+      assert.equal(c.tab, 'owned'); assert.equal(c.target, item.id); assert.equal(c.section, item.category);
+      if (item.category === 'map') { assert.equal(c.category, null); continue; }
+      assert.ok(c.isOwnedCharacterItemInCategory(item, c.category), item.id);
+      if (item.slot === 'decoration') assert.equal(c.category, 'decorations');
+      if (item.slot === 'headset') assert.equal(c.category, 'accessories');
+      if (item.slot === 'background') assert.equal(c.category, 'backgrounds');
+      if (item.slot === 'pet') assert.equal(c.category, 'pets');
+    }
   });
 
   for (const failure of failed) console.error(`FAIL ${failure.name}\n${failure.error.stack}`);

@@ -108,6 +108,13 @@ function isOwnedCharacterItemInCategory(
     || item.slot === "bag";
 }
 
+function getOwnedCharacterCategory(item: HeartShopCharacterCatalogItem): HeartShopOwnedCharacterCategory {
+  const categories: HeartShopOwnedCharacterCategory[] = [
+    "tops", "bottoms", "dresses", "shoes", "hair", "backgrounds", "pets", "decorations", "accessories",
+  ];
+  return categories.find(category => isOwnedCharacterItemInCategory(item, category)) ?? "tops";
+}
+
 const MAP_OPTIONS: readonly {
   id: HeartShopMapSection;
   unlockDay: number;
@@ -211,7 +218,8 @@ export default function HeartShopModal({
   const [localBalance, setLocalBalance] = useState(heartBalance);
   const [ownedItems, setOwnedItems] = useState<OwnedHeartShopItem[]>([]);
   const ownedItemsRef = useRef(ownedItems);
-  const adventInventoryRevision = useRef(0);
+  // An older read must never overwrite a later refresh or a confirmed Advent toggle.
+  const inventoryRevision = useRef(0);
   const [ownedReload, setOwnedReload] = useState(0);
   const [loadingOwned, setLoadingOwned] = useState(false);
   const [ownedItemsLoaded, setOwnedItemsLoaded] = useState(false);
@@ -221,8 +229,9 @@ export default function HeartShopModal({
   const [completedItemId, setCompletedItemId] = useState<HeartShopItemId | null>(null);
   const [giftItemId, setGiftItemId] = useState<HeartShopItemId | null>(null);
   const sendingGift = useRef(false);
-  const giftRow = useRef<HTMLDivElement>(null);
-  const giftRowSeen = useRef<string | null>(null);
+  const [ownedTargetId, setOwnedTargetId] = useState<HeartShopItemId | null>(null);
+  const ownedTargetRow = useRef<HTMLDivElement>(null);
+  const ownedCategoryTab = useRef<HTMLButtonElement>(null);
   const [purchaseError, setPurchaseError] = useState("");
   const [purchasing, setPurchasing] = useState(false);
   const [applyingFreeItemId, setApplyingFreeItemId] = useState<HeartShopCharacterItemId | null>(null);
@@ -435,7 +444,6 @@ export default function HeartShopModal({
 
   useEffect(() => setLocalBalance(heartBalance), [heartBalance]);
   useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
-  useEffect(() => { purchasingRef.current = purchasing; }, [purchasing]);
 
   function pushHistory(kind: HeartShopHistoryKind) {
     if (typeof window === "undefined") return;
@@ -462,6 +470,15 @@ export default function HeartShopModal({
     if (nextTab === activeTab) return;
     tabHistoryRef.current = [...tabHistoryRef.current, activeTab];
     setActiveTab(nextTab);
+  }
+
+  function showOwnedItem(item: HeartShopCatalogItem) {
+    setActiveOwnedSection(isHeartShopMapCatalogItem(item) ? "map" : "character");
+    if (isHeartShopCharacterCatalogItem(item)) {
+      setActiveOwnedCharacterCategory(getOwnedCharacterCategory(item));
+    }
+    setOwnedTargetId(item.id);
+    changeActiveTab("owned");
   }
 
   function closeTopLayer() {
@@ -568,14 +585,36 @@ export default function HeartShopModal({
     onOwnedItemsChange?.(items);
   }
 
-  async function reloadOwnedItems(supabase: ReturnType<typeof createClient>) {
-    const revision = adventInventoryRevision.current;
-    const items = await loadOwnedHeartShopItems(supabase);
-    if (revision === adventInventoryRevision.current) {
-      setOwnedItemsLoadFailed(false);
-      publishOwnedItems(items);
+  async function reloadOwnedItems(
+    supabase: ReturnType<typeof createClient>,
+    opening?: { cancelled: boolean },
+  ) {
+    const revision = ++inventoryRevision.current;
+    const isCurrent = () => !opening?.cancelled && revision === inventoryRevision.current;
+    let items: OwnedHeartShopItem[];
+    try {
+      items = await loadOwnedHeartShopItems(supabase);
+    } catch (error) {
+      if (!isCurrent()) return "superseded";
+      // A failed refresh cannot undo a confirmed purchase. Retry only the read.
+      console.warn("사랑 상점 구매 내역 조회 실패:", error);
+      setOwnedItemsLoadFailed(true);
+      if (opening) {
+        ownedItemsRef.current = [];
+        setOwnedItems([]);
+        setNotice(text.shopUnavailable);
+      }
+      return "failed";
+    } finally {
+      if (isCurrent()) {
+        setLoadingOwned(false);
+        setOwnedItemsLoaded(true);
+      }
     }
-    return items;
+    if (!isCurrent()) return "superseded";
+    setOwnedItemsLoadFailed(false);
+    publishOwnedItems(items);
+    return "loaded";
   }
 
   function getCharacterPreviewLayers(item: HeartShopCharacterCatalogItem): ProfileCharacterLayer[] {
@@ -645,11 +684,9 @@ export default function HeartShopModal({
     setActiveTab(target ? "owned" : "character");
     setActiveCharacterCategory("all");
     setActiveOwnedSection(target && isHeartShopMapCatalogItem(target) ? "map" : "character");
-    const ownedCategories: HeartShopOwnedCharacterCategory[] = ["tops", "bottoms", "dresses", "shoes", "hair", "backgrounds", "pets", "decorations", "accessories"];
-    const targetCategory = target && isHeartShopCharacterCatalogItem(target)
-      ? ownedCategories.find(category => isOwnedCharacterItemInCategory(target, category))
-      : null;
-    setActiveOwnedCharacterCategory(targetCategory ?? "tops");
+    setActiveOwnedCharacterCategory(target && isHeartShopCharacterCatalogItem(target)
+      ? getOwnedCharacterCategory(target) : "tops");
+    setOwnedTargetId(target?.id ?? null);
     setMapScenePreviewItemId(null);
     setCharacterShopPreviewItemIds({});
     setOwnedCharacterPreviewItemIds({});
@@ -664,7 +701,6 @@ export default function HeartShopModal({
     setApplyingFreeItemId(null);
     setGiftItemId(null);
     sendingGift.current = false;
-    giftRowSeen.current = null;
     return () => { document.body.style.overflow = previousOverflow; };
   }, [show, receivedItem]);
 
@@ -673,10 +709,13 @@ export default function HeartShopModal({
   }, [show, normalizedTotalDays]);
 
   useEffect(() => {
-    if (!show || !giftItemKey || activeTab !== "owned" || !ownedItemsLoaded || loadingOwned || !giftRow.current || giftRowSeen.current === giftItemKey) return;
-    giftRowSeen.current = giftItemKey;
-    giftRow.current.scrollIntoView({ block: "nearest" });
-  }, [show, giftItemKey, activeTab, activeOwnedSection, activeOwnedCharacterCategory, ownedItemsLoaded, loadingOwned]);
+    if (!show || !ownedTargetId || activeTab !== "owned" || !ownedItemsLoaded || loadingOwned || ownedItemsLoadFailed) return;
+    // The target category can be off-screen on phones. Scroll just once, after
+    // the inventory is ready, so later toggles and manual scrolling stay put.
+    ownedCategoryTab.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    ownedTargetRow.current?.scrollIntoView({ block: "nearest" });
+    setOwnedTargetId(null);
+  }, [show, ownedTargetId, activeTab, ownedItemsLoaded, loadingOwned, ownedItemsLoadFailed]);
 
   useEffect(() => {
     if (!unlockedMapSections.has(activeMapSection)) {
@@ -696,35 +735,11 @@ export default function HeartShopModal({
 
   useEffect(() => {
     if (!show) return;
-    let cancelled = false;
-    const revision = adventInventoryRevision.current;
-    const supabase = createClient();
+    const opening = { cancelled: false };
     setLoadingOwned(true);
     setOwnedItemsLoaded(false);
-    void loadOwnedHeartShopItems(supabase)
-      .then(items => {
-        if (!cancelled && revision === adventInventoryRevision.current) {
-          setOwnedItemsLoadFailed(false);
-          publishOwnedItems(items);
-        }
-      })
-      .catch(error => {
-        console.warn("사랑 상점 구매 내역 조회 실패:", error);
-        if (!cancelled && revision === adventInventoryRevision.current) {
-          setOwnedItemsLoadFailed(true);
-          // A failed read cannot establish that the account owns no items.
-          ownedItemsRef.current = [];
-          setOwnedItems([]);
-          setNotice(text.shopUnavailable);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoadingOwned(false);
-          setOwnedItemsLoaded(true);
-        }
-      });
-    return () => { cancelled = true; };
+    void reloadOwnedItems(createClient(), opening);
+    return () => { opening.cancelled = true; };
   }, [show, text.shopUnavailable, ownedReload, giftItemKey]);
 
   useEffect(() => {
@@ -756,7 +771,9 @@ export default function HeartShopModal({
   }, [notice]);
 
   async function confirmPurchase() {
-    if (!selectedItem || purchasing || restoringDefaultHairRef.current) return;
+    if (!selectedItem || purchasing || purchasingRef.current || restoringDefaultHairRef.current) return;
+    // History events can run before React flushes the purchasing state.
+    purchasingRef.current = true;
     setPurchasing(true);
     setPurchaseError("");
     try {
@@ -774,10 +791,10 @@ export default function HeartShopModal({
       }
       if (result.alreadyOwned) {
         await reloadOwnedItems(supabase);
+        purchasingRef.current = false;
         closeTopLayer();
         setNotice(text.alreadyOwned);
-        setActiveOwnedSection(isHeartShopCharacterCatalogItem(selectedItem) ? "character" : "map");
-        changeActiveTab("owned");
+        showOwnedItem(selectedItem);
         return;
       }
       if (result.reason === "insufficient_hearts") {
@@ -789,6 +806,7 @@ export default function HeartShopModal({
       console.warn("사랑 상점 아이템 구매 실패:", error);
       setPurchaseError(text.purchaseFailed);
     } finally {
+      purchasingRef.current = false;
       setPurchasing(false);
     }
   }
@@ -800,7 +818,8 @@ export default function HeartShopModal({
       const supabase = createClient();
       const result = await applyFreeHeartShopItem(supabase, item.id);
       if (!result.applied) throw new Error(result.reason || "apply_failed");
-      await reloadOwnedItems(supabase);
+      const refresh = await reloadOwnedItems(supabase);
+      if (refresh === "superseded") return;
       for (const setPreview of [setCharacterShopPreviewItemIds, setOwnedCharacterPreviewItemIds]) {
         setPreview(current => {
           if (!current.background) return current;
@@ -809,7 +828,7 @@ export default function HeartShopModal({
           return next;
         });
       }
-      setNotice(text.applySuccess);
+      setNotice(refresh === "loaded" ? text.applySuccess : text.shopUnavailable);
     } catch (error) {
       console.warn("사랑 상점 무료 배경 적용 실패:", error);
       setNotice(text.applyFailed);
@@ -868,11 +887,15 @@ export default function HeartShopModal({
             ? { ...owned, isEnabled: false }
             : owned;
         });
-        adventInventoryRevision.current += 1;
+        inventoryRevision.current += 1;
         setOwnedItemsLoadFailed(false);
         publishOwnedItems(confirmedItems);
       } else {
-        await reloadOwnedItems(supabase);
+        const refresh = await reloadOwnedItems(supabase);
+        if (refresh !== "loaded") {
+          if (refresh === "failed") setNotice(text.shopUnavailable);
+          return;
+        }
       }
 
       if (characterItem) {
@@ -1165,7 +1188,10 @@ export default function HeartShopModal({
           if (!result.updated) throw new Error(result.reason || "restore_enable_failed");
         }
 
-        await reloadOwnedItems(supabase);
+        const refresh = await reloadOwnedItems(supabase);
+        if (refresh === "superseded") return;
+        // Keep the existing reconciliation read before reporting a failed restore.
+        if (refresh === "failed") throw new Error("restore_inventory_unavailable");
       }
       setNotice(text.restorePreviousSuccess);
     } catch (error) {
@@ -1531,7 +1557,7 @@ export default function HeartShopModal({
                         <p style={{ margin: 0, minHeight: 36, color: "var(--heart-shop-muted-text)", fontSize: 10.5, lineHeight: 1.45, fontWeight: 650 }}>{itemText.description}</p>
                         <div style={{ color: "var(--heart-shop-price-text)", fontSize: 13, fontWeight: 950, margin: "10px 0 9px", textAlign: "center" }}>💛 {item.price}</div>
                         <div className={giftStyles.actions}>
-                          <button type="button" onClick={() => { if (owned) { setActiveOwnedSection("map"); changeActiveTab("owned"); } else { openPurchase(item.id); } }} style={{ minHeight: 38, padding: "6px", border: owned ? "1px solid var(--border)" : "none", borderRadius: 13, background: owned ? "var(--bg3)" : "var(--heart-shop-action)", color: owned ? "var(--sage-dark)" : "var(--heart-shop-on-action)", fontSize: 11.5, fontWeight: 950, cursor: "pointer" }}>
+                          <button type="button" onClick={() => { if (owned) { showOwnedItem(item); } else { openPurchase(item.id); } }} style={{ minHeight: 38, padding: "6px", border: owned ? "1px solid var(--border)" : "none", borderRadius: 13, background: owned ? "var(--bg3)" : "var(--heart-shop-action)", color: owned ? "var(--sage-dark)" : "var(--heart-shop-on-action)", fontSize: 11.5, fontWeight: 950, cursor: "pointer" }}>
                             {owned ? text.ownedButton : text.purchaseButton}
                           </button>
                           {renderGiftButton(item)}
@@ -1674,8 +1700,7 @@ export default function HeartShopModal({
                               if (isFreeBackground) {
                                 void applyFreeBackground(item);
                               } else if (owned) {
-                                setActiveOwnedSection("character");
-                                changeActiveTab("owned");
+                                showOwnedItem(item);
                               } else {
                                 openPurchase(item.id);
                               }
@@ -1729,7 +1754,7 @@ export default function HeartShopModal({
 
               {loadingOwned ? (
                 <div className="card" style={{ minHeight: 280, display: "flex", alignItems: "center", justifyContent: "center", gap: 9, color: "var(--heart-shop-muted-text)", fontSize: 13, fontWeight: 750 }}><Loader2 size={18} className="spin" />{text.loadingOwned}</div>
-              ) : giftItemKey && ownedItemsLoadFailed ? (
+              ) : ownedItemsLoadFailed ? (
                 <div className="card" role="alert" style={{ padding: 18, textAlign: "center" }}>
                   <p>{text.shopUnavailable}</p>
                   <button className={giftStyles.retry} type="button" onClick={() => setOwnedReload(n => n + 1)}>{giftText.retry}</button>
@@ -1796,6 +1821,7 @@ export default function HeartShopModal({
                           type="button"
                           role="tab"
                           aria-selected={active}
+                          ref={active ? ownedCategoryTab : undefined}
                           onClick={() => setActiveOwnedCharacterCategory(category.id)}
                           style={{
                             flex: "0 0 auto",
@@ -1828,7 +1854,7 @@ export default function HeartShopModal({
                     const name = getProfileCharacterItemText(catalogItem.id, lang).name;
                     const previewing = ownedCharacterPreviewItemIds[catalogItem.slot] === catalogItem.id;
                     return (
-                      <div key={owned.itemId} ref={owned.itemId === giftItemKey ? giftRow : undefined}
+                      <div key={owned.itemId} ref={owned.itemId === ownedTargetId ? ownedTargetRow : undefined}
                         className={owned.itemId === giftItemKey ? giftStyles.giftFocus : undefined}
                         style={{ minHeight: 72, display: "grid", gridTemplateColumns: "minmax(0,1fr) 76px", alignItems: "center", gap: 10, borderBottom: index < visibleOwnedCharacterItems.length - 1 ? "1px solid var(--border)" : "none" }}>
                         <button
@@ -1892,7 +1918,7 @@ export default function HeartShopModal({
                       return (
                         <div
                           key={owned.itemId}
-                          ref={owned.itemId === giftItemKey ? giftRow : undefined}
+                          ref={owned.itemId === ownedTargetId ? ownedTargetRow : undefined}
                           className={owned.itemId === giftItemKey ? giftStyles.giftFocus : undefined}
                           style={{
                             minHeight: 82,
@@ -1979,7 +2005,7 @@ export default function HeartShopModal({
             <div style={{ marginTop: 12, color: "var(--heart-shop-price-text)", fontSize: 16, fontWeight: 950 }}>💛 {previewItem.price}</div>
             <div className={giftStyles.actions} style={{ marginTop: 18 }}>
               <button type="button" onClick={closeTopLayer} style={{ minHeight: 46, borderRadius: 15, border: "1px solid var(--border)", background: "var(--bg3)", color: "var(--text2)", fontSize: 12.5, fontWeight: 900, cursor: "pointer" }}>{text.closePreviewButton}</button>
-              <button type="button" onClick={() => { if (ownedById.has(previewItem.id)) { setActiveOwnedSection(isHeartShopCharacterCatalogItem(previewItem) ? "character" : "map"); changeActiveTab("owned"); closeTopLayer(); } else { openPurchaseFromPreview(previewItem.id); } }} style={{ minHeight: 46, borderRadius: 15, border: ownedById.has(previewItem.id) ? "1px solid var(--border)" : "none", background: ownedById.has(previewItem.id) ? "var(--bg3)" : "var(--heart-shop-action)", color: ownedById.has(previewItem.id) ? "var(--sage-dark)" : "var(--heart-shop-on-action)", fontSize: 12.5, fontWeight: 950, cursor: "pointer" }}>
+              <button type="button" onClick={() => { if (ownedById.has(previewItem.id)) { showOwnedItem(previewItem); closeTopLayer(); } else { openPurchaseFromPreview(previewItem.id); } }} style={{ minHeight: 46, borderRadius: 15, border: ownedById.has(previewItem.id) ? "1px solid var(--border)" : "none", background: ownedById.has(previewItem.id) ? "var(--bg3)" : "var(--heart-shop-action)", color: ownedById.has(previewItem.id) ? "var(--sage-dark)" : "var(--heart-shop-on-action)", fontSize: 12.5, fontWeight: 950, cursor: "pointer" }}>
                 {ownedById.has(previewItem.id) ? text.ownedButton : text.purchaseButton}
               </button>
               {renderGiftButton(previewItem, true)}
@@ -2021,7 +2047,7 @@ export default function HeartShopModal({
             <p style={{ margin: "0 auto", maxWidth: 310, color: "var(--text2)", fontSize: 13, lineHeight: 1.65, fontWeight: 650 }}>{isHeartShopMapCatalogItem(completedItem) ? text.items[completedItem.id].completeBody : text.characterCompleteBody}</p>
             <div className={giftStyles.actions} style={{ gap: 9, marginTop: 20 }}>
               <button type="button" onClick={closeTopLayer} style={{ minHeight: 46, borderRadius: 15, border: "1px solid var(--border)", background: "var(--bg3)", color: "var(--text2)", fontSize: 12, fontWeight: 900, cursor: "pointer" }}>{text.continueShoppingButton}</button>
-              <button type="button" onClick={() => { setActiveOwnedSection(isHeartShopCharacterCatalogItem(completedItem) ? "character" : "map"); changeActiveTab("owned"); closeTopLayer(); }} style={{ minHeight: 46, borderRadius: 15, border: "none", background: "var(--heart-shop-action)", color: "var(--heart-shop-on-action)", fontSize: 12, fontWeight: 950, cursor: "pointer" }}>{text.viewOwnedButton}</button>
+              <button type="button" onClick={() => { showOwnedItem(completedItem); closeTopLayer(); }} style={{ minHeight: 46, borderRadius: 15, border: "none", background: "var(--heart-shop-action)", color: "var(--heart-shop-on-action)", fontSize: 12, fontWeight: 950, cursor: "pointer" }}>{text.viewOwnedButton}</button>
             </div>
           </div>
         </div>
