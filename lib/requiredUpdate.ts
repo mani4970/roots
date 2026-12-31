@@ -11,7 +11,7 @@ export type NativeUpdatePrompt = {
 
 // Retain the original export names used by the existing gate, popup and translations.
 export const IPHONE_222_REQUIRED_UPDATE_ENABLED = true;
-const IOS_NATIVE_VERSION = { version: "2.2.3", build: 18 };
+const IOS_NATIVE_VERSION = { version: "2.2.4", build: 19 };
 export const IPHONE_222_UPDATE_CAMPAIGN_ID =
   `2026-12-ios-native-${IOS_NATIVE_VERSION.version}-${IOS_NATIVE_VERSION.build}`;
 

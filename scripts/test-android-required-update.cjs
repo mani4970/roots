@@ -246,7 +246,7 @@ function runHomeAction(runtime, action, prompt, userId = 'user-a') {
 const ROOT = path.resolve(process.env.ROOTS_UPDATE_TEST_ROOT || path.join(__dirname, '..'));
 const EXPECT_ENABLED = !process.argv.includes('--expect-disabled');
 const LEGACY = '2026-09-native-2.2';
-const IPHONE = '2026-12-ios-native-2.2.3-18';
+const IPHONE = '2026-12-ios-native-2.2.4-19';
 const oldOptional = platform => ({ platform, mandatory: false, campaignId: LEGACY });
 const oldMinimum = platform => ({ platform, mandatory: true, campaignId: 'minimum-2.0.1' });
 const iphonePrompt = { platform: 'ios', mandatory: true, campaignId: IPHONE };
@@ -316,13 +316,39 @@ function event(key) { return { key, prevented: false, stopped: false, preventDef
       await detect({ native: false, platform: 'android', version: '2.2.5', build: '20' }, null, method);
     }
   });
-  await test('iOS login and invite routes keep the existing iOS minimum during Android rollout', async () => {
+  await test('iOS Home and non-Home routes agree on the App Store minimum', async () => {
     for (const device of [iPhone, iPad, Mac]) {
       for (const [version, build, expected] of [
-        ['2.2.3', '17', iphonePrompt], ['2.2.3', '18', null], ['2.2.4', '19', null],
+        ['2.2.3', '17', iphonePrompt], ['2.2.3', '18', iphonePrompt], ['2.2.4', '18', iphonePrompt],
+        ['2.2.4', '19', null], ['2.2.4', '20', null], ['2.2.5', '1', null],
       ]) {
+        await detect({ ...device, version, build }, expected);
         await detect({ ...device, version, build }, expected, 'detectIPhone222RequiredUpdatePopup');
       }
+      await detect({ ...device, native: false, version: '2.2.3', build: '18' }, null, 'detectIPhone222RequiredUpdatePopup');
+      await detect({ ...device, version: '2.2.3', build: '18', appInfoError: true }, null, 'detectIPhone222RequiredUpdatePopup');
+    }
+  });
+  await test('only the iOS gate opens the App Store on older Apple builds and clears after update', async () => {
+    for (const pathname of ['/login', '/companions', '/join']) {
+      const r = createRuntime(ROOT, { ...iPhone, pathname, version: '2.2.3', build: '18' });
+      const ios = r.mount(r.load('components/IPhoneRequiredUpdateGate.tsx').default);
+      const android = r.mount(r.load('components/AndroidRequiredUpdateGate.tsx').default);
+      await ios.flush(); await android.flush();
+      assert.equal(android.node, null);
+      assert.equal(ios.node.props.platform, 'ios');
+      assert.equal(ios.node.props.mandatory, true);
+      assert.equal(ios.node.props.campaignId, IPHONE);
+      ios.node.props.onUpdate();
+      assert.deepEqual(r.calls.navigations, ['https://apps.apple.com/app/christian-roots/id6769063816']);
+      r.emit('appStateChange', { isActive: true }); await ios.flush();
+      assert.equal(ios.node.props.mandatory, true);
+      r.state.version = '2.2.4'; r.state.build = '19';
+      r.emit('appStateChange', { isActive: true }); await ios.flush();
+      assert.equal(ios.node, null);
+      ios.unmount(); android.unmount();
+      assert(r.calls.listeners.every(listener => listener.removed));
+      assert.deepEqual(r.calls.writes, []);
     }
   });
   await test('iPhone, iPad, Mac, web and unsupported platforms retain baseline results with either flag', async () => {
@@ -340,10 +366,13 @@ function event(key) { return { key, prevented: false, stopped: false, preventDef
       ...[iPhone, iPad, Mac].flatMap(device => [
         [{ ...device, version: '2.2.2', build: '17' }, iphonePrompt],
         [{ ...device, version: '2.2.3', build: '17' }, iphonePrompt],
-        [{ ...device, version: '2.2.3', build: '18' }, null],
-        [{ ...device, version: '2.2.3', build: '19' }, null],
-        [{ ...device, version: '2.2.4', build: '1' }, null],
+        [{ ...device, version: '2.2.3', build: '18' }, iphonePrompt],
+        [{ ...device, version: '2.2.3', build: '19' }, iphonePrompt],
+        [{ ...device, version: '2.2.4', build: '1' }, iphonePrompt],
+        [{ ...device, version: '2.2.4', build: '18' }, iphonePrompt],
         [{ ...device, version: '2.2.4', build: '19' }, null],
+        [{ ...device, version: '2.2.4', build: '20' }, null],
+        [{ ...device, version: '2.2.5', build: '1' }, null],
         [{ ...device, version: '2.2.2', build: '17', native: false }, null],
       ]),
     ];
