@@ -276,8 +276,8 @@ const CHARACTER_SLOT_CONFIG: Record<HeartShopCharacterSlot, {
   hair: { price: 100, directory: "hair", filePrefix: "hair", zIndex: 0, sortOffset: 900 },
   hair_accessory: { price: 5, directory: "hair-accessories", filePrefix: "hair-accessory", zIndex: 45, sortOffset: 600 },
   muffler: { price: 30, directory: "mufflers", filePrefix: "muffler", zIndex: 38, sortOffset: 700 },
-  headset: { price: 100, directory: "headsets", filePrefix: "rootsmax", zIndex: 48, sortOffset: 975 },
   headwear: { price: 10, directory: "headwear", filePrefix: "headwear", zIndex: 50, sortOffset: 400 },
+  headset: { price: 100, directory: "headsets", filePrefix: "rootsmax", zIndex: 51, sortOffset: 975 },
 };
 
 // Only the asset URL changes. Ownership and the file paths keep their original keys.

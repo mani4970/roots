@@ -148,12 +148,16 @@ export function getProfileCharacterAvatarSignature(
   const hairLayer = layers.find(layer => layer.slot === "hair");
   const hairVersion = hairLayer
     ? new URLSearchParams(hairLayer.src.split("?")[1] ?? "").get("v") : null;
+  // Sorted item IDs alone cannot detect a change in drawing order.
+  const headsetOverHat = layers.some(layer => layer.slot === "headset")
+    && layers.some(layer => layer.slot === "headwear");
   const assetVersion = [
     PROFILE_CHARACTER_AVATAR_ASSET_VERSION,
     ...(squareBackgroundAsset ? [squareBackgroundAsset.version] : []),
     ...(petLayer ? [getProfileCharacterPetLayout(petLayer.id).version] : []),
     ...(decorationVersion ? [decorationVersion] : []),
     ...(hairVersion ? [`hair-${hairVersion}`] : []),
+    ...(headsetOverHat ? ["headset-over-hat-v1"] : []),
   ].join(":");
   return [assetVersion, normalizedAvatarType, ...layerIds].join(":");
 }

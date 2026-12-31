@@ -418,8 +418,14 @@ export default function HeartShopModal({
     ? receivedItem : null;
   const visibleOwnedCharacterItems = useMemo(
     () => (otherAvatarGift ? [...ownedCharacterItems, otherAvatarGift] : ownedCharacterItems)
-      .filter(item => isOwnedCharacterItemInCategory(item, activeOwnedCharacterCategory)),
-    [activeOwnedCharacterCategory, ownedCharacterItems, otherAvatarGift],
+      .filter(item => {
+        if (!isOwnedCharacterItemInCategory(item, activeOwnedCharacterCategory)) return false;
+        // Gifts and Advent rewards can both have a zero purchase price.
+        if (item.slot !== "background" || item.rewardOnly || item.price > 0) return true;
+        const owned = ownedById.get(item.id);
+        return owned?.isEnabled || (owned?.pricePaid ?? 0) > 0;
+      }),
+    [activeOwnedCharacterCategory, ownedById, ownedCharacterItems, otherAvatarGift],
   );
 
   const previewItem = getHeartShopCatalogItem(previewItemId);
@@ -795,11 +801,14 @@ export default function HeartShopModal({
       const result = await applyFreeHeartShopItem(supabase, item.id);
       if (!result.applied) throw new Error(result.reason || "apply_failed");
       await reloadOwnedItems(supabase);
-      setCharacterShopPreviewItemIds(current => {
-        const next = { ...current };
-        delete next.background;
-        return next;
-      });
+      for (const setPreview of [setCharacterShopPreviewItemIds, setOwnedCharacterPreviewItemIds]) {
+        setPreview(current => {
+          if (!current.background) return current;
+          const next = { ...current };
+          delete next.background;
+          return next;
+        });
+      }
       setNotice(text.applySuccess);
     } catch (error) {
       console.warn("사랑 상점 무료 배경 적용 실패:", error);

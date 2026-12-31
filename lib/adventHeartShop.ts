@@ -15,7 +15,7 @@ type ItemSpec = {
 const items = {
   advent_2026_sheep: {
     slot: "pet",
-    names: { ko: "양 프로필 소품", en: "Sheep Profile Decoration", de: "Schaf-Profildeko", fr: "Décoration de profil Mouton", es: "Decoración de perfil de oveja" },
+    names: { ko: "양", en: "Sheep", de: "Schaf", fr: "Mouton", es: "Oveja" },
     layers: { shared: { file: "sheep.webp", crop: [702, 1020, 247, 248] } },
   },
   advent_2026_red_scarf: {
@@ -28,7 +28,7 @@ const items = {
   },
   advent_2026_bethlehem: {
     slot: "background",
-    names: { ko: "베들레헴 배경", en: "Bethlehem Background", de: "Hintergrund Bethlehem", fr: "Arrière-plan de Bethléem", es: "Fondo de Belén" },
+    names: { ko: "베들레헴", en: "Bethlehem", de: "Bethlehem", fr: "Bethléem", es: "Belén" },
     layers: { shared: { file: "bethlehem.webp" } },
   },
   advent_2026_cream_knit: {
@@ -62,7 +62,7 @@ const items = {
   },
   advent_2026_church: {
     slot: "background",
-    names: { ko: "성탄 교회 배경", en: "Christmas Church Background", de: "Hintergrund Weihnachtskirche", fr: "Arrière-plan Église de Noël", es: "Fondo de iglesia en Navidad" },
+    names: { ko: "성탄 교회", en: "Christmas Church", de: "Weihnachtskirche", fr: "Église de Noël", es: "Iglesia en Navidad" },
     layers: { shared: { file: "church.webp" } },
   },
   advent_2026_cardigan: {
@@ -75,12 +75,12 @@ const items = {
   },
   advent_2026_snowman: {
     slot: "pet",
-    names: { ko: "눈사람 프로필 소품", en: "Snowman Profile Decoration", de: "Schneemann-Profildeko", fr: "Décoration de profil Bonhomme de neige", es: "Decoración de perfil de muñeco de nieve" },
+    names: { ko: "눈사람", en: "Snowman", de: "Schneemann", fr: "Bonhomme de neige", es: "Muñeco de nieve" },
     layers: { shared: { file: "snowman.webp", crop: [703, 922, 256, 346] } },
   },
   advent_2026_home: {
     slot: "background",
-    names: { ko: "따뜻한 집 안 배경", en: "Cozy Home Background", de: "Hintergrund Gemütliches Zuhause", fr: "Arrière-plan Maison chaleureuse", es: "Fondo de hogar acogedor" },
+    names: { ko: "따뜻한 집 안", en: "Cozy Home", de: "Gemütliches Zuhause", fr: "Maison chaleureuse", es: "Hogar acogedor" },
     layers: { shared: { file: "home.webp" } },
   },
 } as const satisfies Record<string, ItemSpec>;

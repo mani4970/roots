@@ -55,7 +55,7 @@ const REWARDS: readonly (AdventReward | null)[] = [
   { type: "hearts", count: 5 },
   {
     type: "item", itemId: "advent_2026_sheep", category: "profile",
-    names: { ko: "양 프로필 소품", en: "Sheep Profile Decoration", de: "Schaf-Profildeko", fr: "Décoration de profil Mouton", es: "Decoración de perfil de oveja" },
+    names: { ko: "양", en: "Sheep", de: "Schaf", fr: "Mouton", es: "Oveja" },
   },
   { type: "verse", name: "이사야 7:14", file: "01_isaiah_7_14_ko.webp" },
   {
@@ -69,7 +69,7 @@ const REWARDS: readonly (AdventReward | null)[] = [
   },
   {
     type: "item", itemId: "advent_2026_bethlehem", category: "background",
-    names: { ko: "베들레헴 배경", en: "Bethlehem Background", de: "Hintergrund Bethlehem", fr: "Arrière-plan de Bethléem", es: "Fondo de Belén" },
+    names: { ko: "베들레헴", en: "Bethlehem", de: "Bethlehem", fr: "Bethléem", es: "Belén" },
   },
   {
     type: "item", itemId: "advent_2026_cream_knit", category: "top",
@@ -93,7 +93,7 @@ const REWARDS: readonly (AdventReward | null)[] = [
   },
   {
     type: "item", itemId: "advent_2026_church", category: "background",
-    names: { ko: "성탄 교회 배경", en: "Christmas Church Background", de: "Hintergrund Weihnachtskirche", fr: "Arrière-plan Église de Noël", es: "Fondo de iglesia en Navidad" },
+    names: { ko: "성탄 교회", en: "Christmas Church", de: "Weihnachtskirche", fr: "Église de Noël", es: "Iglesia en Navidad" },
   },
   {
     type: "item", itemId: "advent_2026_cardigan", category: "top",
@@ -102,12 +102,12 @@ const REWARDS: readonly (AdventReward | null)[] = [
   { type: "hearts", count: 15 },
   {
     type: "item", itemId: "advent_2026_snowman", category: "profile",
-    names: { ko: "눈사람 프로필 소품", en: "Snowman Profile Decoration", de: "Schneemann-Profildeko", fr: "Décoration de profil Bonhomme de neige", es: "Decoración de perfil de muñeco de nieve" },
+    names: { ko: "눈사람", en: "Snowman", de: "Schneemann", fr: "Bonhomme de neige", es: "Muñeco de nieve" },
   },
   { type: "verse", name: "갈라디아서 4:4–5", file: "05_galatians_4_4_5_ko.webp" },
   {
     type: "item", itemId: "advent_2026_home", category: "background",
-    names: { ko: "따뜻한 집 안 배경", en: "Cozy Home Background", de: "Hintergrund Gemütliches Zuhause", fr: "Arrière-plan Maison chaleureuse", es: "Fondo de hogar acogedor" },
+    names: { ko: "따뜻한 집 안", en: "Cozy Home", de: "Gemütliches Zuhause", fr: "Maison chaleureuse", es: "Hogar acogedor" },
   },
   { type: "hearts", count: 20 },
   { type: "verse", name: "요한복음 3:16", file: "06_john_3_16_ko.webp" },
