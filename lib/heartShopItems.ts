@@ -42,6 +42,7 @@ export type HeartShopCharacterSlot =
   | "hair"
   | "hair_accessory"
   | "muffler"
+  | "headset"
   | "headwear";
 
 export const HEART_SHOP_CHARACTER_ITEM_IDS = [
@@ -72,6 +73,13 @@ export const HEART_SHOP_CHARACTER_ITEM_IDS = [
   "shared_background_26",
   "shared_background_27",
   "shared_background_28",
+  "shared_decoration_01",
+  "shared_decoration_02",
+  "shared_decoration_03",
+  "rootsman_headset_01",
+  "rootsman_headset_02",
+  "rootswoman_headset_01",
+  "rootswoman_headset_02",
   "shared_pet_01",
   "shared_pet_02",
   "shared_pet_03",
@@ -340,6 +348,8 @@ export function getCharacterItemSlot(itemId: HeartShopCharacterItemId): HeartSho
   const advent = getAdventHeartShopItemMetadata(itemId);
   if (advent) return advent.slot;
   if (itemId.includes("_background_")) return "background";
+  if (itemId.includes("_decoration_")) return "decoration";
+  if (itemId.includes("_headset_")) return "headset";
   if (itemId.includes("_pet_")) return "pet";
   if (itemId.includes("_bottom_")) return "bottom";
   if (itemId.includes("_shoes_")) return "shoes";

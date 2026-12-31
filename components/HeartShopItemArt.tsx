@@ -14,6 +14,7 @@ const CHARACTER_ITEM_PREVIEW_CROP: Record<
   Record<Exclude<HeartShopCharacterSlot, "background" | "hair" | "necklace">, CharacterItemPreviewCrop>
 > = {
   rootsman: {
+    headset: { x: 142, y: 0, width: 820, height: 616 },
     pet: { x: 665, y: 940, width: 345, height: 345 },
     decoration: { x: 665, y: 728, width: 300, height: 540 },
     top: { x: 230, y: 590, width: 626, height: 405 },
@@ -26,6 +27,7 @@ const CHARACTER_ITEM_PREVIEW_CROP: Record<
     bag: { x: 250, y: 520, width: 650, height: 620 },
   },
   rootswoman: {
+    headset: { x: 208, y: 48, width: 690, height: 534 },
     pet: { x: 665, y: 940, width: 345, height: 345 },
     decoration: { x: 665, y: 728, width: 300, height: 540 },
     top: { x: 230, y: 590, width: 626, height: 405 },
@@ -42,6 +44,11 @@ const CHARACTER_ITEM_PREVIEW_CROP: Record<
 const CHARACTER_ITEM_PREVIEW_CROP_OVERRIDES: Partial<
   Record<HeartShopCharacterItemId, CharacterItemPreviewCrop>
 > = {
+  // Square display windows align the props on small or tall cards. The
+  // extra space past the right image edge is transparent in this CSS crop.
+  shared_decoration_01: { x: 415, y: 527, width: 768, height: 768 },
+  shared_decoration_02: { x: 518, y: 719, width: 564, height: 564 },
+  shared_decoration_03: { x: 465, y: 627, width: 660, height: 660 },
   // Yeolmu is a flying pet and sits much higher on the shared 1086×1448 canvas
   // than the ground pets, so the generic pet crop would show an empty tile.
   shared_pet_07: { x: 690, y: 570, width: 330, height: 290 },

@@ -68,14 +68,18 @@ export function getProfileCharacterLayerLayout(
   if (layer.slot === "pet") return getProfileCharacterPetLayout(layer.id);
   if (layer.slot === "decoration") {
     const isAdventTree = layer.id === "advent_2026_tree";
+    // The full-size piano and desk extend beyond the right edge of the
+    // 1086px character layer. Use the existing wide compositing path.
+    const isWideProp = layer.id === "shared_decoration_02" || layer.id === "shared_decoration_03";
     return {
       scale: isAdventTree ? 1.44 : 1.2,
       // Preserve the tree's visible bottom center while increasing size 20%.
       shiftX: isAdventTree ? 37.4 : 65,
       groundY: 1268,
       behindCharacter: true,
-      requiresSquareCanvas: isAdventTree,
-      version: isAdventTree ? "20261212_tree_v3" : "20261212_decoration_v2",
+      requiresSquareCanvas: isAdventTree || isWideProp,
+      version: isAdventTree ? "20261212_tree_v3"
+        : isWideProp ? "20261231_decoration_wide_v1" : "20261212_decoration_v2",
     };
   }
   return null;

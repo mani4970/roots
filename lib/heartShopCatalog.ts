@@ -5,6 +5,7 @@ import { getAdventHeartShopItemMetadata } from "@/lib/adventHeartShop";
 import {
   HEART_SHOP_CHARACTER_ITEM_IDS,
   getCharacterItemAvatarType,
+  getCharacterItemSlot,
   isHeartShopBibleItemId,
   type HeartShopCharacterItemId,
   type HeartShopCharacterAvatarType,
@@ -16,7 +17,6 @@ import {
 type HeartShopCatalogBase = {
   id: HeartShopItemId;
   price: number;
-  isNew?: boolean;
   newPriority?: number;
   isBest?: boolean;
 };
@@ -46,6 +46,8 @@ export type HeartShopCharacterCatalogItem = HeartShopCatalogBase & {
   previewPath?: string;
   previewCrop?: { x: number; y: number; width: number; height: number };
   rewardOnly?: boolean;
+  // These releases are previewable locally before their SQL is installed.
+  requiresListing?: boolean;
   zIndex: number;
   sortOrder: number;
 };
@@ -202,7 +204,6 @@ export const HEART_SHOP_MAP_CATALOG: readonly HeartShopMapCatalogItem[] = [
     id: "duck",
     category: "map",
     price: 40,
-    isNew: true,
     previewPath: "/images/heart-shop/previews/duck.webp",
     sourceSpriteSheetPath: "/images/heart-shop/source-sprites/duck.webp",
     frameCount: 8,
@@ -265,7 +266,7 @@ const CHARACTER_SLOT_CONFIG: Record<HeartShopCharacterSlot, {
   pet: { price: 150, directory: "pets", filePrefix: "pet", zIndex: 25, sortOffset: 800 },
   // Positive so decorations stay out of square-background selection. Sort them
   // before every pet, including pets that also draw behind the character.
-  decoration: { price: 0, directory: "decorations", filePrefix: "decoration", zIndex: 1, sortOffset: 1000 },
+  decoration: { price: 0, directory: "decorations", filePrefix: "decoration", zIndex: 1, sortOffset: 880 },
   bottom: { price: 30, directory: "bottoms", filePrefix: "bottom", zIndex: 10, sortOffset: 0 },
   shoes: { price: 30, directory: "shoes", filePrefix: "shoes", zIndex: 5, sortOffset: 100 },
   top: { price: 30, directory: "tops", filePrefix: "top", zIndex: 30, sortOffset: 200 },
@@ -275,11 +276,12 @@ const CHARACTER_SLOT_CONFIG: Record<HeartShopCharacterSlot, {
   hair: { price: 100, directory: "hair", filePrefix: "hair", zIndex: 0, sortOffset: 900 },
   hair_accessory: { price: 5, directory: "hair-accessories", filePrefix: "hair-accessory", zIndex: 45, sortOffset: 600 },
   muffler: { price: 30, directory: "mufflers", filePrefix: "muffler", zIndex: 38, sortOffset: 700 },
+  headset: { price: 100, directory: "headsets", filePrefix: "rootsmax", zIndex: 48, sortOffset: 975 },
   headwear: { price: 10, directory: "headwear", filePrefix: "headwear", zIndex: 50, sortOffset: 400 },
 };
 
-export const HEART_SHOP_PROFILE_BACKGROUND_ASSET_VERSION = "20260718_v2";
-export const HEART_SHOP_TRAVEL_BACKGROUND_ASSET_VERSION = "20260726_travel_v1";
+// Only the asset URL changes. Ownership and the file paths keep their original keys.
+export const HEART_SHOP_PROFILE_BACKGROUND_ASSET_VERSION = "20261231_backgrounds_v1";
 export const HEART_SHOP_LATEST_CLOTHING_ASSET_VERSION = "20260825_v4";
 export const HEART_SHOP_ROOTSWOMAN_FW_TOP_ASSET_VERSION = "20260904_fw_v1";
 export const HEART_SHOP_ROOTSWOMAN_FW_SHOES_ASSET_VERSION = "20260904_fw_v1";
@@ -288,10 +290,6 @@ export const HEART_SHOP_ROOTSMAN_NEW_BOTTOM_ASSET_VERSION = "20260905_fw_v1";
 export const HEART_SHOP_ROOTSMAN_FW_TOP_ASSET_VERSION = "20260904_fw_v1";
 export const HEART_SHOP_ROOTSMAN_NEW_TOP_ASSET_VERSION = "20260905_fw_v2";
 export const HEART_SHOP_ROOTSMAN_FW_SHOES_ASSET_VERSION = "20260905_fw_v1";
-export const HEART_SHOP_LATEST_PROFILE_ASSET_VERSION = "20260822_v1";
-export const HEART_SHOP_BUSAN_BACKGROUND_ASSET_VERSION = "20260828_busan_v1";
-export const HEART_SHOP_NEW_TRAVEL_BACKGROUND_ASSET_VERSION = "20260904_travel_v1";
-export const HEART_SHOP_ADDITIONAL_TRAVEL_BACKGROUND_ASSET_VERSION = "20260915_travel_compressed_v1";
 export const HEART_SHOP_HAIR_ASSET_VERSION = "20261007_v1";
 export const HEART_SHOP_BIBLE_NECKLACE_ASSET_VERSION = "20261008_v1";
 export const HEART_SHOP_MUFFLER_ASSET_VERSION = "20261005_v1";
@@ -307,21 +305,6 @@ const ROOTSMAN_BOTTOM_DISPLAY_ORDER: readonly number[] = [
   4, 5, 6, 7, 9, 10, 12, 14, 16, 17,
   1, 2, 3, 8, 11, 13,
 ];
-
-function getCharacterSlot(itemId: HeartShopCharacterItemId): HeartShopCharacterSlot {
-  if (itemId.includes("_background_")) return "background";
-  if (itemId.includes("_pet_")) return "pet";
-  if (itemId.includes("_bottom_")) return "bottom";
-  if (itemId.includes("_shoes_")) return "shoes";
-  if (itemId.includes("_bag_")) return "bag";
-  if (itemId.includes("_necklace_")) return "necklace";
-  if (itemId.includes("_eyewear_")) return "eyewear";
-  if (itemId.includes("_hair_accessory_")) return "hair_accessory";
-  if (itemId.includes("_hair_")) return "hair";
-  if (itemId.includes("_muffler_")) return "muffler";
-  if (itemId.includes("_headwear_")) return "headwear";
-  return "top";
-}
 
 function createCharacterCatalogItem(itemId: HeartShopCharacterItemId): HeartShopCharacterCatalogItem {
   const advent = getAdventHeartShopItemMetadata(itemId);
@@ -342,7 +325,7 @@ function createCharacterCatalogItem(itemId: HeartShopCharacterItemId): HeartShop
   }
 
   const avatarType = getCharacterItemAvatarType(itemId);
-  const slot = getCharacterSlot(itemId);
+  const slot = getCharacterItemSlot(itemId);
   const config = CHARACTER_SLOT_CONFIG[slot];
   const itemNumber = Number(itemId.slice(-2));
   const winterTopStart = avatarType === "rootsman" ? 27 : 28;
@@ -352,6 +335,24 @@ function createCharacterCatalogItem(itemId: HeartShopCharacterItemId): HeartShop
     && winterTopIndex >= 0
     && winterTopIndex < 8;
   const avatarSortOffset = avatarType === "shared" ? 0 : avatarType === "rootswoman" ? 2000 : 1000;
+  if (slot === "decoration" || slot === "headset") {
+    const isProp = slot === "decoration";
+    const file = isProp
+      ? ["guitar", "piano-brown", "devotion-desk"][itemNumber - 1]
+      : `${avatarType}-rootsmax-${itemNumber === 1 ? "silver" : "midnight"}`;
+    return {
+      id: itemId,
+      category: "character",
+      avatarType,
+      slot,
+      price: isProp ? [100, 200, 150][itemNumber - 1] : config.price,
+      newPriority: (isProp ? 16000 : 15000) - itemNumber,
+      requiresListing: true,
+      layerPath: `/images/heart-shop/character/${avatarType}/${file}.webp?v=20261231_v1`,
+      zIndex: config.zIndex,
+      sortOrder: avatarSortOffset + config.sortOffset + itemNumber,
+    };
+  }
   if (slot === "hair") {
     const number = String(itemNumber).padStart(2, "0");
     return {
@@ -360,7 +361,6 @@ function createCharacterCatalogItem(itemId: HeartShopCharacterItemId): HeartShop
       avatarType,
       slot,
       price: avatarType === "rootswoman" ? 150 : 100,
-      isNew: true,
       newPriority: 12000 - itemNumber,
       // Already composited offline: replaces the base, never an extra overlay.
       layerPath: `/images/profile-characters/hair-colors/${avatarType}-hair-${number}.webp?v=${HEART_SHOP_HAIR_ASSET_VERSION}`,
@@ -379,7 +379,6 @@ function createCharacterCatalogItem(itemId: HeartShopCharacterItemId): HeartShop
       avatarType,
       slot,
       price: isBible ? 30 : 70,
-      isNew: true,
       newPriority: 13000 - (isBible ? 0 : itemNumber),
       layerPath: `${assetPath}.webp?v=${HEART_SHOP_BIBLE_NECKLACE_ASSET_VERSION}`,
       previewPath: `${assetPath}-thumb.webp?v=${HEART_SHOP_BIBLE_NECKLACE_ASSET_VERSION}`,
@@ -416,7 +415,6 @@ function createCharacterCatalogItem(itemId: HeartShopCharacterItemId): HeartShop
   const isNewestRootsWomanDress = isNewestRootswomanFwTop && (itemNumber === 23 || itemNumber === 25);
   const isRootswomanFwBoot = isNewestRootswomanFwShoes && (itemNumber === 9 || itemNumber === 10);
   const isRootsmanFwBoot = isNewestRootsmanFwShoes && itemNumber === 12;
-  const isTravelBackground = avatarType === "shared" && slot === "background" && itemNumber >= 11 && itemNumber <= 14;
   const isLatestProfileBackground = avatarType === "shared" && slot === "background" && itemNumber >= 15 && itemNumber <= 20;
   const isNewestTravelBackground = avatarType === "shared" && slot === "background" && itemNumber >= 21 && itemNumber <= 24;
   const isAdditionalTravelBackground = avatarType === "shared" && slot === "background" && itemNumber >= 25 && itemNumber <= 28;
@@ -424,7 +422,6 @@ function createCharacterCatalogItem(itemId: HeartShopCharacterItemId): HeartShop
   const isNewestPet = avatarType === "shared" && slot === "pet" && itemNumber >= 8 && itemNumber <= 9;
   const isAdditionalPet = avatarType === "shared" && slot === "pet" && itemNumber >= 10 && itemNumber <= 14;
   const isLatestClothingAsset = isNewRootsmanClothing || isLatestRootsWomanTop || isLatestRootsWomanBottom || isNewestTop || isNewestRootswomanFwTop || isNewestRootsWomanBottom || isNewestRootswomanFwShoes || isRootsmanFwBottomAsset || isNewestRootsmanBottom || isNewestRootsmanFwTop || isNewestRootsmanTopRefresh || isNewestRootsmanFwShoes;
-  const isNew = isWinterTop || isNewestMuffler || isLatestProfileBackground || isNewestTravelBackground || isAdditionalTravelBackground || isLatestPet || isNewestPet || isAdditionalPet || isNewestTop || isNewestRootswomanFwTop || isNewestRootsWomanBottom || isNewestRootswomanFwShoes || isNewestRootsmanBottom || isNewestRootsmanFwTop || isNewestRootsmanTopRefresh || isNewestRootsmanFwShoes;
   const latestBackgroundPriority = itemId === "shared_background_15"
     ? 1400
     : itemId === "shared_background_20"
@@ -473,13 +470,6 @@ function createCharacterCatalogItem(itemId: HeartShopCharacterItemId): HeartShop
                   : 0;
   const sharedDirectory = slot === "background" ? "profile-backgrounds" : config.directory;
   const assetExtension = HEART_SHOP_CHARACTER_ASSET_EXTENSION;
-  const profileBackgroundAssetVersion = isAdditionalTravelBackground
-    ? HEART_SHOP_ADDITIONAL_TRAVEL_BACKGROUND_ASSET_VERSION
-    : isNewestTravelBackground
-      ? HEART_SHOP_NEW_TRAVEL_BACKGROUND_ASSET_VERSION
-    : itemId === "shared_background_20"
-      ? HEART_SHOP_BUSAN_BACKGROUND_ASSET_VERSION
-      : HEART_SHOP_LATEST_PROFILE_ASSET_VERSION;
   const sharedLayerPath = `/images/heart-shop/character/shared/${sharedDirectory}/${config.filePrefix}-${String(itemNumber).padStart(2, "0")}.${assetExtension}`;
   const characterLayerPath = `/images/heart-shop/character/${avatarType}/${config.directory}/${config.filePrefix}-${String(itemNumber).padStart(2, "0")}.${assetExtension}`;
   const clothingAssetVersion = isNewestRootsmanBottom
@@ -499,7 +489,7 @@ function createCharacterCatalogItem(itemId: HeartShopCharacterItemId): HeartShop
       : HEART_SHOP_LATEST_CLOTHING_ASSET_VERSION;
   const layerPath = avatarType === "shared"
     ? slot === "background"
-      ? `${sharedLayerPath}?v=${isLatestProfileBackground || isNewestTravelBackground || isAdditionalTravelBackground ? profileBackgroundAssetVersion : isTravelBackground ? HEART_SHOP_TRAVEL_BACKGROUND_ASSET_VERSION : HEART_SHOP_PROFILE_BACKGROUND_ASSET_VERSION}`
+      ? `${sharedLayerPath}?v=${HEART_SHOP_PROFILE_BACKGROUND_ASSET_VERSION}`
       : slot === "pet" && getProfileCharacterPetAssetVersion(itemId)
         ? `${sharedLayerPath}?v=${getProfileCharacterPetAssetVersion(itemId)}`
         : sharedLayerPath
@@ -543,7 +533,6 @@ function createCharacterCatalogItem(itemId: HeartShopCharacterItemId): HeartShop
         : isRootsWomanDress
           ? 50
           : config.price,
-    isNew,
     newPriority,
     layerPath,
     zIndex: config.zIndex,

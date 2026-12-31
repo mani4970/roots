@@ -32,6 +32,7 @@ import {
   type HeartShopCatalogItem,
   type HeartShopCharacterCatalogItem,
 } from "@/lib/heartShopCatalog";
+import { getShopListingState, shopListingFilter, type ShopListing } from "@/lib/heartShopListings";
 import type { ProfileCharacterLayer } from "@/lib/profileCharacter";
 import {
   type HeartShopCharacterSlot,
@@ -99,7 +100,7 @@ function isOwnedCharacterItemInCategory(
   if (category === "pets") return item.slot === "pet";
   if (category === "decorations") return item.slot === "decoration";
   if (category === "hair") return item.slot === "hair";
-  return item.slot === "headwear"
+  return item.slot === "headset" || item.slot === "headwear"
     || item.slot === "eyewear"
     || item.slot === "hair_accessory"
     || item.slot === "muffler"
@@ -155,7 +156,7 @@ function isCharacterItemInCategory(
   if (category === "tops") return item.slot === "top" && !isDress;
   if (category === "dresses") return isDress;
   if (category === "accessories") {
-    return item.slot === "hair_accessory" || item.slot === "muffler"
+    return item.slot === "headset" || item.slot === "hair_accessory" || item.slot === "muffler"
       || item.slot === "necklace" || isHeartShopBibleItemId(item.id);
   }
   if (category === "bags" && isHeartShopBibleItemId(item.id)) return false;
@@ -205,6 +206,7 @@ export default function HeartShopModal({
   const [characterShopPreviewItemIds, setCharacterShopPreviewItemIds] = useState<Partial<Record<HeartShopCharacterSlot, HeartShopCharacterItemId | null>>>({});
   const [ownedCharacterPreviewItemIds, setOwnedCharacterPreviewItemIds] = useState<Partial<Record<HeartShopCharacterSlot, HeartShopCharacterItemId | null>>>({});
   const [ownedCharacterSnapshotItemIds, setOwnedCharacterSnapshotItemIds] = useState<HeartShopCharacterItemId[] | null>(null);
+  const [listings, setListings] = useState(() => getShopListingState([], Date.now()));
   const [notice, setNotice] = useState("");
   const [localBalance, setLocalBalance] = useState(heartBalance);
   const [ownedItems, setOwnedItems] = useState<OwnedHeartShopItem[]>([]);
@@ -324,28 +326,73 @@ export default function HeartShopModal({
   ) ?? null;
   const hasCharacterShopPreview = Object.keys(characterShopPreviewItemIds).length > 0;
   const hasOwnedCharacterPreview = Object.keys(ownedCharacterPreviewItemIds).length > 0;
+  // This read never blocks an existing listing or the user's inventory.
+  // Local preview is available before SQL. Sales need an active matching price.
+  useEffect(() => {
+    if (!show) return;
+    let cancelled = false;
+    let timer: number | undefined;
+    let rows: ShopListing[] | null = null;
+    function refresh() {
+      if (cancelled || rows === null) return;
+      window.clearTimeout(timer);
+      const now = Date.now();
+      const state = getShopListingState(rows, now);
+      setListings(state);
+      if (Number.isFinite(state.nextExpiry)) {
+        timer = window.setTimeout(refresh, Math.min(2_147_000_000, state.nextExpiry - now));
+      }
+    }
+    const controller = new AbortController();
+    async function readListings() {
+      try {
+        const { data, error } = await createClient().from("heart_shop_items")
+          .select("item_key,created_at,price")
+          .eq("active", true)
+          .or(shopListingFilter(Date.now()))
+          .abortSignal(controller.signal);
+        if (cancelled) return;
+        rows = error ? [] : data ?? [];
+      } catch {
+        if (cancelled) return;
+        rows = [];
+      }
+      refresh();
+    }
+    void readListings();
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      cancelled = true;
+      controller.abort();
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [show]);
+
   const visibleMapItems = useMemo(
     () => HEART_SHOP_MAP_CATALOG
       .filter(item => item.mapKinds.includes(activeMapSection))
       .sort((a, b) => {
-        const badgeRank = (item: typeof a) => item.isBest ? 0 : item.isNew ? 1 : 2;
+        const badgeRank = (item: typeof a) => item.isBest ? 0 : listings.recent.has(item.id) ? 1 : 2;
         return badgeRank(a) - badgeRank(b) || a.sortOrder - b.sortOrder;
       }),
-    [activeMapSection],
+    [activeMapSection, listings],
   );
   const visibleCharacterItems = useMemo(() => {
     return HEART_SHOP_CHARACTER_CATALOG
       .filter(item =>
         !item.rewardOnly
+        && (!item.requiresListing || listings.available.has(item.id) || process.env.NODE_ENV === "development")
         && (item.avatarType === "shared" || item.avatarType === avatarType)
         && isCharacterItemInCategory(item, activeCharacterCategory),
       )
       .sort((a, b) =>
-        Number(Boolean(b.isNew)) - Number(Boolean(a.isNew))
+        Number(listings.recent.has(b.id)) - Number(listings.recent.has(a.id))
+        // Preserve the existing display order within each group, including backgrounds.
         || (b.newPriority ?? 0) - (a.newPriority ?? 0)
         || a.sortOrder - b.sortOrder,
       );
-  }, [activeCharacterCategory, avatarType]);
+  }, [activeCharacterCategory, avatarType, listings]);
   const ownedCharacterItems = useMemo(
     () => HEART_SHOP_CHARACTER_CATALOG.filter(item => (item.avatarType === "shared" || item.avatarType === avatarType) && ownedById.has(item.id)),
     [avatarType, ownedById],
@@ -1139,6 +1186,11 @@ export default function HeartShopModal({
     { id: "tops", label: profileText.categories.tops },
     { id: "bottoms", label: profileText.categories.bottoms },
   ];
+  if (process.env.NODE_ENV === "development" || HEART_SHOP_CHARACTER_CATALOG.some(
+    item => item.slot === "decoration" && !item.rewardOnly && listings.available.has(item.id),
+  )) {
+    characterCategories.splice(3, 0, { id: "decorations", label: profileText.categories.decorations });
+  }
   if (avatarType === "rootswoman") {
     characterCategories.push({ id: "dresses", label: profileText.categories.dresses });
   }
@@ -1189,6 +1241,7 @@ export default function HeartShopModal({
 
   function renderGiftButton(item: HeartShopCatalogItem, fromPreview = false) {
     if (item.price <= 0) return null;
+    if (item.category === "character" && item.requiresListing && !listings.available.has(item.id)) return null;
     return (
       <button type="button" className={giftStyles.giftButton} disabled={restoringDefaultHair}
         aria-label={`${getItemName(item)} · ${giftText.gift}`} onClick={() => openGift(item.id, fromPreview)}>
@@ -1397,7 +1450,7 @@ export default function HeartShopModal({
                               cursor: "pointer",
                             }}
                           >
-                            {(item.isBest || item.isNew) && (
+                            {(item.isBest || listings.recent.has(item.id)) && (
                               <span
                                 aria-label={item.isBest ? text.bestLabel : text.newLabel}
                                 style={{
@@ -1542,6 +1595,7 @@ export default function HeartShopModal({
                     const ownedItem = ownedById.get(item.id);
                     const isFreeBackground = item.slot === "background" && item.price === 0;
                     const isApplied = isFreeBackground && ownedItem?.isEnabled === true;
+                    const previewOnly = item.requiresListing && !listings.available.has(item.id);
                     const isApplying = applyingFreeItemId === item.id;
                     const previewing = characterShopPreviewItemIds[item.slot] === item.id;
                     const previewLabel = `${profileText.previewLabel}: ${itemText.name}`;
@@ -1557,7 +1611,8 @@ export default function HeartShopModal({
                             position: "relative",
                             width: "100%",
                             height: 176,
-                            padding: 12,
+                            // Leave space for the NEW label above tall props.
+                            padding: item.slot === "decoration" && listings.recent.has(item.id) ? "20px 12px 12px" : 12,
                             borderRadius: 18,
                             overflow: "hidden",
                             display: "flex",
@@ -1569,7 +1624,7 @@ export default function HeartShopModal({
                             cursor: "pointer",
                           }}
                         >
-                          {item.isNew && (
+                          {listings.recent.has(item.id) && (
                             <span
                               aria-label={text.newLabel}
                               style={{
@@ -1605,7 +1660,7 @@ export default function HeartShopModal({
                         <div className={giftStyles.actions}>
                           <button
                             type="button"
-                            disabled={isApplying || restoringDefaultHair}
+                            disabled={previewOnly || isApplying || restoringDefaultHair}
                             onClick={() => {
                               if (isFreeBackground) {
                                 void applyFreeBackground(item);
@@ -1630,7 +1685,7 @@ export default function HeartShopModal({
                               opacity: isApplying ? 0.7 : 1,
                             }}
                           >
-                            {isFreeBackground
+                            {previewOnly ? profileText.previewLabel : isFreeBackground
                               ? isApplying
                                 ? text.applyingLabel
                                 : isApplied
