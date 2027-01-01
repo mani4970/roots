@@ -1,6 +1,6 @@
 import { isLang, type Lang } from "@/lib/i18n";
 
-export type KakaoInvite = {
+export type KakaoInvite = { kind: "app"; lang: Lang } | {
   kind: "companion" | "group";
   id: string;
   lang: Lang;
@@ -26,9 +26,35 @@ function invitePath(isGroup: boolean, id: string, lang: Lang) {
   return `${isGroup ? "/join?group" : "/companions?invite"}=${id}&lang=${lang}`;
 }
 
+// App invitations carry only the outgoing language, never a membership or account identifier.
+export function appInviteUrl(lang: Lang) {
+  return `${origin}/welcome?from=invite&lang=${lang}`;
+}
+
+const appCopy = {
+  ko: ["Christian Roots에 초대합니다", "함께 말씀을 묵상하고, 서로를 위해 기도하며 매일 하나님과 동행해요.", "루츠 시작하기"],
+  en: ["You’re invited to Christian Roots", "Let’s reflect on Scripture, pray for one another and walk with God each day.", "Start with Roots"],
+  de: ["Einladung zu Christian Roots", "Lass uns gemeinsam über Gottes Wort nachdenken, füreinander beten und jeden Tag mit Gott gehen.", "Roots entdecken"],
+  fr: ["Découvre Christian Roots", "Méditons la Parole, prions les uns pour les autres et marchons avec Dieu chaque jour.", "Découvrir Roots"],
+  es: ["Te invito a Christian Roots", "Meditemos en la Palabra, oremos unos por otros y caminemos con Dios cada día.", "Conocer Roots"],
+} as const satisfies Record<Lang, readonly [string, string, string]>;
+
 // Never send a caller-supplied return URL, access token or freeform redirect.
-export function kakaoInviteFeed({ kind, id, lang, name }: KakaoInvite) {
-  if ((kind !== "companion" && kind !== "group") || !uuid.test(id) || !isLang(lang)) return null;
+export function kakaoInviteFeed(input: KakaoInvite) {
+  const { lang } = input;
+  if (!isLang(lang)) return null;
+  if (input.kind === "app") {
+    const [title, description, button] = appCopy[lang];
+    const webUrl = appInviteUrl(lang);
+    const link = { webUrl, mobileWebUrl: webUrl };
+    return {
+      objectType: "feed" as const,
+      content: { title, description, imageUrl: origin + "/app-icon-roots-512.png", link },
+      buttons: [{ title: button, link }],
+    };
+  }
+  const { kind, id, name } = input;
+  if ((kind !== "companion" && kind !== "group") || !uuid.test(id)) return null;
   const group = kind === "group";
   const path = invitePath(group, id, lang);
   const params = path.slice(path.indexOf("?") + 1);

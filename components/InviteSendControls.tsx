@@ -36,18 +36,25 @@ const labels = {
   },
 } satisfies Record<Lang, Record<"language" | "kakao" | "share" | "retry", string>>;
 
+const appLabels = {
+  ko: ["다른 앱으로 공유", "카카오톡을 열 수 없어요. 다른 앱으로 공유하거나 링크를 복사해 주세요.", "링크를 복사하지 못했어요. 다른 앱으로 공유해 주세요."],
+  en: ["Share via another app", "Couldn’t open KakaoTalk. Share via another app or copy the link.", "Couldn’t copy the link. Try sharing via another app."],
+  de: ["Über andere Apps teilen", "KakaoTalk konnte nicht geöffnet werden. Teile die Einladung über eine andere App oder kopiere den Link.", "Link nicht kopiert. Teile die Einladung über eine andere App."],
+  fr: ["Partager via une autre appli", "Impossible d’ouvrir KakaoTalk. Utilisez une autre appli ou copiez le lien.", "Impossible de copier le lien. Utilisez une autre appli."],
+  es: ["Compartir con otra app", "No se pudo abrir KakaoTalk. Usa otra app o copia el enlace.", "No se pudo copiar el enlace. Usa otra app."],
+} as const satisfies Record<Lang, readonly [string, string, string]>;
+
 type Action = "kakao" | "share" | "copy";
 
 type Props = {
-  id: string;
-  name: string;
   lang: Lang;
   onShare: (language: Lang) => ReturnType<typeof shareInvite>;
   onCopy: (language: Lang) => Promise<boolean>;
-  onCopiedChange: (copied: boolean) => void;
+  onCopiedChange: (copied: boolean, source?: "copy" | "share") => void;
 } & (
-  | { kind: "companion"; desktopLink?: (language: Lang) => string }
-  | { kind: "group"; open: boolean; close: () => void }
+  | { kind: "app"; close: () => void }
+  | { kind: "companion"; id: string; name: string; desktopLink?: (language: Lang) => string }
+  | { kind: "group"; id: string; name: string; open: boolean; close: () => void }
 );
 
 function ShareIcons() {
@@ -116,8 +123,9 @@ function useGroupMenuPosition(open: boolean, failure: Action | null, language: L
 }
 
 export default function InviteSendControls(props: Props) {
-  const { kind, id, name, lang } = props;
-  const visible = kind === "companion" || props.open;
+  const { kind, lang } = props;
+  const id = props.kind === "app" ? null : props.id;
+  const visible = props.kind !== "group" || props.open;
   // Only the outgoing invitation uses this selection. Never write app settings.
   const [choice, setChoice] = useState<Lang | null>(null);
   const language = choice ?? lang;
@@ -130,6 +138,11 @@ export default function InviteSendControls(props: Props) {
   useLayoutEffect(() => {
     // On a short phone screen the fixed bottom bar can cover the entire notice.
     const notice = noticeRef.current;
+    if (kind === "app" && failure && notice) {
+      // Short landscape windows may need to reveal a multi-line fallback inside the dialog.
+      notice.scrollIntoView({ block: "nearest" });
+      return;
+    }
     if (kind !== "companion" || !failure || !notice) return;
     const revealNotice = () => {
       const nav = document.querySelector(".bottom-nav")?.getBoundingClientRect();
@@ -183,7 +196,9 @@ export default function InviteSendControls(props: Props) {
     props.onCopiedChange(false);
     try {
       if (action === "kakao") {
-        const result = await shareKakaoInvite({ kind, id, name, lang: language }, signal);
+        const result = await shareKakaoInvite(props.kind === "app"
+          ? { kind: "app", lang: language }
+          : { kind: props.kind, id: props.id, name: props.name, lang: language }, signal);
         if (signal.aborted || result === "cancelled") return;
         if (result !== "opened") {
           setFailure(action);
@@ -199,9 +214,10 @@ export default function InviteSendControls(props: Props) {
           setFailure(action);
           return;
         }
-        if (result === "copied") props.onCopiedChange(true);
+        if (result === "cancelled" && kind === "app") return;
+        if (result === "copied") props.onCopiedChange(true, action);
       }
-      if (props.kind === "group") props.close();
+      if (props.kind === "group" || props.kind === "app") props.close();
     } catch {
       if (!signal.aborted) setFailure(action);
     } finally {
@@ -219,7 +235,7 @@ export default function InviteSendControls(props: Props) {
       onClick={() => send("copy")} disabled={busy === "copy"} aria-busy={busy === "copy"}
       aria-label={copyLabel} title={copyLabel}
     >
-      <Copy size={15} />{(header || kind === "group") && copyLabel}
+      <Copy size={15} />{(header || kind !== "companion") && copyLabel}
     </button>
   );
 
@@ -253,9 +269,9 @@ export default function InviteSendControls(props: Props) {
           <span>{copy.kakao}</span>
         </button>
       )}
-      <button type="button" className={styles.share} onClick={() => send("share")} aria-label={copy.share}
+      <button type="button" className={styles.share} onClick={() => send("share")} aria-label={kind === "app" ? appLabels[lang][0] : copy.share}
         disabled={busy === "share"} aria-busy={busy === "share"}>
-        <Share2 size={15} />{t("companions_invite_share", lang)}
+        <Share2 size={15} />{kind === "app" ? <span>{appLabels[lang][0]}</span> : t("companions_invite_share", lang)}
         <ShareIcons />
       </button>
       {copyAction(false)}
@@ -263,10 +279,21 @@ export default function InviteSendControls(props: Props) {
   );
   const error = failure && (
     <p ref={noticeRef} className={styles.error} role="status">
-      {failure === "kakao" ? copy.retry : t(failure === "copy" ? "invite_copy_failed" : "invite_share_failed", lang)}
+      {kind === "app" && failure !== "share"
+        ? appLabels[lang][failure === "kakao" ? 1 : 2]
+        : failure === "kakao" ? copy.retry : t(failure === "copy" ? "invite_copy_failed" : "invite_share_failed", lang)}
     </p>
   );
 
+  if (props.kind === "app") {
+    return (
+      <div className={styles.profile} lang={lang}>
+        {languagePicker}
+        {actions}
+        {error}
+      </div>
+    );
+  }
   if (props.kind === "group") {
     return (
       <div

@@ -334,6 +334,13 @@ export default function WelcomePage() {
     const stored = getInviteAuthLang(inviteRedirect()) ?? storageGet("roots_lang");
     if (isWelcomeCopyLang(stored)) {
       setLang(stored);
+      return;
+    }
+    // A profile invitation can localize a first visit without changing any saved preferences.
+    const params = new URLSearchParams(window.location.search);
+    const requested = params.get("lang");
+    if (params.get("from") === "invite" && !params.has("redirect") && isWelcomeCopyLang(requested)) {
+      setLang(requested);
     }
   }, []);
 

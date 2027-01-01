@@ -19,7 +19,10 @@ import { getCompanionChallengeBadgeImageSrc } from "@/lib/companionChallenges";
 import { getCompanionChallengeDisplayTitle, getCompanionChallengeText } from "@/lib/companionChallengeText";
 import { loadPersonalChallengeBadges, type PersonalChallengeReward } from "@/lib/personalReflectionChallenges";
 import { getPersonalCampaignText, getPersonalChallengeText } from "@/lib/personalReflectionChallengeText";
-import { shareInvite as shareInviteContent } from "@/lib/nativeShare";
+import { copyText, shareInvite as shareInviteContent } from "@/lib/nativeShare";
+import { appInviteUrl } from "@/lib/kakaoInviteLink";
+import InviteSendControls from "@/components/InviteSendControls";
+import inviteStyles from "@/components/InviteSendControls.module.css";
 import NotificationSettingsModal from "@/components/NotificationSettingsModal";
 import ProfileAppearanceSettings from "@/components/ProfileAppearanceSettings";
 import AvatarChoiceModal from "@/components/AvatarChoiceModal";
@@ -524,6 +527,7 @@ function ProfileContent({ user, lang, cache, startedAt }: { user: ProfileAccount
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showNotificationSettingsModal, setShowNotificationSettingsModal] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
+  const [showInvite, setShowInvite] = useState(false);
   const [showFeedbackSuccessPopup, setShowFeedbackSuccessPopup] = useState(false);
   const [feedbackText, setFeedbackText] = useState("");
   const [sendingFeedback, setSendingFeedback] = useState(false);
@@ -1384,13 +1388,12 @@ function ProfileContent({ user, lang, cache, startedAt }: { user: ProfileAccount
     }
   }
 
-  async function shareApp() {
-    const title = t("profile_invite_title", lang);
-    const text = t("profile_invite_text", lang);
-    const result = await shareInviteContent({ title, text, url: `${ROOTS_WEB_ORIGIN}/welcome?from=invite` });
-    if (result === "copied") {
-      showToast(t("profile_invite_copied", lang));
-    }
+  function shareApp(language: Lang) {
+    return shareInviteContent({
+      title: t("profile_invite_title", language),
+      text: t("profile_invite_text", language),
+      url: appInviteUrl(language),
+    });
   }
 
   async function sendFeedback() {
@@ -1938,6 +1941,22 @@ function ProfileContent({ user, lang, cache, startedAt }: { user: ProfileAccount
         </div>
       )}
 
+      {showInvite && (
+        <HomeHubDialog open title={t("profile_invite", lang)} closeLabel={t("close", lang)}
+          boundarySelector=".roots-desktop-profile" dialogClassName={inviteStyles.profileDialog}
+          onClose={() => setShowInvite(false)}>
+          <InviteSendControls
+            kind="app" lang={lang}
+            close={() => setShowInvite(false)}
+            onShare={shareApp}
+            onCopy={language => copyText(appInviteUrl(language))}
+            onCopiedChange={(copied, source) => {
+              if (copied) showToast(t(source === "copy" ? "community_copied" : "profile_invite_copied", lang));
+            }}
+          />
+        </HomeHubDialog>
+      )}
+
       <AvatarChoiceModal
         show={showAvatarChoiceModal}
         mode="change"
@@ -2404,7 +2423,7 @@ function ProfileContent({ user, lang, cache, startedAt }: { user: ProfileAccount
             localDate={monthlyBadgeLocalDate}
             blocked={showHeartShop || showGroupChallengeBadgeGallery || showBadgeGallery || showMonthlyBadgeGallery
               || showPhotoMenu || showSettingsModal || showNotificationSettingsModal || showAvatarChoiceModal
-              || showFeedbackModal || showFeedbackSuccessPopup || showProfileCharacterViewer || !!selectedBadge
+              || showInvite || showFeedbackModal || showFeedbackSuccessPopup || showProfileCharacterViewer || !!selectedBadge
               || !!selectedGroupChallengeBadge || !!selectedPersonalChallengeBadge || !!selectedCompanionChallengeBadge}
           />
         )}
@@ -2692,7 +2711,7 @@ function ProfileContent({ user, lang, cache, startedAt }: { user: ProfileAccount
 
         {/* 친구 초대 */}
         <div style={{ padding: "14px 16px 0" }}>
-          <button onClick={shareApp} style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "14px", borderRadius: 16, background: "var(--sage-light)", border: "1px solid rgba(122,157,122,0.3)", cursor: "pointer" }}>
+          <button type="button" aria-haspopup="dialog" aria-expanded={showInvite} onClick={() => setShowInvite(true)} style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "14px", borderRadius: 16, background: "var(--sage-light)", border: "1px solid rgba(122,157,122,0.3)", cursor: "pointer" }}>
             <Share2 size={16} style={{ color: "var(--sage-dark)" }} />
             <span style={{ fontSize: profileTextSize(14), fontWeight: 700, color: "var(--sage-dark)" }}>{t("profile_invite", lang)}</span>
           </button>

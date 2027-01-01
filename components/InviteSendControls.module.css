@@ -199,3 +199,55 @@
   .buttons { margin-top: 9px; }
   .menu button { min-height: 42px; }
 }
+
+/* Only the profile's compact dialog stacks the share actions. */
+.profileDialog[role="dialog"] {
+  max-width: min(340px, var(--home-dialog-max-width, 340px));
+  padding: 21px 20px 20px;
+  border-radius: 23px;
+  background: var(--profile-modal-surface);
+}
+
+.profile {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+}
+
+.profile .language {
+  justify-content: space-between;
+  margin: 0 0 6px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+}
+
+.profile .chip { min-height: 36px; }
+.profile button {
+  min-height: 48px;
+  padding: 10px 8px;
+  gap: 7px;
+  font-size: 14px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+  text-wrap: balance;
+}
+
+.profile .copy svg { flex: none; }
+.profile button:disabled { opacity: .65; cursor: wait; }
+.profile .error {
+  margin: 3px 0 0;
+  color: var(--text2);
+  word-break: keep-all;
+  text-wrap: balance;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+@media (max-height: 420px) {
+  .profileDialog[role="dialog"] { padding-block: 13px; }
+  .profileDialog > h2 { margin-bottom: 9px; }
+  .profile { gap: 6px; }
+  .profile .language { padding-bottom: 6px; margin-bottom: 2px; }
+  .profile button { min-height: 42px; padding-block: 6px; }
+}
