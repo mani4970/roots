@@ -4,6 +4,7 @@ import "./desktop-writer.css";
 import { QTDesktopContext } from "../QTDesktopContext";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase";
+import { isSignedOutAuthError } from "@/lib/authErrorCopy";
 import { beginObservation, observe, observationError, rememberObservationFlow, type ObservationFlow } from "@/lib/appObservation";
 import { storageSet } from "@/lib/clientStorage";
 import { loadQTDraftBackup, mergeQtDraftRowWithBackup, removeQTDraftBackup, saveQTDraftBackup } from "@/lib/qtDraftBackup";
@@ -133,6 +134,12 @@ const QT_WRITE_TRANSLATIONS: Record<string, Partial<Record<QTWriteTranslationLan
   "기기에는 안전하게 저장했어요. 인터넷 연결 후 다시 시도해주세요.": { de: "Der Entwurf ist sicher auf diesem Gerät gespeichert. Bitte versuchen Sie es nach der Verbindung erneut.", en: "Your draft is safely saved on this device. Please try again when connected.", fr: "Votre brouillon est enregistré en sécurité sur cet appareil. Réessayez lorsque la connexion sera rétablie.", es: "Tu borrador está guardado de forma segura en este dispositivo. Inténtalo de nuevo cuando tengas conexión." },
   "작성 중인 묵상을 확인하지 못했어요. 인터넷 연결을 확인한 뒤 다시 시도해주세요.": { de: "Der gespeicherte Entwurf konnte nicht geprüft werden. Bitte Verbindung prüfen und erneut versuchen.", en: "We couldn't check your saved draft. Check your connection and try again.", fr: "Impossible de vérifier votre brouillon. Vérifiez la connexion puis réessayez.", es: "No pudimos comprobar tu borrador de meditación bíblica. Revisa tu conexión e inténtalo de nuevo." },
   "다시 시도": { de: "Erneut versuchen", en: "Try again", fr: "Réessayer", es: "Intentar de nuevo" },
+  "연결이 불안정해요. 다시 시도해 주세요.": {
+    de: "Die Verbindung ist instabil. Bitte versuche es erneut.",
+    en: "The connection is unstable. Please try again.",
+    fr: "La connexion est instable. Veuillez réessayer.",
+    es: "La conexión es inestable. Inténtalo de nuevo.",
+  },
   "저장에 실패했어요. 다시 시도해주세요.": { de: "Speichern fehlgeschlagen. Erneut versuchen", en: "Save failed. Try again", fr: "Échec. Veuillez réessayer", es: "No pudimos guardar. Inténtalo de nuevo." },
   "말씀동행 반영에 실패했어요. 다시 완료해주세요.": { de: "Die Speicherung deines Fortschritts ist fehlgeschlagen. Bitte schließe die Stille Zeit erneut ab.", en: "Your Word Walk progress could not be saved. Please complete it again.", fr: "La progression de votre cheminement n’a pas pu être enregistrée. Veuillez terminer à nouveau.", es: "No pudimos guardar tu progreso en Caminar con la Palabra. Completa de nuevo la meditación bíblica." },
   // UI 문자열
@@ -294,7 +301,7 @@ function QTWriteContent() {
   const params = useSearchParams();
   const wideDesktop = useContext(QTDesktopContext);
   const lang = useLang();
-  const [toast, setToast] = useState<{ message: string; kind: "success" | "error" | "info" } | null>(null);
+  const [toast, setToast] = useState<{ message: string; kind: "success" | "error" | "info"; phase?: "auth" } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const BIBLE_TEXT_SIZES = [16, 18, 20, 22] as const;
   // Each writer visit starts at the smallest size; A+/A- still work for this visit.
@@ -357,11 +364,11 @@ function QTWriteContent() {
     );
   }
 
-  function showToast(message: string, kind: "success" | "error" | "info" = "info") {
+  function showToast(message: string, kind: "success" | "error" | "info" = "info", phase?: "auth") {
     if (toastTimerRef.current) {
       window.clearTimeout(toastTimerRef.current);
     }
-    setToast({ message, kind });
+    setToast({ message, kind, phase });
     // 에러는 더 오래 보여줘야 사용자가 인지 가능
     const duration = kind === "error" ? 4000 : 2800;
     toastTimerRef.current = window.setTimeout(() => setToast(null), duration);
@@ -722,7 +729,7 @@ function QTWriteContent() {
     const loadDraftBackupUser = async () => {
       const supabase = createClient();
       const user = await getQtDraftSessionUser(supabase);
-      if (!cancelled) setDraftBackupUserId(user?.id ?? "");
+      if (!cancelled && user) setDraftBackupUserId(current => current || user.id);
     };
     void loadDraftBackupUser();
     return () => { cancelled = true; };
@@ -1193,6 +1200,7 @@ function QTWriteContent() {
         }
 
         resetDraftState();
+        setDraftBackupUserId(user.id);
         setLoadedEditRecord({ id: editId, date: record.date });
         setMode(record.qt_mode ?? "6step");
         setCur(0);
@@ -3052,10 +3060,11 @@ function QTWriteContent() {
     if (completionSavingRef.current || saving) return;
     if (!validateCompletionContent()) return;
     const observationFlow = getCompletionObservation();
-    if (completionRetryRef.current || pendingCompletionRef.current) {
+    const retry = completionRetryRef.current || Boolean(pendingCompletionRef.current);
+    if (retry) {
       observe(observationFlow, "retry_clicked", { phase: "completion", source: "manual" });
     }
-    observe(observationFlow, "save_requested", { source: isEditMode ? "edit" : "create", retry: completionRetryRef.current || Boolean(pendingCompletionRef.current) });
+    observe(observationFlow, "save_requested", { source: isEditMode ? "edit" : "create", retry });
     cancelDeferredResume();
     completionSavingRef.current = true;
     if (autoSaveTimerRef.current) {
@@ -3070,10 +3079,34 @@ function QTWriteContent() {
       await draftSaveChainRef.current.catch(() => undefined);
 
       const supabase = createClient();
-      const user = await getQtDraftSessionUser(supabase);
+      let authFailure: unknown;
+      const user = await getQtDraftSessionUser(supabase, (stage, error) => {
+        if (stage === "user_check") authFailure = error;
+      });
       if (!user) {
-        observe(completionObservationRef.current, "save_error", { phase: "auth", reason: "auth_missing" });
-        router.push("/login"); return;
+        if (isSignedOutAuthError(authFailure)) {
+          observe(completionObservationRef.current, "save_error", { phase: "auth", reason: "auth_missing" });
+          router.push("/login");
+          return;
+        }
+        // Keep the current selection or saved record for a manual retry.
+        observeSaveFailure(authFailure, "auth");
+        showToast(trQT("연결이 불안정해요. 다시 시도해 주세요.", lang), "error", "auth");
+        return;
+      }
+
+      // Never apply another account's sharing choices or resume its completion.
+      const owner = pendingCompletionRef.current?.userId ?? (showCompleteSharePrompt || retry ? draftBackupUserId : null);
+      if (owner !== null && owner !== user.id) {
+        // Catch-up skips draft loading. If no owner was ever known, require a fresh selection.
+        if (owner === "" && isCatchUp) {
+          setDraftBackupUserId(user.id);
+          setCompleteShareTargets([]);
+          void loadCompleteShareOptions(true);
+        }
+        observeSaveFailure({ code: "auth_changed" }, "auth");
+        showToast(trQT("저장에 실패했어요. 다시 시도해주세요.", lang), "error", "auth");
+        return;
       }
       if (!observationFlow) {
         observe(getCompletionObservation(user.id), "save_requested", { source: isEditMode ? "edit" : "create", retry: completionRetryRef.current });
@@ -3082,11 +3115,6 @@ function QTWriteContent() {
       if (pendingCompletionRef.current) {
         // A retry uses the confirmed record and its original target snapshot;
         // it never builds new body data or looks for/creates another record.
-        if (pendingCompletionRef.current.userId !== user.id) {
-          observeSaveFailure({ code: "auth_changed" }, "auth");
-          showToast(trQT("저장에 실패했어요. 다시 시도해주세요.", lang), "error");
-          return;
-        }
         await finishPendingCompletion(supabase, pendingCompletionRef.current);
         return;
       }
@@ -3303,6 +3331,56 @@ function QTWriteContent() {
 
   if (!pageReady) return <QTWriteLoadingState lang={lang} />;
 
+  const writerToast = toast && !(toast.phase === "auth" && saving) && (
+    <div
+      className="roots-elevation-toast"
+      key={toast.phase ?? "writer"}
+      ref={toast.phase === "auth" ? node => {
+        if (!node) return;
+        // Move only an overlapping toast above the active action row.
+        const action = document.querySelector(".share-prompt-modal .btn-sage, .card[role=status] .btn-sage");
+        const bounds = action?.getBoundingClientRect();
+        const end = action?.nextElementSibling?.getBoundingClientRect().bottom ?? bounds?.bottom;
+        const bottom = document.documentElement.clientHeight - 88;
+        node.style.bottom = bounds && end && bottom > bounds.top - 16 && bottom - node.offsetHeight < end + 8
+          ? `${document.documentElement.clientHeight - bounds.top + 16}px` : "88px";
+      } : undefined}
+      role={toast.kind === "error" ? "alert" : "status"}
+      aria-live={toast.kind === "error" ? "assertive" : "polite"}
+      style={{
+        position: "fixed",
+        bottom: 88,
+        left: "50%",
+        transform: "translateX(-50%)",
+        zIndex: 300,
+        pointerEvents: toast.phase === "auth" ? "none" : undefined,
+        background:
+          toast.kind === "success"
+            ? "var(--qt-action)"
+            : toast.kind === "error"
+            ? "var(--qt-danger-action)"
+            : "var(--qt-toast-surface)",
+        color: toast.kind === "success" ? "var(--qt-on-action)" : toast.kind === "info" ? "var(--text)" : "var(--qt-on-danger-action)",
+        border: toast.kind === "info" ? "1px solid var(--qt-toast-border)" : "none",
+        borderRadius: 12,
+        padding: "11px 16px",
+        fontSize: 14,
+        fontWeight: 700,
+        maxWidth: "calc(100vw - 16px)",
+        width: "max-content",
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 8,
+        animation: "qtToastIn 220ms cubic-bezier(0.2,0.8,0.2,1)",
+      }}
+    >
+      <span aria-hidden="true" style={{ fontSize: 15, lineHeight: 1, flexShrink: 0 }}>
+        {toast.kind === "success" ? "✓" : toast.kind === "error" ? "✗" : "ℹ"}
+      </span>
+      <span style={{ lineHeight: 1.35 }}>{toast.message}</span>
+    </div>
+  );
+
   if (pendingCompletion) {
     const deferredShare = pendingCompletion.options.shareLater && !pendingCompletion.existingRecord;
     // Keep a newly saved record in a neutral waiting state during completion,
@@ -3323,6 +3401,7 @@ function QTWriteContent() {
     return (
       <div className="roots-qt-phase2a roots-qt-phase2h roots-native-tablet-viewport" style={{ minHeight: "100vh", background: "var(--qt-page-surface)", padding: "var(--roots-page-top-padding) 20px 32px" }}>
         <QTConnectionNotice lang={lang} />
+        {toast?.phase === "auth" && writerToast}
         <button type="button" onClick={leaveWriter} disabled={saving} style={{ display: "flex", alignItems: "center", gap: 4, background: "none", border: "none", color: "var(--text-muted-readable)", cursor: saving ? "wait" : "pointer", marginBottom: 24 }}>
           <ChevronLeft size={18} /><span style={{ fontSize: 13 }}>{trQT("나가기", lang)}</span>
         </button>
@@ -3394,43 +3473,7 @@ function QTWriteContent() {
           onChooseNew={() => setFreePassageContinuation(null)}
         />
       )}
-      {toast && (
-        <div
-          className="roots-elevation-toast"
-          role={toast.kind === "error" ? "alert" : "status"}
-          aria-live={toast.kind === "error" ? "assertive" : "polite"}
-          style={{
-            position: "fixed",
-            bottom: 88,
-            left: "50%",
-            transform: "translateX(-50%)",
-            zIndex: 300,
-            background:
-              toast.kind === "success"
-                ? "var(--qt-action)"
-                : toast.kind === "error"
-                ? "var(--qt-danger-action)"
-                : "var(--qt-toast-surface)",
-            color: toast.kind === "success" ? "var(--qt-on-action)" : toast.kind === "info" ? "var(--text)" : "var(--qt-on-danger-action)",
-            border: toast.kind === "info" ? "1px solid var(--qt-toast-border)" : "none",
-            borderRadius: 12,
-            padding: "11px 16px",
-            fontSize: 14,
-            fontWeight: 700,
-            maxWidth: "calc(100vw - 16px)",
-            width: "max-content",
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 8,
-            animation: "qtToastIn 220ms cubic-bezier(0.2,0.8,0.2,1)",
-          }}
-        >
-          <span aria-hidden="true" style={{ fontSize: 15, lineHeight: 1, flexShrink: 0 }}>
-            {toast.kind === "success" ? "✓" : toast.kind === "error" ? "✗" : "ℹ"}
-          </span>
-          <span style={{ lineHeight: 1.35 }}>{toast.message}</span>
-        </div>
-      )}
+      {writerToast}
         <div className="qt-writer-selection-heading" style={{ background: "var(--bg)", padding: "var(--roots-page-top-padding) 20px 16px", borderBottom: "1px solid var(--border)", flexShrink: 0 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
             <button onClick={leaveWriter} style={{ display: "flex", alignItems: "center", gap: 4, background: "none", border: "none", color: "var(--text-muted-readable)", cursor: "pointer" }}>
@@ -3471,43 +3514,7 @@ function QTWriteContent() {
       <div className="roots-qt-phase2a roots-qt-phase2h roots-qt-free roots-native-tablet-viewport" onPointerDownCapture={handleWriterPointerDownCapture} onClickCapture={startMacInputCheck} style={{ minHeight: "100vh", background: "var(--qt-page-surface)", display: "flex", flexDirection: "column" }}>
       <QTConnectionNotice lang={lang} />
       {renderCompleteSharePrompt()}
-      {toast && (
-        <div
-          className="roots-elevation-toast"
-          role={toast.kind === "error" ? "alert" : "status"}
-          aria-live={toast.kind === "error" ? "assertive" : "polite"}
-          style={{
-            position: "fixed",
-            bottom: 88,
-            left: "50%",
-            transform: "translateX(-50%)",
-            zIndex: 300,
-            background:
-              toast.kind === "success"
-                ? "var(--qt-action)"
-                : toast.kind === "error"
-                ? "var(--qt-danger-action)"
-                : "var(--qt-toast-surface)",
-            color: toast.kind === "success" ? "var(--qt-on-action)" : toast.kind === "info" ? "var(--text)" : "var(--qt-on-danger-action)",
-            border: toast.kind === "info" ? "1px solid var(--qt-toast-border)" : "none",
-            borderRadius: 12,
-            padding: "11px 16px",
-            fontSize: 14,
-            fontWeight: 700,
-            maxWidth: "calc(100vw - 16px)",
-            width: "max-content",
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 8,
-            animation: "qtToastIn 220ms cubic-bezier(0.2,0.8,0.2,1)",
-          }}
-        >
-          <span aria-hidden="true" style={{ fontSize: 15, lineHeight: 1, flexShrink: 0 }}>
-            {toast.kind === "success" ? "✓" : toast.kind === "error" ? "✗" : "ℹ"}
-          </span>
-          <span style={{ lineHeight: 1.35 }}>{toast.message}</span>
-        </div>
-      )}
+      {writerToast}
         <div className="qt-writer-workspace" data-has-passage={hasPassage} data-has-tabs="false">
           <div className="qt-writer-header" style={{ background: "var(--bg)", padding: "var(--roots-page-top-padding) 20px 14px", borderBottom: "1px solid var(--border)", flexShrink: 0 }}>
             <div className="qt-writer-topbar" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
@@ -3588,43 +3595,7 @@ function QTWriteContent() {
       <div className="roots-qt-phase2a roots-qt-phase2h roots-qt-sunday roots-native-tablet-viewport" onPointerDownCapture={handleWriterPointerDownCapture} onClickCapture={startMacInputCheck} style={{ minHeight: "100vh", background: "var(--qt-page-surface)", display: "flex", flexDirection: "column" }}>
       <QTConnectionNotice lang={lang} />
       {renderCompleteSharePrompt()}
-      {toast && (
-        <div
-          className="roots-elevation-toast"
-          role={toast.kind === "error" ? "alert" : "status"}
-          aria-live={toast.kind === "error" ? "assertive" : "polite"}
-          style={{
-            position: "fixed",
-            bottom: 88,
-            left: "50%",
-            transform: "translateX(-50%)",
-            zIndex: 300,
-            background:
-              toast.kind === "success"
-                ? "var(--qt-action)"
-                : toast.kind === "error"
-                ? "var(--qt-danger-action)"
-                : "var(--qt-toast-surface)",
-            color: toast.kind === "success" ? "var(--qt-on-action)" : toast.kind === "info" ? "var(--text)" : "var(--qt-on-danger-action)",
-            border: toast.kind === "info" ? "1px solid var(--qt-toast-border)" : "none",
-            borderRadius: 12,
-            padding: "11px 16px",
-            fontSize: 14,
-            fontWeight: 700,
-            maxWidth: "calc(100vw - 16px)",
-            width: "max-content",
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 8,
-            animation: "qtToastIn 220ms cubic-bezier(0.2,0.8,0.2,1)",
-          }}
-        >
-          <span aria-hidden="true" style={{ fontSize: 15, lineHeight: 1, flexShrink: 0 }}>
-            {toast.kind === "success" ? "✓" : toast.kind === "error" ? "✗" : "ℹ"}
-          </span>
-          <span style={{ lineHeight: 1.35 }}>{toast.message}</span>
-        </div>
-      )}
+      {writerToast}
         <div className="qt-writer-workspace" data-has-passage={hasPassage}>
           <div className="qt-writer-header" style={{ background: "var(--bg)", padding: "var(--roots-page-top-padding) 20px 14px", borderBottom: "1px solid var(--border)", flexShrink: 0 }}>
             <div className="qt-writer-topbar" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
@@ -3758,43 +3729,7 @@ function QTWriteContent() {
     <div className="roots-qt-phase2a roots-qt-phase2h roots-qt-six-step roots-native-tablet-viewport" onPointerDownCapture={handleWriterPointerDownCapture} onClickCapture={startMacInputCheck} style={{ minHeight: "100vh", background: "var(--qt-page-surface)", display: "flex", flexDirection: "column" }}>
       <QTConnectionNotice lang={lang} />
       {renderCompleteSharePrompt()}
-      {toast && (
-        <div
-          className="roots-elevation-toast"
-          role={toast.kind === "error" ? "alert" : "status"}
-          aria-live={toast.kind === "error" ? "assertive" : "polite"}
-          style={{
-            position: "fixed",
-            bottom: 88,
-            left: "50%",
-            transform: "translateX(-50%)",
-            zIndex: 300,
-            background:
-              toast.kind === "success"
-                ? "var(--qt-action)"
-                : toast.kind === "error"
-                ? "var(--qt-danger-action)"
-                : "var(--qt-toast-surface)",
-            color: toast.kind === "success" ? "var(--qt-on-action)" : toast.kind === "info" ? "var(--text)" : "var(--qt-on-danger-action)",
-            border: toast.kind === "info" ? "1px solid var(--qt-toast-border)" : "none",
-            borderRadius: 12,
-            padding: "11px 16px",
-            fontSize: 14,
-            fontWeight: 700,
-            maxWidth: "calc(100vw - 16px)",
-            width: "max-content",
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 8,
-            animation: "qtToastIn 220ms cubic-bezier(0.2,0.8,0.2,1)",
-          }}
-        >
-          <span aria-hidden="true" style={{ fontSize: 15, lineHeight: 1, flexShrink: 0 }}>
-            {toast.kind === "success" ? "✓" : toast.kind === "error" ? "✗" : "ℹ"}
-          </span>
-          <span style={{ lineHeight: 1.35 }}>{toast.message}</span>
-        </div>
-      )}
+      {writerToast}
       <div className="qt-six-workspace qt-writer-workspace" data-has-passage={displayPassages.length > 0}>
         <div className="qt-six-step-header qt-writer-header" style={{ background: "var(--bg)", padding: "var(--roots-page-top-padding) 20px 14px", borderBottom: "1px solid var(--border)", flexShrink: 0 }}>
           <div className="qt-six-step-topbar qt-writer-topbar" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
