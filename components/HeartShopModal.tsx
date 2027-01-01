@@ -25,6 +25,8 @@ import {
 import {
   HEART_SHOP_CHARACTER_CATALOG,
   HEART_SHOP_MAP_CATALOG,
+  characterEquipSlot,
+  getEquippedCharacterItems,
   getHeartShopCatalogItem,
   getProfileCharacterLayersForItemIds,
   isHeartShopCharacterCatalogItem,
@@ -141,6 +143,28 @@ function haveSameItemIds(
   return first.every(itemId => secondIds.has(itemId));
 }
 
+type OutfitPreview = Partial<Record<HeartShopCharacterSlot, HeartShopCharacterItemId | null>>;
+
+function withoutPreview(current: OutfitPreview, slot: HeartShopCharacterSlot) {
+  const key = characterEquipSlot(slot);
+  if (!(key in current)) return current;
+  const next = { ...current };
+  delete next[key];
+  return next;
+}
+
+function characterPreviewLayers(
+  current: readonly ProfileCharacterLayer[],
+  selection: OutfitPreview,
+  avatar: RootsAvatarType,
+) {
+  const ids = Object.values(selection).filter((id): id is HeartShopCharacterItemId => Boolean(id));
+  const preview = getProfileCharacterLayersForItemIds(ids, avatar);
+  const replaced = new Set(preview.map(layer => characterEquipSlot(layer.slot)));
+  if (selection.hair === null) replaced.add("hair");
+  return [...current.filter(layer => !replaced.has(characterEquipSlot(layer.slot))), ...preview];
+}
+
 const CHARACTER_CATEGORY_SLOT: Partial<Record<ProfileCharacterCategory, HeartShopCharacterSlot>> = {
   backgrounds: "background",
   pets: "pet",
@@ -210,8 +234,8 @@ export default function HeartShopModal({
   const [activeOwnedSection, setActiveOwnedSection] = useState<HeartShopOwnedSection>("character");
   const [activeOwnedCharacterCategory, setActiveOwnedCharacterCategory] = useState<HeartShopOwnedCharacterCategory>("tops");
   const [mapScenePreviewItemId, setMapScenePreviewItemId] = useState<HeartShopMapItemId | null>(null);
-  const [characterShopPreviewItemIds, setCharacterShopPreviewItemIds] = useState<Partial<Record<HeartShopCharacterSlot, HeartShopCharacterItemId | null>>>({});
-  const [ownedCharacterPreviewItemIds, setOwnedCharacterPreviewItemIds] = useState<Partial<Record<HeartShopCharacterSlot, HeartShopCharacterItemId | null>>>({});
+  const [characterShopPreviewItemIds, setCharacterShopPreviewItemIds] = useState<OutfitPreview>({});
+  const [ownedCharacterPreviewItemIds, setOwnedCharacterPreviewItemIds] = useState<OutfitPreview>({});
   const [ownedCharacterSnapshotItemIds, setOwnedCharacterSnapshotItemIds] = useState<HeartShopCharacterItemId[] | null>(null);
   const [listings, setListings] = useState(() => getShopListingState([], Date.now()));
   const [notice, setNotice] = useState("");
@@ -302,30 +326,14 @@ export default function HeartShopModal({
     () => getProfileCharacterLayersForItemIds(enabledItemIds, avatarType),
     [avatarType, enabledItemIds],
   );
-  const characterShopDisplayedLayers = useMemo(() => {
-    const previewItemIds = Object.values(characterShopPreviewItemIds).filter(
-      (itemId): itemId is HeartShopCharacterItemId => Boolean(itemId),
-    );
-    const previewLayers = getProfileCharacterLayersForItemIds(previewItemIds, avatarType);
-    const previewSlots = new Set(previewLayers.map(layer => layer.slot));
-    if (characterShopPreviewItemIds.hair === null) previewSlots.add("hair");
-    return [
-      ...currentLayers.filter(layer => !previewSlots.has(layer.slot)),
-      ...previewLayers,
-    ];
-  }, [avatarType, characterShopPreviewItemIds, currentLayers]);
-  const ownedCharacterDisplayedLayers = useMemo(() => {
-    const previewItemIds = Object.values(ownedCharacterPreviewItemIds).filter(
-      (itemId): itemId is HeartShopCharacterItemId => Boolean(itemId),
-    );
-    const previewLayers = getProfileCharacterLayersForItemIds(previewItemIds, avatarType);
-    const previewSlots = new Set(previewLayers.map(layer => layer.slot));
-    if (ownedCharacterPreviewItemIds.hair === null) previewSlots.add("hair");
-    return [
-      ...currentLayers.filter(layer => !previewSlots.has(layer.slot)),
-      ...previewLayers,
-    ];
-  }, [avatarType, currentLayers, ownedCharacterPreviewItemIds]);
+  const characterShopDisplayedLayers = useMemo(
+    () => characterPreviewLayers(currentLayers, characterShopPreviewItemIds, avatarType),
+    [avatarType, characterShopPreviewItemIds, currentLayers],
+  );
+  const ownedCharacterDisplayedLayers = useMemo(
+    () => characterPreviewLayers(currentLayers, ownedCharacterPreviewItemIds, avatarType),
+    [avatarType, currentLayers, ownedCharacterPreviewItemIds],
+  );
   const defaultHairApplied = ownedItemsLoaded && !loadingOwned && !ownedItemsLoadFailed
     && !currentLayers.some(layer => layer.slot === "hair");
   const defaultHairActionBusy = !ownedItemsLoaded || loadingOwned || restoringDefaultHair || purchasing
@@ -407,10 +415,8 @@ export default function HeartShopModal({
     [avatarType, ownedById],
   );
   const enabledOwnedCharacterItemIds = useMemo(
-    () => ownedCharacterItems
-      .filter(item => ownedById.get(item.id)?.isEnabled)
-      .map(item => item.id),
-    [ownedById, ownedCharacterItems],
+    () => getEquippedCharacterItems(enabledItemIds, avatarType).map(item => item.id),
+    [enabledItemIds, avatarType],
   );
   const hasStoredCharacterChanges = ownedCharacterSnapshotItemIds !== null
     && !haveSameItemIds(ownedCharacterSnapshotItemIds, enabledOwnedCharacterItemIds);
@@ -527,32 +533,17 @@ export default function HeartShopModal({
     });
   }
 
-  function applyCharacterShopOutfitPreview(item: HeartShopCharacterCatalogItem) {
+  function applyOutfitPreview(item: HeartShopCharacterCatalogItem, where: "shop" | "owned") {
     if (restoringDefaultHairRef.current) return;
-    setCharacterShopPreviewItemIds(current => {
-      const next = { ...current };
-      const currentItemId = currentLayers.find(layer => layer.slot === item.slot)?.id;
-      if (currentItemId === item.id) {
-        delete next[item.slot];
-      } else {
-        next[item.slot] = item.id;
-      }
-      return next;
-    });
+    const setPreview = where === "shop" ? setCharacterShopPreviewItemIds : setOwnedCharacterPreviewItemIds;
+    setPreview(current => currentLayers.some(layer => layer.id === item.id)
+      ? withoutPreview(current, item.slot)
+      : { ...current, [characterEquipSlot(item.slot)]: item.id });
   }
 
-  function applyOwnedCharacterOutfitPreview(item: HeartShopCharacterCatalogItem) {
-    if (restoringDefaultHairRef.current) return;
-    setOwnedCharacterPreviewItemIds(current => {
-      const next = { ...current };
-      const currentItemId = currentLayers.find(layer => layer.slot === item.slot)?.id;
-      if (currentItemId === item.id) {
-        delete next[item.slot];
-      } else {
-        next[item.slot] = item.id;
-      }
-      return next;
-    });
+  function clearHeadPreview() {
+    setCharacterShopPreviewItemIds(current => withoutPreview(current, "headwear"));
+    setOwnedCharacterPreviewItemIds(current => withoutPreview(current, "headwear"));
   }
 
   function openGift(itemId: HeartShopItemId, fromPreview = false) {
@@ -588,9 +579,10 @@ export default function HeartShopModal({
   async function reloadOwnedItems(
     supabase: ReturnType<typeof createClient>,
     opening?: { cancelled: boolean },
+    stillActive: () => boolean = () => true,
   ) {
     const revision = ++inventoryRevision.current;
-    const isCurrent = () => !opening?.cancelled && revision === inventoryRevision.current;
+    const isCurrent = () => !opening?.cancelled && revision === inventoryRevision.current && stillActive();
     let items: OwnedHeartShopItem[];
     try {
       items = await loadOwnedHeartShopItems(supabase);
@@ -618,10 +610,7 @@ export default function HeartShopModal({
   }
 
   function getCharacterPreviewLayers(item: HeartShopCharacterCatalogItem): ProfileCharacterLayer[] {
-    return [
-      ...currentLayers.filter(layer => layer.slot !== item.slot),
-      ...getProfileCharacterLayersForItemIds([item.id], avatarType),
-    ];
+    return characterPreviewLayers(currentLayers, { [characterEquipSlot(item.slot)]: item.id }, avatarType);
   }
 
   function getItemName(item: HeartShopCatalogItem) {
@@ -783,6 +772,9 @@ export default function HeartShopModal({
       onHeartBalanceChange?.(result.balance);
 
       if (result.purchased) {
+        if (isHeartShopCharacterCatalogItem(selectedItem) && characterEquipSlot(selectedItem.slot) === "headwear") {
+          clearHeadPreview();
+        }
         await reloadOwnedItems(supabase);
         setSelectedItemId(null);
         replaceHistory("complete");
@@ -837,9 +829,8 @@ export default function HeartShopModal({
     }
   }
 
-  async function toggleOwnedItem(item: OwnedHeartShopItem) {
+  async function toggleOwnedItem(item: OwnedHeartShopItem, nextEnabled = !item.isEnabled) {
     if (togglingItemId || adventToggleRef.current || restoringCharacterState || restoringDefaultHairRef.current) return;
-    const nextEnabled = !item.isEnabled;
     if (
       nextEnabled
       && peaceArkStageNumber === 9
@@ -850,8 +841,9 @@ export default function HeartShopModal({
     }
     const catalogItem = getHeartShopCatalogItem(item.itemId);
     const characterItem = catalogItem && isHeartShopCharacterCatalogItem(catalogItem) ? catalogItem : null;
+    const isHeadItem = characterItem && characterEquipSlot(characterItem.slot) === "headwear";
     const adventItem = characterItem?.rewardOnly ? characterItem : null;
-    const operation = adventItem ? Symbol() : null;
+    const operation = adventItem || isHeadItem ? Symbol() : null;
     let ownerChanged = false;
     let unsubscribe: (() => void) | undefined;
     const isCurrent = () => !operation || (adventToggleRef.current === operation && !ownerChanged);
@@ -859,7 +851,7 @@ export default function HeartShopModal({
     setTogglingItemId(item.itemId);
     try {
       const supabase = createClient();
-      if (adventItem) {
+      if (operation) {
         const { data: { session }, error } = await supabase.auth.getSession();
         if (!isCurrent()) return;
         if (error || !session) throw error ?? new Error("missing_session");
@@ -871,12 +863,20 @@ export default function HeartShopModal({
 
       const result = await setHeartShopItemEnabled(supabase, item.itemId, nextEnabled);
       if (!isCurrent()) return;
-      if (!result.updated || (adventItem && result.itemId !== adventItem.id)) {
+      if (!result.updated || (adventItem && result.itemId !== adventItem.id)
+        || (isHeadItem && (result.itemId !== item.itemId || result.isEnabled !== nextEnabled))) {
         throw new Error(result.reason || "toggle_failed");
       }
 
       let confirmedItems: OwnedHeartShopItem[] | null = null;
-      if (adventItem) {
+      // The Christmas hat can also replace a regular accessory. Re-read both
+      // flags before publishing a new outfit to the profile image exporter.
+      if (isHeadItem) {
+        clearHeadPreview();
+        const refresh = await reloadOwnedItems(supabase, undefined, isCurrent);
+        if (refresh === "failed") setNotice(text.shopUnavailable);
+        return;
+      } else if (adventItem) {
         // The Advent RPC disables enabled character items in the same avatar type and slot.
         confirmedItems = ownedItemsRef.current.map(owned => {
           if (owned.itemId === adventItem.id) return { ...owned, isEnabled: result.isEnabled };
@@ -898,14 +898,7 @@ export default function HeartShopModal({
         }
       }
 
-      if (characterItem) {
-        setOwnedCharacterPreviewItemIds(current => {
-          if (!current[characterItem.slot]) return current;
-          const next = { ...current };
-          delete next[characterItem.slot];
-          return next;
-        });
-      }
+      if (characterItem) setOwnedCharacterPreviewItemIds(current => withoutPreview(current, characterItem.slot));
 
       if (confirmedItems) {
         try {
@@ -1157,29 +1150,37 @@ export default function HeartShopModal({
       return;
     }
 
-    const snapshotIds = new Set<HeartShopItemId>(ownedCharacterSnapshotItemIds);
-    const relevantItemIds = new Set<HeartShopItemId>(ownedCharacterItems.map(item => item.id));
-    const relevantOwnedItems = ownedItems.filter(
-      item => isHeartShopCharacterItemId(item.itemId) && relevantItemIds.has(item.itemId),
-    );
-    const currentEnabledIds = new Set<HeartShopItemId>(
-      relevantOwnedItems.filter(item => item.isEnabled).map(item => item.itemId),
-    );
-    const itemsToDisable = relevantOwnedItems.filter(
-      item => item.isEnabled && !snapshotIds.has(item.itemId),
-    );
+    setOwnedCharacterPreviewItemIds({});
+    // Cancelling a preview must never write an old, hidden accessory flag.
+    if (!hasStoredCharacterChanges) {
+      setNotice(text.restorePreviousSuccess);
+      return;
+    }
+
+    const snapshotIds = new Set(ownedCharacterSnapshotItemIds);
+    const currentEnabledIds = new Set(enabledOwnedCharacterItemIds);
+    const headIds = new Set(ownedCharacterItems
+      .filter(item => characterEquipSlot(item.slot) === "headwear")
+      .map(item => item.id));
     const itemsToEnable = ownedCharacterSnapshotItemIds.filter(
       itemId => !currentEnabledIds.has(itemId),
     );
+    // A single equip replaces the previous hat or clip under the same lock.
+    // Never switch it off first and leave a gap if the replacement fails.
+    const replacingHead = itemsToEnable.some(id => headIds.has(id));
+    const itemsToDisable = enabledOwnedCharacterItemIds.filter(
+      id => !snapshotIds.has(id) && !(replacingHead && headIds.has(id)),
+    );
+    const headChanged = replacingHead || itemsToDisable.some(id => headIds.has(id));
 
     setRestoringCharacterState(true);
-    setOwnedCharacterPreviewItemIds({});
+    if (headChanged) clearHeadPreview();
     try {
       if (itemsToDisable.length > 0 || itemsToEnable.length > 0) {
         const supabase = createClient();
 
-        for (const item of itemsToDisable) {
-          const result = await setHeartShopItemEnabled(supabase, item.itemId, false);
+        for (const itemId of itemsToDisable) {
+          const result = await setHeartShopItemEnabled(supabase, itemId, false);
           if (!result.updated) throw new Error(result.reason || "restore_disable_failed");
         }
 
@@ -1192,6 +1193,13 @@ export default function HeartShopModal({
         if (refresh === "superseded") return;
         // Keep the existing reconciliation read before reporting a failed restore.
         if (refresh === "failed") throw new Error("restore_inventory_unavailable");
+        const activeIds = ownedItemsRef.current.filter(item => item.isEnabled).map(item => item.itemId);
+        const restored = getEquippedCharacterItems(activeIds, avatarType).map(item => item.id);
+        const extraHead = headChanged && activeIds.some(id =>
+          isHeartShopCharacterItemId(id) && headIds.has(id) && !snapshotIds.has(id));
+        if (extraHead || !haveSameItemIds(ownedCharacterSnapshotItemIds, restored)) {
+          throw new Error("restore_outfit_mismatch");
+        }
       }
       setNotice(text.restorePreviousSuccess);
     } catch (error) {
@@ -1632,13 +1640,13 @@ export default function HeartShopModal({
                     const isApplied = isFreeBackground && ownedItem?.isEnabled === true;
                     const previewOnly = item.requiresListing && !listings.available.has(item.id);
                     const isApplying = applyingFreeItemId === item.id;
-                    const previewing = characterShopPreviewItemIds[item.slot] === item.id;
+                    const previewing = characterShopPreviewItemIds[characterEquipSlot(item.slot)] === item.id;
                     const previewLabel = `${profileText.previewLabel}: ${itemText.name}`;
                     return (
                       <article key={item.id} className="card" style={{ minWidth: 0, padding: "9px 9px 11px", display: "flex", flexDirection: "column", border: "1px solid var(--heart-shop-card-border)", background: "var(--heart-shop-card-surface)" }}>
                         <button
                           type="button"
-                          onClick={() => applyCharacterShopOutfitPreview(item)}
+                          onClick={() => applyOutfitPreview(item, "shop")}
                           aria-label={previewLabel}
                           title={previewLabel}
                           aria-pressed={previewing}
@@ -1852,7 +1860,7 @@ export default function HeartShopModal({
                   ) : visibleOwnedCharacterItems.map((catalogItem, index) => {
                     const owned = ownedById.get(catalogItem.id)!;
                     const name = getProfileCharacterItemText(catalogItem.id, lang).name;
-                    const previewing = ownedCharacterPreviewItemIds[catalogItem.slot] === catalogItem.id;
+                    const previewing = ownedCharacterPreviewItemIds[characterEquipSlot(catalogItem.slot)] === catalogItem.id;
                     return (
                       <div key={owned.itemId} ref={owned.itemId === ownedTargetId ? ownedTargetRow : undefined}
                         className={owned.itemId === giftItemKey ? giftStyles.giftFocus : undefined}
@@ -1860,7 +1868,7 @@ export default function HeartShopModal({
                         <button
                           type="button"
                           disabled={otherAvatarGift?.id === catalogItem.id}
-                          onClick={() => applyOwnedCharacterOutfitPreview(catalogItem)}
+                          onClick={() => applyOutfitPreview(catalogItem, "owned")}
                           aria-label={`${profileText.previewLabel}: ${name}`}
                           aria-pressed={previewing}
                           style={{
@@ -1892,12 +1900,12 @@ export default function HeartShopModal({
                         {otherAvatarGift?.id === catalogItem.id && otherAvatarGift.avatarType !== "shared" ? (
                           <span style={{ color: "var(--text2)", textAlign: "center", fontSize: 12 }}>{getRootsAvatarLabel(otherAvatarGift.avatarType, lang)}</span>
                         ) : <HeartShopToggleSwitch
-                          enabled={owned.isEnabled}
+                          enabled={enabledOwnedCharacterItemIds.includes(catalogItem.id)}
                           loading={restoringDefaultHair || restoringCharacterState || togglingItemId === owned.itemId}
                           enabledLabel={text.enabledLabel}
                           disabledLabel={text.disabledLabel}
                           ariaLabel={name}
-                          onChange={() => void toggleOwnedItem(owned)}
+                          onChange={enabled => void toggleOwnedItem(owned, enabled)}
                         />}
                       </div>
                     );

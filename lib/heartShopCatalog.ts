@@ -576,13 +576,32 @@ export function isHeartShopItemAvailableOnMap(itemId: HeartShopMapItemId, mapKin
   return !!item?.mapKinds.includes(mapKind);
 }
 
+// Keep the art slots, sort order and item IDs distinct. Only equip/preview
+// decisions share a slot. Headsets and hair colours stay independent.
+export function characterEquipSlot(slot: HeartShopCharacterSlot): HeartShopCharacterSlot {
+  return slot === "hair_accessory" ? "headwear" : slot;
+}
+
+export function getEquippedCharacterItems(
+  itemIds: readonly HeartShopItemId[],
+  avatarType: RootsAvatarType,
+): HeartShopCharacterCatalogItem[] {
+  const enabledIds = new Set(itemIds);
+  const items = HEART_SHOP_CHARACTER_CATALOG.filter(item =>
+    (item.avatarType === "shared" || item.avatarType === avatarType) && enabledIds.has(item.id),
+  );
+  // Old purchases can have both flags set. Purchase order isn't equip order.
+  // Prefer the hat on read, without writing inventory or changing other layers.
+  return items.some(item => item.slot === "headwear")
+    ? items.filter(item => item.slot !== "hair_accessory")
+    : items;
+}
+
 export function getProfileCharacterLayersForItemIds(
   itemIds: readonly HeartShopItemId[],
   avatarType: RootsAvatarType,
 ): ProfileCharacterLayer[] {
-  const enabledIds = new Set(itemIds);
-  return HEART_SHOP_CHARACTER_CATALOG
-    .filter(item => (item.avatarType === "shared" || item.avatarType === avatarType) && enabledIds.has(item.id))
+  return getEquippedCharacterItems(itemIds, avatarType)
     .map(item => ({
       id: item.id,
       src: item.layerPath,
