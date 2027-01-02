@@ -1,13 +1,16 @@
 "use client";
 import { useContext, useState, useEffect, useMemo, useRef, Suspense, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import "./desktop-writer.css";
+import { flushSync } from "react-dom";
+import { App } from "@capacitor/app";
+import { Capacitor } from "@capacitor/core";
 import { QTDesktopContext } from "../QTDesktopContext";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase";
 import { isSignedOutAuthError } from "@/lib/authErrorCopy";
 import { beginObservation, observe, observationError, rememberObservationFlow, type ObservationFlow } from "@/lib/appObservation";
 import { storageSet } from "@/lib/clientStorage";
-import { loadQTDraftBackup, mergeQtDraftRowWithBackup, removeQTDraftBackup, saveQTDraftBackup } from "@/lib/qtDraftBackup";
+import { loadQTDraftBackup, mergeQtDraftRowWithBackup, removeQTDraftBackup, saveQTDraftBackup, type QTDraftBackup } from "@/lib/qtDraftBackup";
 import { getQtDraftSessionUser, saveQtDraftAtomically, withQtDraftTimeout, type QtDraftTransportDetails } from "@/lib/qtDraftSync";
 import { parseSundaySermonRef } from "@/lib/sundaySermonRef";
 import { recordBibleReflectionProgress } from "@/lib/reflectionProgress";
@@ -273,13 +276,35 @@ type PendingCompletion = {
   userId: string;
   options: CompleteSaveOptions;
   existingRecord: boolean;
-  visibilitySaved: boolean;
+  screenText?: string;
+  recoverProgress?: boolean;
   recipientsSaved: boolean;
   progressSaved: boolean;
   failed: boolean;
   personalChallengeContext?: PersonalChallengeCompletionContext | null;
   adventCompletion?: AdventCompletionContext | null;
 };
+
+// Only used on return or on a confirmed/possible collision. No polling.
+async function readCompletedReflection(
+  supabase: ReturnType<typeof createClient>, userId: string, date: string,
+  controller = new AbortController(),
+) {
+  try {
+    const { data, error } = await withQtDraftTimeout(
+      supabase.from("qt_records").select("id,user_id,date,is_draft")
+        .eq("user_id", userId).eq("date", date).eq("is_draft", false)
+        .limit(1).abortSignal(controller.signal),
+      4_000, "check completed reflection", () => controller.abort(),
+    );
+    const row = data?.[0];
+    return !error && !controller.signal.aborted && row?.id && row.user_id === userId
+      && row.date === date && row.is_draft === false ? String(row.id) : null;
+  } catch {
+    // An unavailable check cannot authorize a write or replace the current text.
+    return null;
+  }
+}
 
 const QT_AUTO_SAVE_DEBOUNCE_MS = 2500;
 const QT_READING_COMPACT_MAX_HEIGHT = 320;
@@ -593,10 +618,7 @@ function QTWriteContent() {
   useEffect(() => {
     try {
       if (!pendingCompletion || saving || completionReady) return;
-      if (!pendingCompletion.existingRecord && !pendingCompletion.failed) return;
-      const retryAvailable = !pendingCompletion.existingRecord || !pendingCompletion.visibilitySaved
-        || !pendingCompletion.recipientsSaved || !pendingCompletion.progressSaved;
-      if (!retryAvailable) return;
+      if (!pendingCompletion.failed || pendingCompletion.progressSaved) return;
       let frame = 0;
       let recorded = false;
       const recordVisible = () => {
@@ -672,9 +694,7 @@ function QTWriteContent() {
   const { requestLeave, leaveAfterSave } = useQTLeaveGuard({
     dirty: pageReady
       && (pendingCompletion?.existingRecord
-        ? Boolean(freeText.trim() || keyVerse.trim() || sermonTitle.trim()
-          || decisions.some(value => value.trim())
-          || Object.values(answers).some(value => value.trim()))
+        ? !!pendingCompletion.screenText
         : !pendingCompletion
           && (isEditMode || selectedDate !== todayStr)
           && initialWriterContentRef.current !== null
@@ -1396,8 +1416,17 @@ function QTWriteContent() {
       if (pendingCompletionRef.current) return;
       const completedRecord = sameDateRows?.find((row: any) => row.is_draft === false) ?? null;
       if (completedRecord?.id) {
-        removeQTDraftBackup(user.id, initialDate);
-        router.replace(`/qt/record?id=${completedRecord.id}`);
+        if (completedRecord.user_id !== user.id || completedRecord.date !== initialDate
+          || (sessionOwnerRef.current !== null && sessionOwnerRef.current !== user.id)) {
+          setDraftLoadError(true);
+          return;
+        }
+        if (localBackup) {
+          showExistingCompletion(user.id, completedRecord.id, undefined, localBackup);
+          setPageReady(true);
+        } else {
+          router.replace(`/qt/record?id=${completedRecord.id}`);
+        }
         return;
       }
 
@@ -2495,6 +2524,11 @@ function QTWriteContent() {
         completeShareOptionsState.cancel();
         setCompleteShareTargets([]);
         setShowCompleteSharePrompt(false);
+        if (pendingCompletionRef.current?.existingRecord) {
+          // Hide the previous account’s text before navigation.
+          setPageReady(false);
+          router.replace("/qt");
+        }
       }
       if (sessionOwnerRef.current !== resumeOwnerRef.current) cancelDeferredResume();
     });
@@ -2585,7 +2619,7 @@ function QTWriteContent() {
 
     const executeSave = async () => {
       try {
-        if (resumeGuard && !validDeferredResume(resumeGuard)) return false;
+        if (pendingCompletionRef.current || (resumeGuard && !validDeferredResume(resumeGuard))) return false;
         if (!markSaving) updateAutoSaveStatus("saving");
         if (typeof navigator !== "undefined" && navigator.onLine === false) {
           draftObservationRetryRef.current = true;
@@ -2637,8 +2671,16 @@ function QTWriteContent() {
           supabase,
           buildDraftData(snapshot),
           details => { draftTransportDetails = details; },
-          () => sameOwner() && (!resumeGuard || validDeferredResume(resumeGuard)),
+          () => !pendingCompletionRef.current && sameOwner() && (!resumeGuard || validDeferredResume(resumeGuard)),
         );
+        if (pendingCompletionRef.current || !sameOwner()) return false;
+        if (result.status === "completed_exists") {
+          // No draft was written. Preserve the current text until the reader leaves.
+          draftObservationRetryRef.current = false;
+          observe(draftFlow, "draft_skipped", { source: draftSource, attempt: draftAttempt, reason: "completed_exists", ...draftTransportDetails }, result.id);
+          if (!completionSavingRef.current && resumeMountedRef.current) showExistingCompletion(user.id, result.id);
+          return false;
+        }
         rememberDraftClientUpdatedAt(result.clientUpdatedAt);
 
         const submittedTimestamp = Date.parse(snapshot.clientUpdatedAt);
@@ -2653,16 +2695,6 @@ function QTWriteContent() {
           draftObservationRetryRef.current = true;
           observe(draftFlow, "draft_skipped", { source: draftSource, attempt: draftAttempt, reason: "newer_server_snapshot", local_backup: localBackupSaved, ...draftTransportDetails }, result.id);
           return showDraftFallback();
-        }
-
-        if (result.status === "completed_exists") {
-          draftObservationRetryRef.current = false;
-          observe(draftFlow, "draft_skipped", { source: draftSource, attempt: draftAttempt, reason: "completed_exists", ...draftTransportDetails }, result.id);
-          removeQTDraftBackup(user.id, snapshot.selectedDate);
-          lastLocalBackupSignatureRef.current = "";
-          lastAutoSaveSignatureRef.current = signature;
-          updateAutoSaveStatus("saved", new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
-          return false;
         }
 
         lastAutoSaveSignatureRef.current = signature;
@@ -2704,6 +2736,66 @@ function QTWriteContent() {
     latestDraftSnapshotRef.current = snapshot;
     persistDraftBackup(snapshot);
   }, [draftBackupUserId, isEditMode, pendingCompletion, pageReady, selectedDate, todayStr, mode, selectedTranslation, cur, bibleRef, keyVerse, answers, decisions, freeText, sermonTitle, passages]);
+
+  // One background read per real return. When a local-only draft is sent on
+  // return, the existing draft RPC answers the same question without a GET.
+  useEffect(() => {
+    if (isEditMode || isCatchUp || !pageReady || pendingCompletion || !draftBackupUserId) return;
+    const owner = draftBackupUserId;
+    let active = true;
+    let away = document.visibilityState === "hidden";
+    let request: AbortController | null = null;
+    let native: { remove: () => Promise<void> } | undefined;
+    const leave = () => {
+      away = true;
+      request?.abort();
+      request = null;
+    };
+    const eligible = () => active && !pendingCompletionRef.current && !completionSavingRef.current
+      && document.visibilityState === "visible" && owner === resumeOwnerRef.current
+      && (sessionOwnerRef.current === null || sessionOwnerRef.current === owner);
+    const check = async (event?: Event) => {
+      if (!away || !eligible() || request || navigator.onLine === false) return;
+      away = false;
+      const snapshot = latestDraftSnapshotRef.current;
+      if ((event?.type === "visibilitychange" || event?.type === "online")
+        && autoSaveStatusStateRef.current.status === "local" && !draftObservationDepthRef.current
+        && snapshot?.selectedDate === getLocalDateString() && hasDraftContent(snapshot)) return;
+      const controller = new AbortController();
+      request = controller;
+      try {
+        const supabase = createClient();
+        const id = await readCompletedReflection(supabase, owner, selectedDate, controller);
+        if (!id || controller.signal.aborted || !eligible()) return;
+        const { data: { session }, error } = await supabase.auth.getSession();
+        if (!error && session?.user?.id === owner && !controller.signal.aborted && eligible()) {
+          showExistingCompletion(owner, id);
+        }
+      } catch { /* Leave the editor intact. The final write checks again. */ }
+      finally { if (request === controller) request = null; }
+    };
+    const visible = (event: Event) => { if (document.visibilityState === "hidden") leave(); else void check(event); };
+    window.addEventListener("blur", leave);
+    window.addEventListener("focus", check);
+    window.addEventListener("online", check);
+    document.addEventListener("visibilitychange", visible);
+    if (Capacitor.isNativePlatform() && Capacitor.isPluginAvailable("App")) {
+      void App.addListener("appStateChange", ({ isActive }) => {
+        if (!isActive) leave(); else void check();
+      }).then(handle => {
+        if (active) native = handle; else void handle.remove();
+      }).catch(() => { /* Visibility handling remains available. */ });
+    }
+    return () => {
+      active = false;
+      request?.abort();
+      document.removeEventListener("visibilitychange", visible);
+      window.removeEventListener("blur", leave);
+      window.removeEventListener("focus", check);
+      window.removeEventListener("online", check);
+      void native?.remove();
+    };
+  }, [pageReady, draftBackupUserId, isEditMode, isCatchUp, pendingCompletion, selectedDate]);
 
   useEffect(() => {
     if (isEditMode || pendingCompletion || !draftBackupUserId) return;
@@ -2831,6 +2923,7 @@ function QTWriteContent() {
 
   function openCompleteSharePrompt() {
     observe(getCompletionObservation(), "complete_clicked", { mode, source: isEditMode ? "edit" : "create" });
+    if (pendingCompletionRef.current || completionSavingRef.current) return;
     if (isEditMode) {
       void save();
       return;
@@ -2970,6 +3063,34 @@ function QTWriteContent() {
     }
   }
 
+  function showExistingCompletion(
+    userId: string, recordId: string,
+    recovery?: Pick<PendingCompletion, "personalChallengeContext" | "adventCompletion">,
+    backup?: QTDraftBackup,
+  ) {
+    if (!recordId || pendingCompletionRef.current || (sessionOwnerRef.current !== null && sessionOwnerRef.current !== userId)) return;
+    if (backup && (backup.userId !== userId || backup.date !== selectedDate)) return;
+    cancelDeferredResume();
+    if (autoSaveTimerRef.current) window.clearTimeout(autoSaveTimerRef.current);
+    completeShareOptionsState.cancel();
+    setCompleteShareTargets([]);
+    // Capture the active editor's final input, including a composing Apple field.
+    if (!backup && typeof document !== "undefined") flushSync(blurActiveAppleIsolatedEditor);
+    const current = backup ?? latestDraftSnapshotRef.current ?? getDraftSnapshot();
+    const { answers: fields, mode: format } = current;
+    const screenText = [
+      current.sermonTitle, ...new Set([current.bibleRef, ...current.passageRefs]),
+      current.keyVerse, fields.opening_prayer, fields.summary,
+      format === "free" ? current.freeText : fields.meditation,
+      fields.application, ...current.decisions, fields.closing_prayer,
+    ].filter(value => value?.trim()).join("\n\n");
+    rememberPendingCompletion({
+      userId, recordId, existingRecord: true, options: {}, screenText,
+      recipientsSaved: true, progressSaved: false, failed: false,
+      recoverProgress: !!recovery, ...recovery,
+    });
+  }
+
   function rememberPendingCompletion(pending: PendingCompletion) {
     pendingCompletionRef.current = pending;
     setPendingCompletion(pending);
@@ -2986,31 +3107,13 @@ function QTWriteContent() {
     let pending = rememberPendingCompletion({ ...initialPending, failed: false });
     const { recordId, userId, options } = pending;
 
-    if (!pending.visibilitySaved && typeof options.visibility === "string") {
-      observe(completionObservationRef.current, "recipients_requested", { phase: "visibility" }, recordId);
-      const sharedAt = options.visibility === "private" ? null : new Date().toISOString();
-      let { error: visibilityError } = await supabase.from("qt_records")
-        .update({ visibility: options.visibility, shared_at: sharedAt })
-        .eq("id", recordId)
-        .eq("user_id", userId);
-      if (visibilityError && /shared_at/i.test(visibilityError.message ?? "")) {
-        observe(completionObservationRef.current, "automatic_retry", { phase: "visibility", reason: "schema_fallback" }, recordId);
-        console.warn("qt_records.shared_at column is not available yet. Retrying visibility update without shared_at:", visibilityError.message);
-        const retry = await supabase.from("qt_records")
-          .update({ visibility: options.visibility })
-          .eq("id", recordId)
-          .eq("user_id", userId);
-        visibilityError = retry.error;
-      }
-      if (visibilityError) {
-        observe(completionObservationRef.current, "recipients_error", { phase: "visibility", ...observationError(visibilityError) }, recordId);
-        throw visibilityError;
-      }
-      observe(completionObservationRef.current, "recipients_ok", { phase: "visibility" }, recordId);
-      pending = rememberPendingCompletion({ ...pending, visibilitySaved: true });
-    }
-
-    if (!pending.recipientsSaved && Array.isArray(options.partnerRecipientIds)) {
+    // Visibility is already part of a newly confirmed body. A record found
+    // on another device must never be updated with this form's audience.
+    const checkOwner = () => {
+      if (sessionOwnerRef.current !== null && sessionOwnerRef.current !== userId) throw new Error("Session changed");
+    };
+    checkOwner();
+    if (!pending.existingRecord && !pending.recipientsSaved && Array.isArray(options.partnerRecipientIds)) {
       observe(completionObservationRef.current, "recipients_requested", { phase: "recipients" }, recordId);
       try {
         await syncQtCompletionRecipients(supabase, recordId, userId, options.partnerRecipientIds);
@@ -3018,6 +3121,7 @@ function QTWriteContent() {
         observe(completionObservationRef.current, "recipients_error", { phase: "recipients", ...observationError(error) }, recordId);
         throw error;
       }
+      checkOwner();
       observe(completionObservationRef.current, "recipients_ok", { phase: "recipients" }, recordId);
       pending = rememberPendingCompletion({ ...pending, recipientsSaved: true });
     }
@@ -3026,6 +3130,7 @@ function QTWriteContent() {
     // (or offer editing the saved record) before this existing gate succeeds.
     if (!pending.progressSaved) {
       const progressSaved = await recordProgressBeforeCompletion(supabase, userId, recordId);
+      checkOwner();
       if (!progressSaved) {
         rememberPendingCompletion({ ...pending, failed: true });
         return;
@@ -3050,7 +3155,7 @@ function QTWriteContent() {
       void markBibleReflectionCompletedForNotifications(selectedDate, lang)
         .catch(notificationError => console.warn("말씀 묵상 완료 알림 상태 업데이트 실패:", notificationError));
     }
-    void createBibleReflectionShareNotificationsBestEffort({
+    if (!pending.existingRecord) void createBibleReflectionShareNotificationsBestEffort({
       qtRecordId: recordId,
       visibility: options.visibility,
       partnerRecipientIds: options.partnerRecipientIds,
@@ -3127,9 +3232,10 @@ function QTWriteContent() {
 
       // Never apply another account's sharing choices or resume its completion.
       const owner = pendingCompletionRef.current?.userId ?? (showCompleteSharePrompt || retry ? draftBackupUserId : null);
-      if (owner !== null && owner !== user.id) {
+      const sessionMatches = () => sessionOwnerRef.current === null || sessionOwnerRef.current === user.id;
+      if ((owner !== null && owner !== user.id) || !sessionMatches()) {
         // Catch-up skips draft loading. If no owner was ever known, require a fresh selection.
-        if (owner === "" && isCatchUp) {
+        if (owner === "" && isCatchUp && sessionMatches()) {
           setDraftBackupUserId(user.id);
           setCompleteShareTargets([]);
           void loadCompleteShareOptions(true);
@@ -3145,7 +3251,33 @@ function QTWriteContent() {
       if (pendingCompletionRef.current) {
         // A retry uses the confirmed record and its original target snapshot;
         // it never builds new body data or looks for/creates another record.
-        await finishPendingCompletion(supabase, pendingCompletionRef.current);
+        const pending = pendingCompletionRef.current;
+        if (pending.existingRecord) {
+          if (!pending.recoverProgress || pending.progressSaved) return;
+          if (selectedDate !== getLocalDateString()) {
+            rememberPendingCompletion({ ...pending, progressSaved: true });
+            return;
+          }
+          // Only an explicit submit that found an existing entry can reach
+          // this repair path. Don't replay rewards already credited elsewhere.
+          const controller = new AbortController();
+          try {
+            const { data: profile, error } = await withQtDraftTimeout(
+              supabase.from("profiles").select("id,last_checkin").eq("id", user.id)
+                .abortSignal(controller.signal).maybeSingle(),
+              2_500, "check reflection credit", () => controller.abort(),
+            );
+            if (!error && profile?.id === user.id && String(profile.last_checkin ?? "").slice(0, 10) === selectedDate) {
+              if (sessionMatches()) rememberPendingCompletion({ ...pending, progressSaved: true });
+              return;
+            }
+          } catch { /* An unknown result keeps the existing idempotent recovery path. */ }
+          if (!sessionMatches() || selectedDate !== getLocalDateString()) return;
+          if (!pending.failed) {
+            recordDailyReflectionHeart(supabase, captureDailyReflectionHeart(user.id, selectedDate), pending.recordId);
+          }
+        }
+        await finishPendingCompletion(supabase, pending);
         return;
       }
 
@@ -3198,34 +3330,26 @@ function QTWriteContent() {
       const completedRecord = rows?.find((row: any) => row.is_draft === false);
       const draftRecord = rows?.find((row: any) => row.is_draft === true);
 
-      // 완료된 기록이 이미 있더라도, 오늘 progress가 누락된 상태라면 먼저 복구를 시도합니다.
-      // 저장 성공 후 progress 반영이 실패했던 사용자가 다시 완료 버튼을 눌렀을 때 조용히 막히지 않게 합니다.
-      if (completedRecord) {
-        observe(completionObservationRef.current, "save_skipped", { reason: "existing_record" }, String(completedRecord.id));
-        if (selectedDate === getLocalDateString()) {
-          recordDailyReflectionHeart(supabase, captureDailyReflectionHeart(user.id, selectedDate), String(completedRecord.id));
-          // A different device may already have completed and shared this entry.
-          // A deferred share must never change that entry's audience on retry.
-          const existingOptions: CompleteSaveOptions = options.shareLater ? {} : options;
-          rememberPendingCompletion({
-            recordId: String(completedRecord.id),
-            userId: user.id,
-            options: {
-              ...existingOptions,
-              partnerRecipientIds: existingOptions.partnerRecipientIds?.slice(),
-            },
-            existingRecord: true,
-            visibilitySaved: typeof existingOptions.visibility !== "string",
-            recipientsSaved: !Array.isArray(existingOptions.partnerRecipientIds),
-            progressSaved: false,
-            failed: false,
-            personalChallengeContext,
-            adventCompletion,
-          });
-          return;
+      if (!sessionMatches()) {
+        observeSaveFailure({ code: "auth_changed" }, "auth");
+        showToast(trQT("저장에 실패했어요. 다시 시도해주세요.", lang), "error", "auth");
+        return;
+      }
+      // A stale picker never changes another device's saved audience.
+      // Only a submit that already found the record may resume progress repair.
+      const protectExisting = async (knownId?: string) => {
+        const id = knownId || await readCompletedReflection(supabase, user.id, selectedDate);
+        if (!id || !sessionMatches()) return false;
+        observe(completionObservationRef.current, "save_skipped", { reason: "existing_record" }, id);
+        if (selectedDate !== getLocalDateString()) {
+          showToast(trQTVars("이미 큐티 기록이 있어요", lang, { date: selectedDate }), "info");
+        } else {
+          showExistingCompletion(user.id, id, knownId ? { personalChallengeContext, adventCompletion } : undefined);
         }
-
-        showToast(trQTVars("이미 큐티 기록이 있어요", lang, { date: selectedDate }), "info");
+        return true;
+      };
+      if (completedRecord?.id) {
+        await protectExisting(String(completedRecord.id));
         return;
       }
 
@@ -3235,25 +3359,38 @@ function QTWriteContent() {
 
       // draft가 있으면 update, 없으면 insert
       if (draftRecord) {
-        let draftWrite = supabase.from("qt_records")
+        const { data: updatedRecord, error } = await supabase.from("qt_records")
           .update({ ...recordData, is_draft: false })
-          .eq("id", draftRecord.id);
-        if (options.shareLater) draftWrite = draftWrite.eq("user_id", user.id).eq("is_draft", true);
-        const { data: updatedRecord, error } = await draftWrite.select("id").single();
-        if (error) { observeSaveFailure(error, "record_update"); showToast(trQT("저장에 실패했어요. 다시 시도해주세요.", lang), "error"); return; }
-        completedRecordId = updatedRecord?.id ?? draftRecord.id;
+          .eq("id", draftRecord.id).eq("user_id", user.id)
+          .eq("date", selectedDate).eq("is_draft", true)
+          .select("id").single();
+        if (error || updatedRecord?.id !== draftRecord.id) {
+          if ((!error || error.code === "PGRST116" || isCompletedQtDateConflict(error)) && await protectExisting()) return;
+          observeSaveFailure(error ?? new Error("Draft confirmation missing"), "record_update");
+          showToast(trQT("저장에 실패했어요. 다시 시도해주세요.", lang), "error");
+          return;
+        }
+        completedRecordId = updatedRecord.id;
       } else {
         const { data: insertedRecord, error } = await supabase.from("qt_records")
           .insert({ ...recordData, is_draft: false })
           .select("id")
           .single();
         if (error) {
+          if (isCompletedQtDateConflict(error)) {
+            if (await protectExisting()) return;
+            observeSaveFailure(error, "record_insert");
+            showToast(trQT("저장에 실패했어요. 다시 시도해주세요.", lang), "error");
+            return;
+          }
+          if (!sessionMatches()) throw new Error("Session changed");
           observe(completionObservationRef.current, "automatic_retry", { phase: "record_insert", reason: "schema_fallback", ...observationError(error) });
           const { qt_mode, ...withoutMode } = recordData;
           const { data: fallbackInsertedRecord, error: e2 } = await supabase.from("qt_records")
             .insert({ ...withoutMode, is_draft: false })
             .select("id")
             .single();
+          if (e2 && isCompletedQtDateConflict(e2) && await protectExisting()) return;
           if (e2) { observeSaveFailure(e2, "record_insert"); showToast(trQT("저장에 실패했어요. 다시 시도해주세요.", lang), "error"); return; }
           completedRecordId = fallbackInsertedRecord?.id ?? "";
           savedRecordData = withoutMode;
@@ -3262,6 +3399,7 @@ function QTWriteContent() {
         }
       }
 
+      if (!completedRecordId || !sessionMatches()) throw new Error("Missing record or session changed");
       // Keep the exact body that was saved, including the schema fallback.
       // Progress retries must never share a later, unsaved form snapshot.
       completionShareRecordRef.current = { ...savedRecordData, id: completedRecordId };
@@ -3275,7 +3413,6 @@ function QTWriteContent() {
           partnerRecipientIds: options.partnerRecipientIds?.slice(),
         },
         existingRecord: false,
-        visibilitySaved: true,
         // A new private row has no recipients. A converted draft keeps the
         // existing privacy check, independent of the failed partner/group list.
         recipientsSaved: (options.shareLater === true && !draftRecord) || !Array.isArray(options.partnerRecipientIds),
@@ -3413,12 +3550,52 @@ function QTWriteContent() {
     </div>
   );
 
+  if (pendingCompletion?.existingRecord) {
+    const { screenText, recoverProgress, failed } = pendingCompletion;
+    const goToQT = async () => {
+      if (completionSavingRef.current || saving) return;
+      if (screenText && !window.confirm(qtFlowCopy("leaveUnsaved", lang))) return;
+      if (recoverProgress && !pendingCompletion.progressSaved) {
+        await save();
+        if (!pendingCompletionRef.current?.progressSaved) return;
+      }
+      leaveAfterSave(() => router.replace("/qt"));
+    };
+    return (
+      <div className="roots-qt-phase2a roots-native-tablet-viewport" data-qt-completion="existing"
+        style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: "var(--roots-page-top-padding) 20px 36px", background: "var(--qt-page-surface)" }}>
+        {writerToast}
+        <div className="roots-elevation-card" role="status" aria-live="polite"
+          style={{ width: "100%", maxWidth: 390, padding: 24, borderRadius: 20, background: "var(--qt-card-surface)", textAlign: "center" }}>
+          <Check size={30} style={{ color: "var(--sage-dark)" }} />
+          <h1 style={{ color: "var(--text)", fontSize: 19, margin: "10px 0 8px" }}>{qtFlowCopy("alreadyCompletedTitle", lang)}</h1>
+          <p style={{ color: "var(--text2)", fontSize: 14, lineHeight: 1.5 }}>
+            {qtFlowCopy(screenText ? "copyBeforeLeaving" : "alreadyCompletedDescription", lang)}
+          </p>
+          {screenText && (
+            <details style={{ marginTop: 16, textAlign: "left", padding: 12, borderRadius: 12, border: "1px solid var(--border)" }}>
+              <summary style={{ fontSize: 14, fontWeight: 700, cursor: "pointer", color: "var(--text)" }}>{qtFlowCopy("currentUnsavedText", lang)}</summary>
+              <div style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", userSelect: "text", WebkitUserSelect: "text", marginTop: 10, maxHeight: "36vh", overflowY: "auto", fontSize: 14, lineHeight: 1.65, color: "var(--text2)" }}>
+                {screenText}
+              </div>
+            </details>
+          )}
+          {failed && <p role="alert" style={{ fontSize: 13, color: "var(--qt-danger-text)" }}>{qtFlowCopy("pendingProgress", lang)}</p>}
+          <button type="button" className="btn-sage" style={{ marginTop: 20, width: "100%" }} disabled={saving}
+            onClick={() => { void goToQT(); }}>
+            {saving ? trQT("저장 중...", lang) : qtFlowCopy("goToQT", lang)}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (pendingCompletion) {
-    const deferredShare = pendingCompletion.options.shareLater && !pendingCompletion.existingRecord;
+    const deferredShare = pendingCompletion.options.shareLater;
     // Keep a newly saved record in a neutral waiting state during completion,
     // retries and the route handoff after saving becomes false. Show recovery
-    // copy only after failure; preserve the existing-record collision notice.
-    if (!pendingCompletion.existingRecord && (saving || !pendingCompletion.failed)) {
+    // copy only after failure.
+    if (saving || !pendingCompletion.failed) {
       return (
         <div className="roots-qt-phase2a roots-qt-phase2h roots-native-tablet-viewport" style={{ minHeight: "100vh", background: "var(--qt-page-surface)", display: "flex", flexDirection: "column", padding: "var(--roots-page-top-padding) 20px 32px" }}>
           <QTConnectionNotice lang={lang} />
@@ -3440,43 +3617,23 @@ function QTWriteContent() {
         <div className="card" role="status" aria-live="polite" style={{ display: "flex", flexDirection: "column", gap: 14, padding: 24 }}>
           <Check size={30} style={{ color: "var(--sage)" }} />
           <h1 style={{ color: "var(--text)", fontSize: 20, lineHeight: 1.45, fontWeight: 750 }}>
-            {qtFlowCopy(pendingCompletion.existingRecord ? "existingRecordTitle" : "savedPendingTitle", lang)}
+            {qtFlowCopy("savedPendingTitle", lang)}
           </h1>
           <p style={{ color: "var(--text2)", fontSize: 14, lineHeight: 1.7 }}>
-            {qtFlowCopy(pendingCompletion.existingRecord ? "existingRecordDescription"
-              : deferredShare ? "shareLaterPending" : "savedPendingDescription", lang)}
+            {qtFlowCopy(deferredShare ? "shareLaterPending" : "savedPendingDescription", lang)}
           </p>
-          {pendingCompletion.existingRecord && (
-            <details open style={{ border: "1px solid var(--border)", borderRadius: 12, padding: 12 }}>
-              <summary style={{ cursor: "pointer", color: "var(--text)", fontSize: 13, fontWeight: 700 }}>
-                {qtFlowCopy("currentUnsavedText", lang)}
-              </summary>
-              <div style={{ marginTop: 10, color: "var(--text2)", fontSize: 13, lineHeight: 1.7, whiteSpace: "pre-wrap", overflowWrap: "anywhere", userSelect: "text" }}>
-                {[
-                  sermonTitle, bibleRef, keyVerse, answers.opening_prayer, answers.summary,
-                  mode === "free" ? freeText : answers.meditation,
-                  answers.application, decisions.filter(value => value.trim()).join("\n"), answers.closing_prayer,
-                ].filter(value => value?.trim()).join("\n\n")}
-              </div>
-            </details>
-          )}
           {pendingCompletion.failed && !deferredShare && (
             <p role="alert" style={{ color: "var(--qt-danger-text)", fontSize: 13, lineHeight: 1.65 }}>
-              {qtFlowCopy(pendingCompletion.visibilitySaved && pendingCompletion.recipientsSaved && !pendingCompletion.progressSaved ? "pendingProgress" : "pendingShare", lang)}
+              {qtFlowCopy(pendingCompletion.recipientsSaved && !pendingCompletion.progressSaved ? "pendingProgress" : "pendingShare", lang)}
             </p>
           )}
-          {(!pendingCompletion.existingRecord || !pendingCompletion.visibilitySaved || !pendingCompletion.recipientsSaved || !pendingCompletion.progressSaved) && (
-            <button type="button" onClick={() => { void save(); }} disabled={saving} className="btn-sage">
-              {saving ? <><Loader2 size={18} className="spin" />{trQT("저장 중...", lang)}</>
-                : deferredShare ? trQT("큐티 완료", lang) : qtFlowCopy("retryCompletion", lang)}
-            </button>
-          )}
+          <button type="button" onClick={() => { void save(); }} disabled={saving} className="btn-sage">
+            {deferredShare ? trQT("큐티 완료", lang) : qtFlowCopy("retryCompletion", lang)}
+          </button>
           {pendingCompletion.progressSaved && (
-            <button type="button" disabled={saving} onClick={() => {
-              const navigate = () => router.push(`/qt/record?id=${pendingCompletion.recordId}`);
-              if (pendingCompletion.existingRecord) requestLeave(navigate);
-              else leaveAfterSave(navigate);
-            }} className="btn-outline">
+            <button type="button" disabled={saving}
+              onClick={() => leaveAfterSave(() => router.push(`/qt/record?id=${pendingCompletion.recordId}`))}
+              className="btn-outline">
               {qtFlowCopy("viewSavedRecord", lang)}
             </button>
           )}
