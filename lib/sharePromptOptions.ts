@@ -1,6 +1,7 @@
 "use client";
 
 import type { ShareTargetGroup, ShareTargetPartner } from "@/components/SharePromptModal";
+import { isSignedOutAuthError } from "@/lib/authErrorCopy";
 import { loadProfileCards } from "@/lib/profileCards";
 import { createClient } from "@/lib/supabase";
 
@@ -225,44 +226,99 @@ function shareOptionsAbortError(signal: AbortSignal): Error {
   return error;
 }
 
-/**
- * Opt-in read-only loader for QT completion. The caller owns the deadline.
- * Auth getUser has no AbortSignal argument: abort ends the UI wait and prevents
- * its late result from starting reads, but does not claim to cancel the SDK auth call.
- * All cancellable database reads (including profile batches) receive the signal.
- */
+export class WriterShareAuthError extends Error {
+  constructor(readonly reason: "signed-out" | "changed") {
+    super("Could not verify the reflection owner");
+  }
+}
+
+async function writerSession(signal: AbortSignal) {
+  if (signal.aborted) throw shareOptionsAbortError(signal);
+  const { data: { session }, error } = await createClient().auth.getSession();
+  if (signal.aborted) throw shareOptionsAbortError(signal);
+  if (isSignedOutAuthError(error)) throw new WriterShareAuthError("signed-out");
+  if (error) throw error;
+  if (!session?.access_token || !session.user?.id) throw new WriterShareAuthError("signed-out");
+  return session;
+}
+
+// Same Auth endpoint as getUser(token), with the picker's abort signal.
+// The shared client owns refresh. A slow /user read must not hold its lock or
+// remove a newer session if a denial arrives late.
+async function verifyWriter(ownerId: string, signal: AbortSignal, markDenied: () => void) {
+  const session = await writerSession(signal);
+  if (ownerId && session.user.id !== ownerId) throw new WriterShareAuthError("changed");
+
+  const url = new URL("/auth/v1/user", process.env.NEXT_PUBLIC_SUPABASE_URL!);
+  if (url.protocol !== "https:" && process.env.NODE_ENV === "production") throw new WriterShareAuthError("changed");
+  const response = await fetch(url, {
+    headers: {
+      apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+      Authorization: `Bearer ${session.access_token}`,
+      "X-Supabase-Api-Version": "2024-01-01",
+    },
+    signal, cache: "no-store", credentials: "omit", redirect: "error",
+  });
+  if (signal.aborted) throw shareOptionsAbortError(signal);
+  if (!response.ok) {
+    if (response.status >= 500 || response.status === 408 || response.status === 429) {
+      throw Object.assign(new Error("Share list verification unavailable"), { status: response.status });
+    }
+    // A gateway denial alone does not prove that the *current* session expired.
+    markDenied();
+    const body = await response.json().catch(() => null);
+    if (!signal.aborted && isSignedOutAuthError({ code: body?.code ?? body?.error_code })) {
+      const current = await writerSession(signal).catch(() => null);
+      if (current?.access_token === session.access_token) throw new WriterShareAuthError("signed-out");
+    }
+    throw new WriterShareAuthError("changed");
+  }
+  const user = await response.json().catch(() => null);
+  if (!user?.id || user.id !== session.user.id) throw new WriterShareAuthError("changed");
+  return session.user.id;
+}
+
+/** Only the writer opts into isolated verification. Other callers keep their existing auth path. */
 export function loadRecoverableSharePromptOptions(
   fallbackPartnerName: string,
-  options: { signal: AbortSignal; force?: boolean },
+  options: { signal: AbortSignal; force?: boolean; writerOwnerId?: string },
 ): Promise<SharePromptOptions> {
   const { signal } = options;
   const generation = ++recoverableGeneration;
 
   return new Promise((resolve, reject) => {
     if (signal.aborted) { reject(shareOptionsAbortError(signal)); return; }
-    const abort = () => reject(shareOptionsAbortError(signal));
+    let denied = false;
+    const abort = () => reject(denied ? new WriterShareAuthError("changed") : shareOptionsAbortError(signal));
     signal.addEventListener("abort", abort, { once: true });
 
     const run = async () => {
-      const supabase = createClient();
-      const { data: { user }, error } = await supabase.auth.getUser();
-      if (signal.aborted) throw shareOptionsAbortError(signal);
-      if (error) throw error;
-      if (!user) {
-        const missing = new Error("Share options require a signed-in user");
-        missing.name = "AuthSessionMissingError";
-        throw missing;
+      let userId: string;
+      if (options.writerOwnerId !== undefined) {
+        userId = await verifyWriter(options.writerOwnerId, signal, () => { denied = true; });
+      } else {
+        const { data: { user }, error } = await createClient().auth.getUser();
+        if (error) throw error;
+        if (!user) {
+          const missing = new Error("Share options require a signed-in user");
+          missing.name = "AuthSessionMissingError";
+          throw missing;
+        }
+        userId = user.id;
       }
-
-      if (!options.force && recoverableCache?.userId === user.id
-        && Date.now() - recoverableCache.fetchedAt < SHARE_PROMPT_OPTIONS_CACHE_MS) {
-        return applyPartnerFallback(recoverableCache.data, fallbackPartnerName);
-      }
-
-      const data = await fetchSharePromptOptions(user.id, signal);
       if (signal.aborted) throw shareOptionsAbortError(signal);
-      if (generation === recoverableGeneration) {
-        recoverableCache = { userId: user.id, fetchedAt: Date.now(), data };
+
+      const cached = !options.force && recoverableCache?.userId === userId
+        && Date.now() - recoverableCache.fetchedAt < SHARE_PROMPT_OPTIONS_CACHE_MS
+        ? recoverableCache.data : null;
+      const data = cached ?? await fetchSharePromptOptions(userId, signal);
+      // Also cover an account switch in another tab before its event arrives.
+      if (options.writerOwnerId !== undefined && (await writerSession(signal)).user.id !== userId) {
+        throw new WriterShareAuthError("changed");
+      }
+      if (signal.aborted) throw shareOptionsAbortError(signal);
+      if (!cached && generation === recoverableGeneration) {
+        recoverableCache = { userId, fetchedAt: Date.now(), data };
       }
       return applyPartnerFallback(data, fallbackPartnerName);
     };

@@ -542,7 +542,16 @@ function QTWriteContent() {
   });
   const [showCompleteSharePrompt, setShowCompleteSharePrompt] = useState(false);
   const [completeShareTargets, setCompleteShareTargets] = useState<string[]>([]);
-  const completeShareOptionsState = useQTShareOptions(showCompleteSharePrompt, lang, () => getCompletionObservation());
+  const [draftBackupUserId, setDraftBackupUserId] = useState("");
+  const completeShareOptionsState = useQTShareOptions(showCompleteSharePrompt, lang, () => getCompletionObservation(), {
+    ownerId: draftBackupUserId,
+    onInvalid(reason) {
+      setCompleteShareTargets([]);
+      setShowCompleteSharePrompt(false);
+      if (reason === "signed-out") router.push("/login");
+      else showToast(qtFlowCopy("shareListFailed", lang), "error", "auth");
+    },
+  });
   const { groups: completeShareGroups, partners: completeSharePartners, loading: loadingCompleteShareOptions } = completeShareOptionsState;
   const autoSaveTimerRef = useRef<number | null>(null);
   const draftSaveChainRef = useRef<Promise<unknown>>(Promise.resolve());
@@ -550,7 +559,6 @@ function QTWriteContent() {
   const draftObservationAttemptRef = useRef(0);
   const draftObservationDepthRef = useRef(0);
   const lastAutoSaveSignatureRef = useRef("");
-  const [draftBackupUserId, setDraftBackupUserId] = useState("");
   const sessionOwnerRef = useRef<string | null>(null);
   const latestDraftSnapshotRef = useRef<DraftSnapshot | null>(null);
   const lastLocalBackupSignatureRef = useRef("");
@@ -2481,7 +2489,13 @@ function QTWriteContent() {
     const { data: { subscription } } = createClient().auth.onAuthStateChange((event, session) => {
       // An empty initial cache can still be resolved by the existing user check.
       if (event === "INITIAL_SESSION" && !session) return;
+      const previousOwner = sessionOwnerRef.current ?? resumeOwnerRef.current;
       sessionOwnerRef.current = session?.user.id ?? "";
+      if (event === "SIGNED_OUT" || (previousOwner && previousOwner !== sessionOwnerRef.current)) {
+        completeShareOptionsState.cancel();
+        setCompleteShareTargets([]);
+        setShowCompleteSharePrompt(false);
+      }
       if (sessionOwnerRef.current !== resumeOwnerRef.current) cancelDeferredResume();
     });
     const onPageHide = () => cancelDeferredResume();

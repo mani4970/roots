@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { qtFlowCopy } from "@/lib/qtFlowCopy";
 import { t, type Lang } from "@/lib/i18n";
 import { observe, observationError, type ObservationFlow } from "@/lib/appObservation";
-import { loadRecoverableSharePromptOptions, type SharePromptOptions } from "@/lib/sharePromptOptions";
+import { loadRecoverableSharePromptOptions, WriterShareAuthError, type SharePromptOptions } from "@/lib/sharePromptOptions";
 
 export const QT_SHARE_OPTIONS_TIMEOUT_MS = 10_000;
 
@@ -18,6 +18,7 @@ export function useQTShareOptions(
   open: boolean,
   lang: Lang,
   getFlow: () => ObservationFlow | null,
+  writer?: { ownerId: string; onInvalid: (reason: WriterShareAuthError["reason"]) => void },
 ) {
   const [state, setState] = useState<ShareOptionsState>({ groups: [], partners: [], loading: false, failed: false });
   const generationRef = useRef(0);
@@ -25,6 +26,8 @@ export function useQTShareOptions(
   const activeRef = useRef<{ controller: AbortController; timer: ReturnType<typeof setTimeout> } | null>(null);
   const getFlowRef = useRef(getFlow);
   getFlowRef.current = getFlow;
+  const writerRef = useRef(writer);
+  writerRef.current = writer;
   const errorRef = useRef<{ generation: number; attempt: number; flow: ObservationFlow | null; reported: boolean } | null>(null);
 
   const cancel = useCallback(() => {
@@ -39,6 +42,7 @@ export function useQTShareOptions(
   const load = useCallback(async (force = false) => {
     cancel();
     const generation = generationRef.current;
+    const ownerId = writerRef.current?.ownerId;
     const attempt = ++attemptRef.current;
     const controller = new AbortController();
     let flow: ObservationFlow | null = null;
@@ -59,17 +63,27 @@ export function useQTShareOptions(
       const options = await loadRecoverableSharePromptOptions(t("profile_default_name", lang), {
         signal: controller.signal,
         force,
+        writerOwnerId: ownerId,
       });
       if (generation !== generationRef.current || controller.signal.aborted) return;
+      if (ownerId !== undefined && ownerId !== writerRef.current?.ownerId) throw new WriterShareAuthError("changed");
       setState({ ...options, loading: false, failed: false });
       observe(flow, "recipients_ok", { phase: "share_options", source: "button", attempt, recovery: force });
     } catch (error) {
       if (generation !== generationRef.current) return;
       // Also stop parallel reads if one failed before the overall deadline.
       controller.abort();
+      observe(flow, "recipients_error", { phase: "share_options", source: "button", attempt, ...observationError(error) });
+      const invalid = ownerId !== writerRef.current?.ownerId ? "changed"
+        : error instanceof WriterShareAuthError ? error.reason : null;
+      if (writerRef.current && invalid) {
+        // A rejected identity must never enable "save and share later".
+        setState({ groups: [], partners: [], loading: false, failed: false });
+        writerRef.current.onInvalid(invalid);
+        return;
+      }
       errorRef.current = { generation, attempt, flow, reported: false };
       setState({ groups: [], partners: [], loading: false, failed: true });
-      observe(flow, "recipients_error", { phase: "share_options", source: "button", attempt, ...observationError(error) });
     } finally {
       clearTimeout(timer);
       if (generation === generationRef.current) activeRef.current = null;
