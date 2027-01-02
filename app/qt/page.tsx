@@ -5,6 +5,7 @@ import { QTDesktopContext } from "./QTDesktopContext";
 import OverviewTabLoading, { useInitialOverviewWait } from "@/components/OverviewTabLoading";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase";
+import { isSignedOutAuthError } from "@/lib/authErrorCopy";
 import { storageSet } from "@/lib/clientStorage";
 import {
   getPreferredTranslationForLang,
@@ -89,6 +90,14 @@ type QTRecord = {
   meditation?: string | null;
   [key: string]: any;
 };
+
+async function checkOverviewUser(supabase: ReturnType<typeof createClient>) {
+  let failure: unknown;
+  const user = await getQtDraftSessionUser(supabase, (stage, error) => {
+    if (stage === "user_check") failure = error;
+  });
+  return { user, signedOut: !user && isSignedOutAuthError(failure) };
+}
 
 async function fetchHistoryPreviews(
   supabase: ReturnType<typeof createClient>,
@@ -192,6 +201,7 @@ export default function QTPage() {
   const [retryDayRead, setRetryDayRead] = useState(0);
   const [finishedDay, setFinishedDay] = useState("");
   const overviewOwner = useRef<string | null>(null);
+  const accountVersion = useRef(0);
   const lastRequestedDate = useRef("");
   const currentDay = todayData?.date === localDate ? todayData : null;
   const todayDone = currentDay?.done ?? false;
@@ -199,7 +209,7 @@ export default function QTPage() {
   const todaySchedule = currentDay?.schedule ?? null;
   const dayReadFailed = !!localDate && failedDate === localDate;
   const draftCheckPending = !currentDay && !dayReadFailed;
-  const [historyStatus, setHistoryStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [historyStatus, setHistoryStatus] = useState<"loading" | "ready" | "error" | "auth-error" | "overview-error">("loading");
   const historyRequest = useRef<AbortController | null>(null);
   const [selectedYear, setExpandedYear] = useState<number | null>();
   const [monthChoices, setMonthChoices] = useState<Record<string, boolean>>({});
@@ -374,10 +384,35 @@ export default function QTPage() {
     setPreferredTranslation(current => current === nextTranslation ? current : nextTranslation);
   }, [lang, draftCheckPending, hasDraft]);
 
-  useEffect(() => () => {
+  const resetOverviewOwner = useCallback(() => {
     historyRequest.current?.abort();
     historyRequest.current = null;
-  }, []);
+    overviewOwner.current = null;
+    setRecords([]);
+    setTodayData(null);
+    if (isDailyQTModal(activeQTModalRef.current)) setVisibleQTModal(null);
+  }, [setVisibleQTModal]);
+
+  const reloadForAccountChange = useCallback(() => {
+    accountVersion.current++;
+    resetOverviewOwner();
+    setHistoryStatus("loading");
+    setRetryDayRead(attempt => attempt + 1);
+  }, [resetOverviewOwner]);
+
+  useEffect(() => {
+    let sessionOwner: string | null | undefined;
+    const { data: { subscription } } = createClient().auth.onAuthStateChange((event, session) => {
+      const previous = overviewOwner.current ?? sessionOwner;
+      sessionOwner = session?.user.id ?? null;
+      if (event !== "INITIAL_SESSION" && previous !== undefined && sessionOwner !== previous) reloadForAccountChange();
+    });
+    return () => {
+      subscription.unsubscribe();
+      historyRequest.current?.abort();
+      historyRequest.current = null;
+    };
+  }, [reloadForAccountChange]);
 
   async function loadHistory(supabase = createClient(), userId?: string) {
     historyRequest.current?.abort();
@@ -385,9 +420,21 @@ export default function QTPage() {
     historyRequest.current = request;
     setHistoryStatus("loading");
     try {
-      const ownerId = userId ?? (await getQtDraftSessionUser(supabase))?.id;
-      if (request !== historyRequest.current) return;
-      if (!ownerId) { router.push("/login"); return; }
+      let ownerId = userId;
+      if (!ownerId) {
+        const { user, signedOut } = await checkOverviewUser(supabase);
+        if (request !== historyRequest.current) return;
+        if (!user) {
+          if (signedOut) { resetOverviewOwner(); router.push("/login"); }
+          else setHistoryStatus("auth-error");
+          return;
+        }
+        ownerId = user.id;
+      }
+      if (ownerId !== overviewOwner.current) {
+        reloadForAccountChange();
+        return;
+      }
 
       const data = await withQtDraftTimeout(
         fetchHistoryPreviews(supabase, ownerId, request.signal),
@@ -417,9 +464,10 @@ export default function QTPage() {
   useEffect(() => {
     if (!localDate) return;
     let cancelled = false;
-    const isCurrent = () => !cancelled && localDate === getLocalDateString();
+    const version = accountVersion.current;
+    const isCurrent = () => !cancelled && version === accountVersion.current && localDate === getLocalDateString();
     // A manual retry of a still-pending first read retains draft recovery.
-    const firstRead = !lastRequestedDate.current || (!finishedDay && lastRequestedDate.current === localDate);
+    const firstRead = !overviewOwner.current || (!finishedDay && lastRequestedDate.current === localDate);
     const suppressDraftPopup = activeQTModalRef.current === "catch-up";
     if (!firstRead && lastRequestedDate.current !== localDate && isDailyQTModal(activeQTModalRef.current)) {
       closeQTModal();
@@ -428,15 +476,23 @@ export default function QTPage() {
     lastRequestedDate.current = localDate;
     setTodayData(null);
     setFailedDate("");
+    if (!overviewOwner.current) setHistoryStatus("loading");
 
     async function readToday() {
       const supabase = createClient();
       let initialFallback: TodayQT | null = null;
       try {
-        const user = await getQtDraftSessionUser(supabase);
+        const { user, signedOut } = await checkOverviewUser(supabase);
         if (!isCurrent()) return;
-        if (!user) { router.push("/login"); return; }
+        if (!user) {
+          resetOverviewOwner();
+          if (signedOut) { router.push("/login"); return; }
+          setFailedDate(localDate);
+          setHistoryStatus("overview-error");
+          return;
+        }
         if (overviewOwner.current !== user.id) {
+          if (overviewOwner.current) resetOverviewOwner();
           overviewOwner.current = user.id;
           void loadHistory(supabase, user.id);
           void loadProfileTranslation(supabase, user.id).catch(error => console.warn("qt profile load failed", error));
@@ -484,6 +540,7 @@ export default function QTPage() {
           showToast(t("qt_error_load", lang));
         } else {
           setFailedDate(localDate);
+          if (!overviewOwner.current) setHistoryStatus("overview-error");
         }
       } finally {
         // A confirmed draft check can precede the passage. No passage is valid too.
@@ -495,15 +552,17 @@ export default function QTPage() {
   }, [localDate, retryDayRead]);
 
   const waitingForDay = !localDate || finishedDay !== localDate;
+  const overviewAuthFailed = historyStatus === "overview-error";
+  const authFailed = overviewAuthFailed || historyStatus === "auth-error";
   const modalOpen = showCatchUpModal || (showDraftPopup && hasDraft) || showGuideModal
     || showStartModal || showPassageChoiceModal || showPhotoPassageChoiceModal;
   const preparingOverview = useInitialOverviewWait(
-    !modalOpen && !toast && !dayReadFailed && historyStatus !== "error"
+    !modalOpen && !toast && !dayReadFailed && historyStatus !== "error" && !authFailed
     && (waitingForDay || historyStatus === "loading"),
   );
   if (preparingOverview) {
     return <OverviewTabLoading lang={lang} insideQTLayout onRetry={() => {
-      if (waitingForDay) setRetryDayRead(attempt => attempt + 1);
+      if (waitingForDay || !overviewOwner.current) setRetryDayRead(attempt => attempt + 1);
       // Until an owner is known, readToday starts the initial history query.
       if (historyStatus === "loading" && overviewOwner.current) void loadHistory();
     }} />;
@@ -611,14 +670,15 @@ export default function QTPage() {
     return getLocalDateString(d);
   }).filter(d => !completedRecordDates.has(d)) : [];
 
+  const retryOverview = () => setRetryDayRead(attempt => attempt + 1);
   const historyNotice = historyStatus === "loading" ? (
     <div role="status" aria-label={t("loading", lang)} style={{ display: "flex", justifyContent: "center", padding: 40 }}>
       <Loader2 size={24} aria-hidden="true" style={{ color: "var(--sage)" }} className="spin" />
     </div>
-  ) : historyStatus === "error" ? (
+  ) : historyStatus === "error" || authFailed ? (
     <div style={{ textAlign: "center", padding: "24px 12px" }}>
-      <p role="status" style={{ color: "var(--text-muted-readable)", fontSize: 14, marginBottom: 12 }}>{t("qt_error_load", lang)}</p>
-      <button type="button" className="btn-outline" onClick={() => void loadHistory()}>{t("common_retry", lang)}</button>
+      <p role="status" style={{ color: "var(--text-muted-readable)", fontSize: 14, marginBottom: 12 }}>{t(authFailed ? "qt_retry_record_load" : "qt_error_load", lang)}</p>
+      <button type="button" className="btn-outline" onClick={overviewAuthFailed ? retryOverview : () => void loadHistory()}>{t("common_retry", lang)}</button>
     </div>
   ) : null;
   const catchUpButton = (
@@ -779,10 +839,10 @@ export default function QTPage() {
                     <p style={{ fontSize: 12, color: "var(--text2)", lineHeight: 1.6 }}>{t("qt_sunday_desc", lang)}</p>
                   </div>
                 )}
-                {dayReadFailed && <p role="status">{t("qt_error_load", lang)}</p>}
+                {dayReadFailed && <p role="status">{t(overviewAuthFailed ? "qt_retry_record_load" : "qt_error_load", lang)}</p>}
                 <button
                   onClick={() => {
-                    if (dayReadFailed) { setRetryDayRead(attempt => attempt + 1); return; }
+                    if (dayReadFailed) { retryOverview(); return; }
                     if (!canStartToday()) return;
                     if (hasDraft) openQTModal("draft");
                     else openQTModal("start");
@@ -806,7 +866,7 @@ export default function QTPage() {
         </div>
         <section className="qt-overview-archive" aria-labelledby="qt-archive-title">
           <h2 id="qt-archive-title" className="sec-label">{t(wideDesktop ? "qt_previous_months_records" : "qt_past_records", lang)}</h2>
-          {historyNotice}
+          {!overviewAuthFailed && historyNotice}
           {years.length === 0 ? historyStatus === "ready" && (
             <div className="qt-archive-empty" style={{ textAlign: "center", padding: "40px 0" }}>
               <BookOpen size={32} style={{ color: "var(--text3)", marginBottom: 10 }} />

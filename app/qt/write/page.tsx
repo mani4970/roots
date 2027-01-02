@@ -130,8 +130,8 @@ const QT_WRITE_TRANSLATIONS: Record<string, Partial<Record<QTWriteTranslationLan
   "작성 내용은 자동으로 임시저장돼요": { de: "Ihre Eingaben werden automatisch als Entwurf gespeichert", en: "Your writing is auto-saved as a draft", fr: "Votre texte est enregistré automatiquement comme brouillon", es: "Tu contenido se guarda automáticamente como borrador" },
   "자동 임시저장 실패 · 수동 임시저장을 눌러주세요": { de: "Automatisches Speichern fehlgeschlagen · Bitte manuell speichern", en: "Auto-save failed · Please save manually", fr: "Échec de l’enregistrement automatique · Enregistrez manuellement", es: "Falló el guardado automático · Guarda el borrador manualmente" },
   "수정 모드에서는 자동 임시저장이 꺼져 있어요": { de: "Im Bearbeitungsmodus ist die automatische Speicherung deaktiviert", en: "Auto-save is off while editing", fr: "L’enregistrement automatique est désactivé pendant la modification", es: "El guardado automático está desactivado mientras editas" },
-  "임시저장에 실패했어요. 다시 시도해주세요.": { de: "Speichern fehlgeschlagen. Erneut versuchen", en: "Save failed. Try again", fr: "Échec. Veuillez réessayer", es: "No pudimos guardar el borrador. Inténtalo de nuevo." },
-  "기기에는 안전하게 저장했어요. 인터넷 연결 후 다시 시도해주세요.": { de: "Der Entwurf ist sicher auf diesem Gerät gespeichert. Bitte versuchen Sie es nach der Verbindung erneut.", en: "Your draft is safely saved on this device. Please try again when connected.", fr: "Votre brouillon est enregistré en sécurité sur cet appareil. Réessayez lorsque la connexion sera rétablie.", es: "Tu borrador está guardado de forma segura en este dispositivo. Inténtalo de nuevo cuando tengas conexión." },
+  "저장에 실패했어요. 다시 시도해 주세요.": { de: "Speichern fehlgeschlagen. Bitte erneut versuchen.", en: "Couldn’t save. Please try again.", fr: "Échec de l’enregistrement. Réessayez.", es: "No se pudo guardar. Inténtalo de nuevo." },
+  "기기에 임시저장했어요.": { de: "Entwurf auf diesem Gerät gespeichert.", en: "Draft saved on this device.", fr: "Brouillon enregistré sur cet appareil.", es: "Borrador guardado en este dispositivo." },
   "작성 중인 묵상을 확인하지 못했어요. 인터넷 연결을 확인한 뒤 다시 시도해주세요.": { de: "Der gespeicherte Entwurf konnte nicht geprüft werden. Bitte Verbindung prüfen und erneut versuchen.", en: "We couldn't check your saved draft. Check your connection and try again.", fr: "Impossible de vérifier votre brouillon. Vérifiez la connexion puis réessayez.", es: "No pudimos comprobar tu borrador de meditación bíblica. Revisa tu conexión e inténtalo de nuevo." },
   "다시 시도": { de: "Erneut versuchen", en: "Try again", fr: "Réessayer", es: "Intentar de nuevo" },
   "연결이 불안정해요. 다시 시도해 주세요.": {
@@ -301,7 +301,7 @@ function QTWriteContent() {
   const params = useSearchParams();
   const wideDesktop = useContext(QTDesktopContext);
   const lang = useLang();
-  const [toast, setToast] = useState<{ message: string; kind: "success" | "error" | "info"; phase?: "auth" } | null>(null);
+  const [toast, setToast] = useState<{ message: string; kind: "success" | "error" | "info"; phase?: "auth" | "draft" } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const BIBLE_TEXT_SIZES = [16, 18, 20, 22] as const;
   // Each writer visit starts at the smallest size; A+/A- still work for this visit.
@@ -364,7 +364,7 @@ function QTWriteContent() {
     );
   }
 
-  function showToast(message: string, kind: "success" | "error" | "info" = "info", phase?: "auth") {
+  function showToast(message: string, kind: "success" | "error" | "info" = "info", phase?: "auth" | "draft") {
     if (toastTimerRef.current) {
       window.clearTimeout(toastTimerRef.current);
     }
@@ -551,6 +551,7 @@ function QTWriteContent() {
   const draftObservationDepthRef = useRef(0);
   const lastAutoSaveSignatureRef = useRef("");
   const [draftBackupUserId, setDraftBackupUserId] = useState("");
+  const sessionOwnerRef = useRef<string | null>(null);
   const latestDraftSnapshotRef = useRef<DraftSnapshot | null>(null);
   const lastLocalBackupSignatureRef = useRef("");
   const localSyncRetryRef = useRef(false);
@@ -639,12 +640,12 @@ function QTWriteContent() {
 
   useEffect(() => {
     try {
-      if (!draftLoadError || !draftBackupUserId) return;
+      if (isEditMode || !draftLoadError || !draftBackupUserId) return;
       getWriterObservation(draftBackupUserId);
       observe(draftObservationRef.current, "draft_error", { phase: "draft_load", reason: "load_failed" });
       observe(draftObservationRef.current, "retry_shown", { phase: "draft_load", source: "button" });
     } catch { /* Observation setup never blocks draft recovery. */ }
-  }, [draftLoadError, draftBackupUserId]);
+  }, [draftLoadError, draftBackupUserId, isEditMode]);
 
   // 주일예배 설교 정보
   const [sermonTitle, setSermonTitle] = useState("");
@@ -725,6 +726,8 @@ function QTWriteContent() {
   });
 
   useEffect(() => {
+    // The edit query already resolves the owner. Never start a second auth check for it.
+    if (isEditMode) return;
     let cancelled = false;
     const loadDraftBackupUser = async () => {
       const supabase = createClient();
@@ -733,7 +736,7 @@ function QTWriteContent() {
     };
     void loadDraftBackupUser();
     return () => { cancelled = true; };
-  }, []);
+  }, [isEditMode]);
 
   useEffect(() => {
     if (activePassageIndex >= passages.length) {
@@ -1180,22 +1183,32 @@ function QTWriteContent() {
     const loadDraft = async () => {
       try {
         if (isEditMode && editId) {
+        setLoadedEditRecord(null);
         const supabase = createClient();
-        const user = await getQtDraftSessionUser(supabase);
+        let authFailure: unknown;
+        const user = await getQtDraftSessionUser(supabase, (stage, error) => {
+          if (stage === "user_check") authFailure = error;
+        });
         if (signal.aborted) return;
-        if (!user) { router.push("/login"); return; }
-        const { data: record, error } = await supabase
-          .from("qt_records")
-          .select("*")
-          .eq("id", editId)
-          .eq("user_id", user.id)
-          .eq("is_draft", false)
-          .maybeSingle();
+        if (!user) {
+          if (isSignedOutAuthError(authFailure)) router.push("/login");
+          else setDraftLoadError(true);
+          return;
+        }
+        const { data: record, error } = await withQtDraftTimeout(
+          supabase.from("qt_records").select("*")
+            .eq("id", editId)
+            .eq("user_id", user.id)
+            .eq("is_draft", false)
+            .abortSignal(signal)
+            .maybeSingle(),
+          10_000, "load completed reflection",
+        );
         if (signal.aborted) return;
-        if (error || !record || typeof record.date !== "string" || !record.date) {
-          showToast(t("qt_record_error_load", lang), "error");
-          setDraftProbeDone(true);
-          setPageReady(true);
+        if (error || !record || !record.date || typeof record.date !== "string"
+          || record.id !== editId || record.user_id !== user.id || record.is_draft !== false
+          || (sessionOwnerRef.current !== null && sessionOwnerRef.current !== user.id)) {
+          setDraftLoadError(true);
           return;
         }
 
@@ -1297,6 +1310,10 @@ function QTWriteContent() {
           }
         }
         if (signal.aborted) return;
+        if (sessionOwnerRef.current !== null && sessionOwnerRef.current !== user.id) {
+          setDraftLoadError(true);
+          return;
+        }
         setDraftProbeDone(true);
         setPageReady(true);
         return;
@@ -1551,6 +1568,7 @@ function QTWriteContent() {
       setPageReady(true);
       } catch (error) {
         if (signal.aborted) return;
+        if (isEditMode) controller.abort();
         console.error("qt draft initialization failed", error);
         setDraftLoadError(true);
       }
@@ -2411,7 +2429,7 @@ function QTWriteContent() {
   }
 
   function retryDraftLoad() {
-    observe(draftObservationRef.current, "retry_clicked", { phase: "draft_load", source: "manual" });
+    if (!isEditMode) observe(draftObservationRef.current, "retry_clicked", { phase: "draft_load", source: "manual" });
     setDraftLoadError(false);
     setDraftRetryNonce(value => value + 1);
   }
@@ -2460,8 +2478,11 @@ function QTWriteContent() {
   useEffect(() => {
     resumeMountedRef.current = true;
     // Keep this callback synchronous: never request auth while its lock is held.
-    const { data: { subscription } } = createClient().auth.onAuthStateChange((_event, session) => {
-      if ((session?.user.id ?? "") !== resumeOwnerRef.current) cancelDeferredResume();
+    const { data: { subscription } } = createClient().auth.onAuthStateChange((event, session) => {
+      // An empty initial cache can still be resolved by the existing user check.
+      if (event === "INITIAL_SESSION" && !session) return;
+      sessionOwnerRef.current = session?.user.id ?? "";
+      if (sessionOwnerRef.current !== resumeOwnerRef.current) cancelDeferredResume();
     });
     const onPageHide = () => cancelDeferredResume();
     window.addEventListener("pagehide", onPageHide);
@@ -2537,6 +2558,17 @@ function QTWriteContent() {
     observe(draftFlow, "draft_requested", { source: draftSource, attempt: draftAttempt, retry: draftObservationRetryRef.current, count: draftDepth, local_backup: localBackupSaved });
     if (markSaving) setSaving(true);
 
+    // A verified device copy is not a successful server save. Keep the writer open.
+    const showDraftFallback = () => {
+      updateAutoSaveStatus(localBackupSaved ? "local" : "error");
+      if (!silent) {
+        retryToastObservationRef.current = { flow: draftFlow, phase: "draft" };
+        if (localBackupSaved) showToast(trQT("기기에 임시저장했어요.", lang), "info", "draft");
+        else showToast(trQT("저장에 실패했어요. 다시 시도해 주세요.", lang), "error", "draft");
+      }
+      return false;
+    };
+
     const executeSave = async () => {
       try {
         if (resumeGuard && !validDeferredResume(resumeGuard)) return false;
@@ -2544,17 +2576,7 @@ function QTWriteContent() {
         if (typeof navigator !== "undefined" && navigator.onLine === false) {
           draftObservationRetryRef.current = true;
           observe(draftFlow, localBackupSaved ? "draft_local_only" : "draft_error", { source: draftSource, attempt: draftAttempt, reason: "offline", local_backup: localBackupSaved });
-          if (!silent) retryToastObservationRef.current = { flow: draftFlow, phase: "draft" };
-          if (silent) {
-            updateAutoSaveStatus(localBackupSaved ? "local" : "error");
-          } else if (localBackupSaved) {
-            showToast(trQT("기기에는 안전하게 저장했어요. 인터넷 연결 후 다시 시도해주세요.", lang), "info");
-            updateAutoSaveStatus("local");
-          } else {
-            showToast(trQT("임시저장에 실패했어요. 다시 시도해주세요.", lang), "error");
-            updateAutoSaveStatus("error");
-          }
-          return false;
+          return showDraftFallback();
         }
 
         const supabase = createClient();
@@ -2574,9 +2596,11 @@ function QTWriteContent() {
             source: draftSource, attempt: draftAttempt, reason: "auth_missing", phase: "auth", local_backup: localBackupSaved,
             ...observationError(authFailure), ...(authStage ? { auth_stage: authStage } : {}),
           });
-          if (!silent) router.push("/login");
-          else updateAutoSaveStatus(localBackupSaved ? "local" : "error");
-          return false;
+          if (!silent && authStage === "user_check" && isSignedOutAuthError(authFailure)) {
+            router.push("/login");
+            return false;
+          }
+          return showDraftFallback();
         }
 
         if (resumeGuard && (!validDeferredResume(resumeGuard) || user.id !== resumeGuard.owner)) {
@@ -2585,6 +2609,13 @@ function QTWriteContent() {
           }
           return false;
         }
+        // Check the snapshot owner both here and at dispatch, after any auth refresh.
+        const sameOwner = () => user.id === draftBackupUserId && user.id === resumeOwnerRef.current
+          && (sessionOwnerRef.current === null || sessionOwnerRef.current === user.id);
+        if (!sameOwner()) {
+          draftObservationRetryRef.current = true;
+          return showDraftFallback();
+        }
         observedDraftPhase = "draft";
         observedAuthStage = undefined;
         observe(draftFlow, "stage_started", { phase: "draft", source: draftSource, attempt: draftAttempt });
@@ -2592,7 +2623,7 @@ function QTWriteContent() {
           supabase,
           buildDraftData(snapshot),
           details => { draftTransportDetails = details; },
-          resumeGuard ? () => validDeferredResume(resumeGuard) : undefined,
+          () => sameOwner() && (!resumeGuard || validDeferredResume(resumeGuard)),
         );
         rememberDraftClientUpdatedAt(result.clientUpdatedAt);
 
@@ -2607,12 +2638,7 @@ function QTWriteContent() {
           cancelDeferredResume();
           draftObservationRetryRef.current = true;
           observe(draftFlow, "draft_skipped", { source: draftSource, attempt: draftAttempt, reason: "newer_server_snapshot", local_backup: localBackupSaved, ...draftTransportDetails }, result.id);
-          if (!silent && localBackupSaved) {
-            retryToastObservationRef.current = { flow: draftFlow, phase: "draft" };
-            showToast(trQT("기기에는 안전하게 저장했어요. 인터넷 연결 후 다시 시도해주세요.", lang), "info");
-          }
-          updateAutoSaveStatus(localBackupSaved ? "local" : "error");
-          return false;
+          return showDraftFallback();
         }
 
         if (result.status === "completed_exists") {
@@ -2643,18 +2669,8 @@ function QTWriteContent() {
         }
         draftObservationRetryRef.current = true;
         observe(draftFlow, "draft_error", { source: draftSource, attempt: draftAttempt, local_backup: localBackupSaved, ...observationError(error), phase: observedDraftPhase, ...(observedAuthStage ? { auth_stage: observedAuthStage } : {}), ...draftTransportDetails });
-        if (!silent) retryToastObservationRef.current = { flow: draftFlow, phase: "draft" };
         console.error("[saveDraft] failed:", error);
-        if (silent) {
-          updateAutoSaveStatus(localBackupSaved ? "local" : "error");
-        } else if (localBackupSaved) {
-          showToast(trQT("기기에는 안전하게 저장했어요. 인터넷 연결 후 다시 시도해주세요.", lang), "info");
-          updateAutoSaveStatus("local");
-        } else {
-          showToast(trQT("임시저장에 실패했어요. 다시 시도해주세요.", lang), "error");
-          updateAutoSaveStatus("error");
-        }
-        return false;
+        return showDraftFallback();
       } finally {
         draftObservationDepthRef.current = Math.max(0, draftObservationDepthRef.current - 1);
         if (markSaving) setSaving(false);
@@ -3312,8 +3328,8 @@ function QTWriteContent() {
           <div className="roots-elevation-card" style={{ width: "100%", maxWidth: 390, background: "var(--qt-card-surface)", border: "1px solid var(--qt-card-border)", borderRadius: 20, padding: "28px 22px", textAlign: "center" }}>
             <BookOpen size={34} style={{ color: "var(--sage)", marginBottom: 12 }} />
             <p style={{ color: "var(--text)", fontSize: 15, fontWeight: 750, lineHeight: 1.55, marginBottom: 18 }}>
-              {scheduleLoadError
-                ? trQT("본문을 불러오지 못했어요.", lang)
+              {isEditMode ? t("qt_retry_record_load", lang)
+                : scheduleLoadError ? trQT("본문을 불러오지 못했어요.", lang)
                 : trQT("작성 중인 묵상을 확인하지 못했어요. 인터넷 연결을 확인한 뒤 다시 시도해주세요.", lang)}
             </p>
             <button type="button" onClick={scheduleLoadError ? () => {
@@ -3335,10 +3351,12 @@ function QTWriteContent() {
     <div
       className="roots-elevation-toast"
       key={toast.phase ?? "writer"}
-      ref={toast.phase === "auth" ? node => {
+      ref={toast.phase ? node => {
         if (!node) return;
         // Move only an overlapping toast above the active action row.
-        const action = document.querySelector(".share-prompt-modal .btn-sage, .card[role=status] .btn-sage");
+        const action = document.querySelector(toast.phase === "draft"
+          ? ".qt-writer-footer > :first-child"
+          : ".share-prompt-modal .btn-sage, .card[role=status] .btn-sage");
         const bounds = action?.getBoundingClientRect();
         const end = action?.nextElementSibling?.getBoundingClientRect().bottom ?? bounds?.bottom;
         const bottom = document.documentElement.clientHeight - 88;
@@ -3353,7 +3371,7 @@ function QTWriteContent() {
         left: "50%",
         transform: "translateX(-50%)",
         zIndex: 300,
-        pointerEvents: toast.phase === "auth" ? "none" : undefined,
+        pointerEvents: toast.phase ? "none" : undefined,
         background:
           toast.kind === "success"
             ? "var(--qt-action)"
