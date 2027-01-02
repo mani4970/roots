@@ -690,7 +690,7 @@ html[data-native-platform="ios"][data-native-form-factor="tablet"] { --roots-pag
 body { background: var(--bg); color: var(--text); font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif; -webkit-font-smoothing: antialiased; min-height: 100vh; }
 html[data-native-platform="ios"][data-native-form-factor="tablet"] body { width: 100%; max-width: 430px; margin: 0 auto; background: var(--bg); }
 @media (min-width: 600px) {
-  /* Keep the existing 645px reading column (430px at 1.5x) at either scale. */
+  /* Keep the 645px reading column independent of the native app scale. */
   html[data-native-platform="ios"][data-native-form-factor="tablet"] {
     --roots-tablet-zoom: 1.5;
     --roots-tablet-width: calc(min(645px, 100vw) / var(--roots-tablet-zoom));
@@ -701,8 +701,14 @@ html[data-native-platform="ios"][data-native-form-factor="tablet"] body { width:
       --roots-tablet-height: calc(100dvh / var(--roots-tablet-zoom));
     }
   }
-  html[data-native-platform="ios"][data-native-ios-device="ipad"][data-roots-ipad-portrait] {
-    --roots-tablet-zoom: 1.25;
+  html[data-native-app="true"][data-native-platform="ios"][data-native-ios-device="ipad"] {
+    --roots-tablet-zoom: 1;
+    --roots-ipad-writer-font: 16px;
+  }
+  /* The layout keeps this flag while the keyboard shortens a portrait window. */
+  html[data-native-app="true"][data-native-platform="ios"][data-native-ios-device="ipad"][data-roots-ipad-portrait] {
+    --roots-tablet-zoom: 1.1;
+    --roots-ipad-writer-font: 15px;
   }
   html[data-native-platform="ios"][data-native-form-factor="tablet"] body {
     zoom: var(--roots-tablet-zoom);
@@ -804,6 +810,9 @@ html[data-native-platform="ios"][data-native-form-factor="tablet"] body { width:
   html[data-native-platform="ios"][data-native-form-factor="tablet"] select { font-size: 19px !important; }
   /* Keep typed text in proportion with the surrounding UI at the native tablet scale. */
   html[data-native-platform="ios"][data-native-form-factor="tablet"] :is(input, textarea, .input-field, .textarea-field) { font-size: 14px !important; }
+  html[data-native-app="true"][data-native-platform="ios"][data-native-ios-device="ipad"] .qt-writer-editor :is(input, textarea) {
+    font-size: var(--roots-ipad-writer-font) !important;
+  }
   /* Keep QT writing guidance readable without enlarging the user's typed text. */
   html[data-native-platform="ios"][data-native-form-factor="tablet"] .roots-qt-phase2h :is(.input-field, .textarea-field)::placeholder { font-size: 15px !important; }
   html[data-native-platform="ios"][data-native-form-factor="tablet"] .roots-qt-compact-translation-select { font-size: 12px !important; line-height: 1.2; }

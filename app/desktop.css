@@ -58,8 +58,8 @@
     border-right: 1px solid var(--border);
   }
 
-  /* Single-column routes in the native iPad and Mac shells still zoom their content. */
-  html[data-roots-desktop="compact"][data-native-ios-device] .bottom-nav {
+  /* Only the Mac app still scales single-column content by 1.5 in this layout. */
+  html[data-roots-desktop="compact"][data-native-ios-device="mac"] .bottom-nav {
     zoom: 0.6666667;
   }
 
