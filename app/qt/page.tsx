@@ -2,6 +2,7 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import "./desktop-overview.css";
 import { QTDesktopContext } from "./QTDesktopContext";
+import QTDraftRestartConfirm from "@/components/QTDraftRestartConfirm";
 import OverviewTabLoading, { useInitialOverviewWait } from "@/components/OverviewTabLoading";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase";
@@ -220,6 +221,8 @@ export default function QTPage() {
   const [showGuideModal, setShowGuideModal] = useState(false);
   const [guidePage, setGuidePage] = useState(0);
   const [showDraftPopup, setShowDraftPopup] = useState(false);
+  const [restart, setRestart] = useState(false);
+  const [deletingDraft, setDeletingDraft] = useState(false);
   const yesterday = (() => { const d = new Date(); d.setDate(d.getDate() - 1); return getLocalDateString(d); })();
   const [showCatchUpModal, setShowCatchUpModal] = useState(false);
   const [catchUpDate, setCatchUpDate] = useState(yesterday);
@@ -250,6 +253,7 @@ export default function QTPage() {
 
   const setVisibleQTModal = useCallback((kind: QTModalHistoryKind | null) => {
     activeQTModalRef.current = kind;
+    setRestart(false);
     setShowDraftPopup(kind === "draft");
     setShowCatchUpModal(kind === "catch-up");
     setShowPhotoPassageChoiceModal(kind === "photo-passage");
@@ -295,6 +299,10 @@ export default function QTPage() {
   }
 
   function closeQTModal() {
+    if (restart) {
+      if (!deletingDraft) setRestart(false);
+      return;
+    }
     const historyKind = isQTModalHistoryKind(window.history.state?.rootsQTModal)
       ? window.history.state.rootsQTModal
       : null;
@@ -612,22 +620,32 @@ export default function QTPage() {
   }
 
   async function deleteDraftAndStart() {
-    if (!canStartToday() || !currentDay?.hasDraft) return;
+    if (!restart || deletingDraft || !canStartToday() || !currentDay?.hasDraft) return;
     const { date, userId } = currentDay;
     const supabase = createClient();
+    setDeletingDraft(true);
     try {
       const user = await getQtDraftSessionUser(supabase);
-      if (user?.id !== userId || overviewOwner.current !== userId || date !== getLocalDateString()) return;
-      const { error } = await supabase.from("qt_records").delete().eq("user_id", userId).eq("date", date).eq("is_draft", true);
+      if (!user) throw new Error("No authenticated user for QT draft deletion");
+      if (activeQTModalRef.current !== "draft" || user.id !== userId || overviewOwner.current !== userId || date !== getLocalDateString()) return;
+      const request = new AbortController();
+      const { error } = await withQtDraftTimeout(
+        supabase.from("qt_records").delete()
+          .eq("user_id", userId).eq("date", date).eq("is_draft", true)
+          .abortSignal(request.signal),
+        8_000, "delete QT draft", () => request.abort(),
+      );
       if (error) throw error;
       const localDraftRemoved = removeQTDraftBackup(userId, date);
       if (!localDraftRemoved) throw new Error("Could not remove the device draft backup");
       if (overviewOwner.current !== userId || date !== getLocalDateString()) return;
       setTodayData(previous => previous?.date === date && previous.userId === userId ? { ...previous, hasDraft: false } : previous);
-      openQTModal("start");
+      if (activeQTModalRef.current === "draft") openQTModal("start");
     } catch (error) {
       console.error("qt draft delete failed", error);
       showToast(t("qt_error_draft_delete", lang));
+    } finally {
+      setDeletingDraft(false);
     }
   }
 
@@ -789,14 +807,21 @@ export default function QTPage() {
       {showDraftPopup && hasDraft && (
         <div className="qt-content-backdrop" {...desktopBackdropEvents} style={{ position: "fixed", inset: 0, zIndex: 100, background: "var(--overlay-modal)", backdropFilter: "blur(8px)", display: "flex", alignItems: "center", justifyContent: "center", padding: "0 24px" }}>
           <div className="roots-elevation-modal" style={{ background: "var(--qt-modal-surface)", borderRadius: 28, border: "1px solid var(--qt-card-border)", width: "100%", maxWidth: 340, padding: "32px 24px 24px", textAlign: "center" }}>
-            <BookOpen size={38} style={{ color: "var(--sage)", marginBottom: 12 }} />
-            <h3 style={{ fontSize: 17, fontWeight: 800, color: "var(--text)", marginBottom: 8 }}>{t("qt_draft_title", lang)}</h3>
-            <p style={{ fontSize: 12, color: "var(--text-muted-readable)", lineHeight: 1.6, marginBottom: 20, whiteSpace: "pre-line" }}>{t("qt_draft_sub", lang)}</p>
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              <button onClick={() => { if (canStartToday()) navigateFromQTModal("/qt/write?resume=true&entry=qt"); }} className="btn-primary">{t("qt_draft_continue", lang)}</button>
-              <button onClick={deleteDraftAndStart} className="btn-outline">{t("qt_draft_new", lang)}</button>
-              <button onClick={closeQTModal} style={{ background: "none", border: "none", color: "var(--text-muted-readable)", fontSize: 12, padding: 8, cursor: "pointer" }}>{t("qt_draft_later", lang)}</button>
-            </div>
+            {restart ? (
+              <QTDraftRestartConfirm lang={lang} deleting={deletingDraft}
+                onCancel={() => setRestart(false)} onConfirm={deleteDraftAndStart} />
+            ) : (
+              <>
+                <BookOpen size={38} style={{ color: "var(--sage)", marginBottom: 12 }} />
+                <h3 style={{ fontSize: 17, fontWeight: 800, color: "var(--text)", marginBottom: 8 }}>{t("qt_draft_title", lang)}</h3>
+                <p style={{ fontSize: 12, color: "var(--text-muted-readable)", lineHeight: 1.6, marginBottom: 20, whiteSpace: "pre-line" }}>{t("qt_draft_sub", lang)}</p>
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  <button onClick={() => { if (canStartToday()) navigateFromQTModal("/qt/write?resume=true&entry=qt"); }} className="btn-primary">{t("qt_draft_continue", lang)}</button>
+                  <button type="button" onClick={() => setRestart(true)} className="btn-outline">{t("qt_draft_new", lang)}</button>
+                  <button onClick={closeQTModal} style={{ background: "none", border: "none", color: "var(--text-muted-readable)", fontSize: 12, padding: 8, cursor: "pointer" }}>{t("qt_draft_later", lang)}</button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}

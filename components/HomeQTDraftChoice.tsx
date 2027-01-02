@@ -1,7 +1,8 @@
 "use client";
 
-import { useRef } from "react";
-import { ChevronRight, Loader2 } from "lucide-react";
+import { useRef, useState } from "react";
+import { ChevronRight } from "lucide-react";
+import QTDraftRestartConfirm from "./QTDraftRestartConfirm";
 
 import { t, type Lang } from "@/lib/i18n";
 import { usePrayerModalViewport } from "@/lib/usePrayerModalViewport";
@@ -20,6 +21,7 @@ export default function HomeQTDraftChoice({
   onClose: () => void;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
+  const [restart, setRestart] = useState(false);
   const backdropTapStart = useRef<{ x: number; y: number } | null>(null);
   // Home mounts this component only while the draft-choice popup is visible.
   usePrayerModalViewport(rootRef, true);
@@ -28,10 +30,10 @@ export default function HomeQTDraftChoice({
     <div
       ref={rootRef}
       className="home-qt-choice-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="home-qt-draft-choice-title"
-      aria-describedby="home-qt-draft-choice-description"
+      role={restart ? undefined : "dialog"}
+      aria-modal={restart ? undefined : true}
+      aria-labelledby={restart ? undefined : "home-qt-draft-choice-title"}
+      aria-describedby={restart ? undefined : "home-qt-draft-choice-description"}
       onTouchMove={event => event.stopPropagation()}
       onPointerDown={(event) => {
         backdropTapStart.current = event.isPrimary && event.button === 0 && event.target === event.currentTarget
@@ -49,7 +51,8 @@ export default function HomeQTDraftChoice({
           Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10 ||
           document.elementFromPoint(event.clientX, event.clientY) !== event.currentTarget
         ) return;
-        onClose();
+        if (restart) setRestart(false);
+        else onClose();
       }}
       style={{
         position: "fixed",
@@ -85,69 +88,75 @@ export default function HomeQTDraftChoice({
           position: "relative",
         }}
       >
-        <div style={{ marginBottom: 10, paddingRight: 42 }}>
-          <h2
-            id="home-qt-draft-choice-title"
-            style={{ fontSize: 18, fontWeight: 800, color: "var(--text)", lineHeight: 1.35, marginBottom: 6 }}
-          >
-            {t("qt_draft_title", lang)}
-          </h2>
-          <p
-            id="home-qt-draft-choice-description"
-            style={{ fontSize: 13, color: "var(--text3)", lineHeight: 1.6, whiteSpace: "pre-line" }}
-          >
-            {t("qt_draft_sub", lang)}
-          </p>
-        </div>
+        {restart ? (
+          <QTDraftRestartConfirm lang={lang} deleting={deleting}
+            onCancel={() => setRestart(false)} onConfirm={onStartNew} />
+        ) : (
+          <>
+            <div style={{ marginBottom: 10, paddingRight: 42 }}>
+              <h2
+                id="home-qt-draft-choice-title"
+                style={{ fontSize: 18, fontWeight: 800, color: "var(--text)", lineHeight: 1.35, marginBottom: 6 }}
+              >
+                {t("qt_draft_title", lang)}
+              </h2>
+              <p
+                id="home-qt-draft-choice-description"
+                style={{ fontSize: 13, color: "var(--text3)", lineHeight: 1.6, whiteSpace: "pre-line" }}
+              >
+                {t("qt_draft_sub", lang)}
+              </p>
+            </div>
 
-        <button
-          type="button"
-          onClick={onClose}
-          disabled={deleting}
-          aria-label={t("home_qt_choice_close", lang)}
-          style={{
-            position: "absolute",
-            top: 14,
-            right: 14,
-            width: 28,
-            height: 28,
-            border: "none",
-            background: "none",
-            color: "var(--text3)",
-            fontSize: 20,
-            cursor: deleting ? "default" : "pointer",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            opacity: deleting ? 0.45 : 1,
-          }}
-        >
-          ×
-        </button>
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={deleting}
+              aria-label={t("home_qt_choice_close", lang)}
+              style={{
+                position: "absolute",
+                top: 14,
+                right: 14,
+                width: 28,
+                height: 28,
+                border: "none",
+                background: "none",
+                color: "var(--text3)",
+                fontSize: 20,
+                cursor: deleting ? "default" : "pointer",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                opacity: deleting ? 0.45 : 1,
+              }}
+            >
+              ×
+            </button>
 
-        <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 12 }}>
-          <button
-            type="button"
-            onClick={onContinue}
-            disabled={deleting}
-            autoFocus
-            className="btn-sage"
-            style={{ width: "100%", minHeight: 48, opacity: deleting ? 0.55 : 1 }}
-          >
-            {t("qt_draft_continue", lang)}
-            <ChevronRight size={16} />
-          </button>
-          <button
-            type="button"
-            onClick={onStartNew}
-            disabled={deleting}
-            className="btn-outline"
-            style={{ width: "100%", minHeight: 48, opacity: deleting ? 0.65 : 1 }}
-          >
-            {deleting && <Loader2 size={16} className="spin" />}
-            {t("qt_draft_new", lang)}
-          </button>
-        </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 12 }}>
+              <button
+                type="button"
+                onClick={onContinue}
+                disabled={deleting}
+                autoFocus
+                className="btn-sage"
+                style={{ width: "100%", minHeight: 48, opacity: deleting ? 0.55 : 1 }}
+              >
+                {t("qt_draft_continue", lang)}
+                <ChevronRight size={16} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setRestart(true)}
+                disabled={deleting}
+                className="btn-outline"
+                style={{ width: "100%", minHeight: 48, opacity: deleting ? 0.65 : 1 }}
+              >
+                {t("qt_draft_new", lang)}
+              </button>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

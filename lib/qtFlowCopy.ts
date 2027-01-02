@@ -1,6 +1,27 @@
 import type { Lang } from "@/lib/i18n";
 
 const COPY = {
+  restartDraftTitle: {
+    ko: "처음부터 다시 할까요?",
+    en: "Start over?",
+    de: "Neu anfangen?",
+    fr: "Recommencer ?",
+    es: "¿Empezar de nuevo?",
+  },
+  restartDraftWarning: {
+    ko: "작성 중인 묵상이 삭제돼요.",
+    en: "Your reflection draft will be deleted.",
+    de: "Dein Entwurf für die Stille Zeit wird gelöscht.",
+    fr: "Le brouillon de votre méditation sera supprimé.",
+    es: "Se borrará el borrador de tu devocional.",
+  },
+  restartDraftAction: {
+    ko: "새로 시작하기",
+    en: "Start over",
+    de: "Neu anfangen",
+    fr: "Recommencer",
+    es: "Empezar de nuevo",
+  },
   reflectionContentRequired: {
     ko: "느낌과 묵상 또는 결단 중 하나를 작성해주세요.",
     en: "Please fill in Thoughts & Insights or add a resolution.",
